@@ -6,6 +6,7 @@ zu den Apps in APPS. Terminal, Datei-Editor und Ähnliches dürfen nie ins Inter
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -101,6 +102,34 @@ class HaApps:
             sitzung = await _supervisor(self.hass).ingress.create_session(None if isinstance(user, Konto) else CreateSessionOptions(user_id=user.id))
         self._sitzungen[user.id] = (time.monotonic(), sitzung)
         return sitzung
+
+    async def json(self, seite: str, user: User | Konto, weg: str, daten: dict[str, Any] | None = None, art: str = "") -> tuple[int, Any]:
+        """Eine Anfrage an die Schnittstelle der App. „weg“ baut nur unser eigener Code. 502 heißt: gerade nicht erreichbar."""
+        from aiohasupervisor import SupervisorError  # noqa: PLC0415
+
+        pfad = (await self.stand(seite)).get("pfad")
+        if not pfad:
+            return 502, None
+        leitung, supervisor = _leitung(self.hass)
+        try:
+            for versuch in range(2):
+                kopf = {hdrs.COOKIE: f"ingress_session={await self._sitzung(user)}", "X-Hass-Source": "core.ingress", "X-Ingress-Path": pfad.rstrip("/")}
+                async with leitung.request(
+                    art or ("GET" if daten is None else "POST"),
+                    supervisor.join(URL("/ingress/" + pfad.removeprefix(PFAD) + weg)),
+                    headers=kopf,
+                    json=daten,
+                    allow_redirects=False,
+                    timeout=aiohttp.ClientTimeout(total=20, sock_connect=5),
+                ) as a:
+                    if a.status == 401 and not versuch:  # vielleicht kennt der Supervisor die Anmeldung nicht mehr
+                        self._sitzungen.pop(user.id, None)
+                        continue
+                    text = await a.text()
+                    return a.status, json.loads(text) if text and a.status < 300 else None
+        except (SupervisorError, aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("App %s, %s: %s", seite, weg, err)
+        return 502, None
 
     async def durchreichen(self, r: web.Request, pfad: str, user: User | Konto, sicher: bool) -> web.StreamResponse:
         """Eine Anfrage an die App geben. „pfad“ kommt aus stand(), nicht vom Besucher."""

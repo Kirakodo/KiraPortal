@@ -49,7 +49,8 @@ async def test_grocy_oeffnen(portal, grocy, web, mama) -> None:
         assert r.status == 401
     assert not grocy.gesehen
     await web.rein()
-    assert (await web.ruf("grocy"))[1] == {"pfad": PFAD}
+    assert (await web.ruf("grocy"))[1]["pfad"] == PFAD
+    grocy.gesehen.clear()
     async with web.s.get(PFAD + "stock?a=1&a=2", headers={"X-Forwarded-For": "6.6.6.6", "X-Remote-User-Name": "admin"}) as r:
         assert r.status == 200
         assert "Grocy" in await r.text()
@@ -114,3 +115,93 @@ async def test_grocy_fehlt_oder_steht(hass, portal, grocy, web, hass_ws_client) 
     portal.ha_apps._stand.clear()
     assert "keine Apps" in (await web.ruf("grocy"))[1]["fehler"]
     assert (await web.ruf("start"))[0] == 200
+
+
+PRODUKT = {"active": 1, "product_group_id": 1, "location_id": 1, "qu_id_stock": 1, "quick_consume_amount": 1, "default_best_before_days": -1}
+TABELLEN = {
+    "products": [
+        {**PRODUKT, "id": 1, "name": "Milch", "default_best_before_days": 10},
+        {**PRODUKT, "id": 2, "name": "Brot"},
+        {**PRODUKT, "id": 3, "name": "Alt", "active": 0},
+    ],
+    "stock": [
+        {"product_id": 1, "amount": 1, "best_before_date": "2026-01-05", "open": 1, "location_id": 2},
+        {"product_id": 1, "amount": 2, "best_before_date": "2999-12-31", "open": 0, "location_id": 1},
+    ],
+    "locations": [{"id": 1, "name": "Keller"}, {"id": 2, "name": "Kühlschrank"}],
+    "product_groups": [{"id": 1, "name": "Zutaten"}],
+    "quantity_units": [{"id": 1, "name": "Packung", "name_plural": "Packungen"}],
+    "shopping_list": [
+        {"id": 7, "product_id": 2, "note": None, "amount": 1, "done": 0},
+        {"id": 8, "product_id": None, "note": "Kerzen", "amount": 1, "done": 1},
+    ],
+}
+
+
+@pytest.fixture
+def daten(portal, grocy):
+    """Grocy mit echten Antworten statt einer HTML-Seite."""
+    gesendet = []
+
+    async def json(seite, user, weg, daten=None, art=""):
+        if daten is not None:
+            gesendet.append((art or "POST", weg, daten))
+            return 200, [{"transaction_id": "abc123"}] if weg.startswith("api/stock/products") else None
+        if weg.startswith("api/stock/volatile"):
+            return 200, {
+                "due_products": [],
+                "overdue_products": [],
+                "expired_products": [{"product_id": 1}],
+                "missing_products": [{"id": 2, "amount_missing": 1}],
+            }
+        tabelle, _, i = weg.removeprefix("api/objects/").partition("/")
+        return 200, next(p for p in TABELLEN[tabelle] if p["id"] == int(i)) if i else TABELLEN[tabelle]
+
+    with patch.object(portal.ha_apps, "json", json):
+        yield gesendet
+
+
+async def test_bestand_lesen(daten, web) -> None:
+    await web.rein()
+    status, d = await web.ruf("grocy")
+    assert (status, d["pfad"]) == (200, PFAD)
+    brot, milch = d["produkte"]
+    assert (milch["menge"], milch["offen"], milch["bis"], milch["orte"], milch["einheit"]) == (3, 1, "2026-01-05", [2, 1], ["Packung", "Packungen"])
+    assert (brot["menge"], brot["knapp"], brot["liste"], brot["bis"]) == (0, 1, True, None)
+    assert [(e["name"], e["fertig"]) for e in d["einkauf"]] == [("Brot", False), ("Kerzen", True)]
+    assert (await web.ruf("start"))[1]["kurz"]["grocy"] == {"einkauf": 1, "bald": 1}
+
+
+async def test_bestand_buchen(daten, web) -> None:
+    await web.rein()
+    assert (await web.ruf("grocy", {"aktion": "nehmen", "id": 1, "menge": 1}))[1]["buchung"] == "abc123"
+    assert daten.pop() == ("POST", "api/stock/products/1/consume", {"amount": 1, "transaction_type": "consume", "spoiled": False})
+    await web.ruf("grocy", {"aktion": "dazu", "id": 2, "menge": 2})
+    assert daten.pop()[2]["best_before_date"] == "2999-12-31"  # sonst liefe es für Grocy heute ab
+    await web.ruf("grocy", {"aktion": "dazu", "id": 1, "menge": 2})
+    assert "2999" not in daten.pop()[2]["best_before_date"]
+    await web.ruf("grocy", {"aktion": "dazu", "id": 1, "menge": 2, "bis": "2027-02-01"})
+    assert daten.pop()[2]["best_before_date"] == "2027-02-01"
+    await web.ruf("grocy", {"aktion": "zurueck", "buchung": "abc123"})
+    assert daten.pop()[1] == "api/stock/transactions/abc123/undo"
+    await web.ruf("grocy", {"aktion": "abhaken", "id": 7, "fertig": True})
+    assert daten.pop() == ("PUT", "api/objects/shopping_list/7", {"done": 1})
+    for falsch in (
+        {"aktion": "nehmen", "id": 1, "menge": 0}, {"aktion": "nehmen", "id": "1/../2", "menge": 1}, {"aktion": "nehmen", "id": True, "menge": 1},
+        {"aktion": "zurueck", "buchung": "../../users/1"}, {"aktion": "dazu", "id": 1, "menge": 1, "bis": "morgen"}, {"aktion": "notiz", "text": " "},
+        {"aktion": "users"}, [1],
+    ):  # fmt: skip
+        assert (await web.ruf("grocy", falsch))[0] == 400, falsch
+    assert not daten
+
+
+async def test_bestand_ohne_grocy_benutzer(portal, grocy, web) -> None:
+    """Verlangt Grocy eine eigene Anmeldung, steht der Grund auf der Seite, und das volle Grocy bleibt erreichbar."""
+    await web.rein()
+    with patch.object(portal.ha_apps, "json", AsyncMock(return_value=(401, None))):
+        status, d = await web.ruf("grocy")
+        assert status == 200
+        assert "grocy_ingress_user" in d["fehler"]
+        assert d["pfad"] == PFAD
+        assert (await web.ruf("grocy", {"aktion": "aufraeumen"}))[0] == 502
+        assert (await web.ruf("start"))[1]["kurz"]["grocy"] == {}

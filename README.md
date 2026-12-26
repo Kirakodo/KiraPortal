@@ -32,7 +32,7 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | --- | --- |
 | Live-Karte | Position, Zeit der Meldung, Akku, SOS |
 | Geräte | Verbunden oder nicht, Akku |
-| Bestandsliste | Grocy, zum Ansehen und Eintragen |
+| Bestandsliste | Vorräte und Einkaufsliste aus Grocy, zum Ansehen und Eintragen |
 | Wetter | Jetzt und die nächsten Tage |
 | Familie | Wer zu Hause ist |
 | Räume | Temperatur und Luftfeuchte je Bereich |
@@ -106,10 +106,12 @@ Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit 
 
 ## Bestandsliste mit Grocy
 
-Die Seite öffnet die App Grocy, die in Home Assistant läuft. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
+Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt Menge, Haltbarkeit und weitere Knöpfe.
 
-- Wer die Seite sieht, kann in Grocy alles, was sein Grocy-Benutzer darf. Lege in Grocy für jeden einen eigenen Benutzer mit passenden Rechten an.
-- Steht in der App unter **Konfiguration** ein `grocy_ingress_user`, sind alle ohne Anmeldung dieser Benutzer. Leer: Jeder meldet sich einmal bei Grocy an.
+**Vollständiges Grocy öffnen** ganz unten führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
+
+- Trage in der App unter **Konfiguration** bei `grocy_ingress_user` einen **vorhandenen** Grocy-Benutzer ein. Dann braucht niemand eine zweite Anmeldung. Einen unbekannten Namen legt Grocy als neuen Benutzer an.
+- Alle mit dieser Seite buchen dann als dieser Benutzer und können alles, was er darf. Die Anmeldung am Portal bleibt nötig.
 - Ändere vorher das Startpasswort `admin` von Grocy.
 
 <p align="center"><img src="docs/bilder/grocy.png" alt="Grocy im Portal" width="70%"></p>
@@ -234,11 +236,16 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Bei eigenen Benutzern prüft das Portal und speichert das Passwort nur als bcrypt-Hash. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
 - Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
 - Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
-- Das Portal zeigt nur an und schaltet nichts. Ausnahme ist die Bestandsliste: In Grocy kann man auch eintragen.
+- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste und der Lichtvorhang.
 - Andere Apps wie Terminal oder Datei-Editor lassen sich nicht öffnen.
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.11.0
+
+- Bestandsliste: eigene Seite im Stil des Portals mit Vorrat und Einkaufsliste, Suche, Filtern, schnellem Buchen und Rückgängig. Das vollständige Grocy bleibt erreichbar
+- Startseite: zeigt, was bald aufgebraucht werden soll und wie viel auf der Einkaufsliste steht
 
 ### 0.10.0
 

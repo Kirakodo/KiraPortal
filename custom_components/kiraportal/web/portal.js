@@ -124,10 +124,10 @@
   }
 
   let gehe = () => {}, menue = () => {};
-  const UNTER = { designer: "vorhang", designs: "vorhang" }; // Unterseite -> Seite, zu der sie gehört
+  const UNTER = { designer: "vorhang", designs: "vorhang", grocyapp: "grocy" }; // Unterseite -> Seite, zu der sie gehört
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
-    grocy: { sek: 60, bauen: grocyBauen },
+    grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
     vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen },
@@ -142,13 +142,13 @@
     history.replaceState(null, "", "#" + id);
     for (const b of nav.children) b.dataset.seite === (UNTER[id] || id) ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
-    document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocy");
+    document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocyapp");
     main.replaceChildren();
     const malen = art(id).bauen(main);
     const laden = async () => {
       if (document.hidden) return;
       try {
-        const { ok, status, d } = await ruf(id);
+        const { ok, status, d } = await ruf(id === "grocyapp" ? "grocy" : id);
         if (nr !== aufbau) return;
         if (status === 401) return login("Bitte neu anmelden.");
         if (status === 403) return gehe("start"); // Freigabe hat sich geändert
@@ -188,7 +188,7 @@
     if (id === "live" || id.startsWith("lp-")) return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
     if (id.startsWith("us-")) return "Ansehen";
     if (id === "vorhang") return !k.da ? "Nicht erreichbar" : !k.an ? "Aus" : k.szene || "An";
-    if (id === "grocy") return "Vorräte und Einkauf in Grocy";
+    if (id === "grocy") return [k.bald ? `${k.bald} bald aufbrauchen` : "", k.einkauf ? `${k.einkauf} auf der Einkaufsliste` : ""].filter(Boolean).join(" · ") || "Vorräte und Einkauf";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
     if (id === "familie") return `${k.da} von ${k.alle} zu Hause`;
@@ -594,13 +594,150 @@
     return malen;
   }
 
-  // ----- Grocy, die echte App aus Home Assistant
+  // ----- Bestandsliste: Vorräte und Einkaufsliste aus Grocy
+  function bestandBauen(main) {
+    let daten = null, tab = "vorrat", filter = "alle", wort = "", offen = 0, stand = "", arbeit = Promise.resolve(), wartet = 0;
+    const suche = el("input", { type: "search", placeholder: "Suchen", "aria-label": "Vorräte durchsuchen", oninput: () => { wort = suche.value.trim().toLowerCase(); malen(); } });
+    const reiter = (id, titel) => el("button", { type: "button", role: "tab", textContent: titel, onclick: () => { tab = id; malen(); } });
+    const vorrat = reiter("vorrat", "Vorrat"), einkauf = reiter("einkauf", "Einkaufsliste");
+    const filterZeile = el("div", { className: "chips", role: "group", "aria-label": "Filter" }), feld = el("div", { className: "bestandfeld" });
+    const neu = el("input", { placeholder: "Etwas aufschreiben", "aria-label": "Auf die Einkaufsliste schreiben", maxLength: 200, enterKeyHint: "done" });
+    const zettel = el("form", { className: "zettel", onsubmit: async (e) => {
+      e.preventDefault();
+      if (neu.value.trim() && await los({ aktion: "notiz", text: neu.value })) neu.value = "";
+    } }, neu, el("button", { className: "haupt", textContent: "Aufschreiben" }));
+    const toast = el("div", { className: "bestandtoast", role: "status", hidden: true });
+    const ganz = el("button", { type: "button", className: "leicht ganz", textContent: "Vollständiges Grocy öffnen", onclick: () => gehe("grocyapp") });
+    main.append(el("div", { className: "bestand" }, el("div", { className: "anaus", role: "tablist" }, vorrat, einkauf), suche, filterZeile, zettel, feld, ganz), toast);
+
+    let toastUhr = 0;
+    function melden(text, buchung) {
+      clearTimeout(toastUhr);
+      toast.replaceChildren(el("span", { textContent: text }), ...(buchung ? [el("button", { type: "button", textContent: "Rückgängig", onclick: () => los({ aktion: "zurueck", buchung }, "Rückgängig gemacht") })] : []));
+      toast.hidden = false;
+      toastUhr = setTimeout(() => { toast.hidden = true; }, buchung ? 7000 : 3000);
+    }
+    // Buchungen laufen nacheinander, damit schnelles Tippen richtig zählt
+    function los(befehl, text) {
+      wartet++;
+      const lauf = arbeit.then(async () => {
+        try {
+          const { ok, status, d } = await ruf("grocy", befehl);
+          if (status === 401) { login("Bitte neu anmelden."); return false; }
+          if (status === 403) { gehe("start"); return false; }
+          sagen(ok ? "" : d.fehler || "Das hat nicht geklappt.");
+          if (!ok) return false;
+          daten = d;
+          if (text) melden(text, befehl.aktion === "zurueck" ? null : d.buchung);
+          return true;
+        } catch {
+          sagen("Keine Verbindung. Bitte nochmal versuchen.");
+          return false;
+        } finally {
+          wartet--;
+          if (feld.isConnected) malen();
+        }
+      });
+      arbeit = lauf;
+      return lauf;
+    }
+
+    const mit = (n, [eine, viele]) => `${n.toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${n === 1 ? eine : viele}`.trim();
+    const tage = (p) => p.bis ? Math.round((datum(p.bis) - datum(daten.heute)) / TAG) : null;
+    function frist(p) {
+      const n = tage(p);
+      if (n == null) return null;
+      if (n < 0) return [p.verbrauch ? "schlecht" : "warn", p.verbrauch ? "Abgelaufen" : "Mindesthaltbarkeit vorbei"];
+      return [n <= 7 ? "warn" : "", n === 0 ? "Noch heute" : n === 1 ? "Noch bis morgen" : n <= 7 ? `Noch ${n} Tage` : "Bis " + datum(p.bis).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })];
+    }
+    const FILTER = {
+      alle: ["Alles da", (p) => p.menge > 0], bald: ["Bald aufbrauchen", (p) => p.menge > 0 && p.bis && tage(p) <= 7],
+      knapp: ["Wird knapp", (p) => p.knapp > 0], leer: ["Nicht da", (p) => !p.menge],
+    };
+    const passt = (p) => filter in FILTER ? FILTER[filter][1](p) : p.menge > 0 && p.orte.includes(filter);
+
+    function produkt(p) {
+      const f = frist(p), auf = offen === p.id, menge = Math.min(p.schritt, p.menge);
+      const marken = [f && el("span", { className: "marke " + f[0], textContent: f[1] }), p.offen ? el("span", { className: "marke", textContent: p.offen === p.menge ? "Offen" : `${mit(p.offen, ["", ""])} offen` }) : null,
+        p.knapp ? el("span", { className: "marke warn", textContent: "Wird knapp" }) : null, p.liste ? el("span", { className: "marke gut", textContent: "Auf der Einkaufsliste" }) : null].filter(Boolean);
+      const zeile = el("li", { className: "produkt" + (p.menge ? "" : " leerstand") },
+        el("button", { type: "button", className: "wer", "aria-expanded": auf, onclick: () => { offen = auf ? 0 : p.id; malen(); feld.querySelector(`[data-id="${p.id}"]`)?.focus(); }, "data-id": p.id },
+          el("b", { textContent: p.name }), el("small", { textContent: p.menge ? mit(p.menge, p.einheit) : "Nicht da" }), marken.length ? el("span", { className: "marken" }, ...marken) : null),
+        p.nurlesen ? null : el("div", { className: "stufen" },
+          el("button", { type: "button", disabled: !p.menge, "aria-label": `${mit(menge || p.schritt, p.einheit)} ${p.name} verbrauchen`, textContent: "−", onclick: () => los({ aktion: "nehmen", id: p.id, menge }, `${p.name}: ${mit(menge, p.einheit)} verbraucht`) }),
+          el("button", { type: "button", "aria-label": `${mit(p.schritt, p.einheit)} ${p.name} dazulegen`, textContent: "+", onclick: () => los({ aktion: "dazu", id: p.id, menge: p.schritt }, `${p.name}: ${mit(p.schritt, p.einheit)} dazugelegt`) })));
+      if (auf) zeile.append(mehr(p));
+      return zeile;
+    }
+    // Aufgeklappt: genaue Menge, Datum und was seltener gebraucht wird
+    function mehr(p) {
+      const wieviel = el("input", { type: "number", inputMode: "decimal", min: 0, step: "any", value: p.schritt }), bis = el("input", { type: "date", min: daten.heute });
+      const zahlVon = () => { const n = Number(wieviel.value); if (n > 0) return n; wieviel.focus(); return 0; };
+      const tun = (titel, mach, aus) => el("button", { type: "button", className: "leicht", textContent: titel, disabled: !!aus, onclick: () => { const n = zahlVon(); if (n) mach(n); } });
+      if (p.nurlesen) return el("p", { className: "mehr", textContent: "Dieses Produkt wird mit Behälter gewogen. Das geht nur in Grocy selbst." });
+      return el("div", { className: "mehr" }, el("div", { className: "zwei" }, el("label", {}, `Menge${p.einheit[1] ? " in " + p.einheit[1] : ""}`, wieviel), el("label", {}, "Neues haltbar bis", bis)),
+        el("div", { className: "knoepfe" },
+          tun("Dazulegen", (n) => los({ aktion: "dazu", id: p.id, menge: n, bis: bis.value }, `${p.name}: ${mit(n, p.einheit)} dazugelegt`)),
+          tun("Verbrauchen", (n) => los({ aktion: "nehmen", id: p.id, menge: n }, `${p.name}: ${mit(n, p.einheit)} verbraucht`), !p.menge),
+          p.auf ? tun("Öffnen", (n) => los({ aktion: "oeffnen", id: p.id, menge: n }, `${p.name}: ${mit(n, p.einheit)} geöffnet`), p.menge <= p.offen) : null,
+          tun("Weggeworfen", (n) => los({ aktion: "nehmen", id: p.id, menge: n, verdorben: true }, `${p.name}: ${mit(n, p.einheit)} weggeworfen`), !p.menge),
+          tun("Auf die Einkaufsliste", (n) => los({ aktion: "einkaufen", id: p.id, menge: n }, `${p.name} steht auf der Einkaufsliste`))),
+        p.gruppe ? el("small", { textContent: p.gruppe }) : null);
+    }
+
+    function vorratMalen() {
+      const chips = [...Object.entries(FILTER).map(([id, [titel, f]]) => [id, titel, daten.produkte.filter(f).length]),
+        ...daten.orte.map((o) => [o.id, o.name, daten.produkte.filter((p) => p.menge && p.orte.includes(o.id)).length])].filter(([id, , n]) => n || id === "alle" || id === filter);
+      const weg = filterZeile.scrollLeft;
+      filterZeile.replaceChildren(...chips.map(([id, titel, n]) => el("button", { type: "button", className: id === "bald" || id === "knapp" ? "warn" : "", "aria-pressed": id === filter, onclick: () => { filter = id; malen(); } }, titel, el("small", { textContent: n }))));
+      filterZeile.scrollLeft = weg;
+      // Die Suche geht über alles, auch über Dinge, die gerade nicht da sind
+      const liste = daten.produkte.filter((p) => wort ? `${p.name} ${p.gruppe}`.toLowerCase().includes(wort) : passt(p));
+      const gruppen = new Map(daten.orte.map((o) => [o.id, []]));
+      for (const p of liste) gruppen.get(typeof filter === "number" && p.orte.includes(filter) ? filter : p.orte[0])?.push(p);
+      const teile = [...gruppen].filter(([, l]) => l.length).map(([id, l]) => el("section", {}, el("h2", {}, daten.orte.find((o) => o.id === id).name, el("small", { textContent: l.length })),
+        el("ul", {}, ...l.sort((a, b) => (a.bis || "9").localeCompare(b.bis || "9")).map(produkt))));
+      if (filter === "knapp" && !wort && liste.some((p) => !p.liste)) teile.unshift(el("button", { type: "button", className: "haupt", textContent: "Alles Knappe auf die Einkaufsliste", onclick: () => los({ aktion: "knappes" }, "Steht auf der Einkaufsliste") }));
+      feld.replaceChildren(...(teile.length ? teile : [leer(wort ? `Nichts gefunden für „${suche.value.trim()}“.` : "Hier ist gerade nichts.")]));
+    }
+    function einkaufMalen() {
+      const punkt = (e) => el("li", {}, el("button", { type: "button", className: "haken", role: "checkbox", "aria-checked": e.fertig, onclick: () => { e.fertig = !e.fertig; los({ aktion: "abhaken", id: e.id, fertig: e.fertig }); malen(); } },
+        el("i", { "aria-hidden": "true" }), el("span", {}, e.name, e.notiz ? el("small", { textContent: e.notiz }) : null), e.menge ? el("b", { textContent: mit(e.menge, e.einheit) }) : null));
+      const da = daten.einkauf.filter((e) => !e.fertig), fertig = daten.einkauf.filter((e) => e.fertig);
+      feld.replaceChildren(da.length ? el("ul", { className: "einkauf" }, ...da.map(punkt)) : leer(fertig.length ? "Alles eingekauft." : "Die Einkaufsliste ist leer."),
+        ...(fertig.length ? [el("section", {}, el("h2", {}, "Erledigt", el("small", { textContent: fertig.length })), el("ul", { className: "einkauf" }, ...fertig.map(punkt)),
+          el("button", { type: "button", className: "leicht", textContent: "Erledigtes entfernen", onclick: () => los({ aktion: "aufraeumen" }, "Erledigtes entfernt") }))] : []));
+    }
+    function malen() {
+      if (!daten) return;
+      for (const [b, id] of [[vorrat, "vorrat"], [einkauf, "einkauf"]]) { b.setAttribute("aria-selected", id === tab); b.setAttribute("aria-pressed", id === tab); }
+      ganz.hidden = !daten.pfad;
+      const geht = !!daten.produkte, n = geht ? daten.einkauf.filter((e) => !e.fertig).length : 0;
+      einkauf.textContent = "Einkaufsliste" + (n ? ` (${n})` : "");
+      suche.hidden = filterZeile.hidden = !geht || tab !== "vorrat";
+      zettel.hidden = !geht || tab !== "einkauf";
+      if (!geht) feld.replaceChildren(leer(daten.fehler || "Die Bestandsliste ist gerade nicht erreichbar."));
+      else if (tab === "vorrat") vorratMalen();
+      else einkaufMalen();
+    }
+    return (d) => {
+      const jetzt = JSON.stringify(d);
+      if (wartet || jetzt === stand || feld.querySelector(".mehr")) return; // nicht umbauen, während jemand etwas einträgt
+      stand = jetzt;
+      daten = d;
+      malen();
+    };
+  }
+
+  // ----- Das vollständige Grocy, die echte App aus Home Assistant
   function grocyBauen(main) {
     let da = "";
+    const feld = el("div", { className: "appfeld" });
+    main.append(el("div", { className: "kopfzeile appkopf" }, el("h2", { textContent: "Grocy" }), el("button", { type: "button", className: "leicht", textContent: "Zur Bestandsliste", onclick: () => gehe("grocy") })), feld);
     return ({ pfad, fehler }) => {
       if (pfad && pfad === da) return; // nicht neu laden, während jemand etwas einträgt
       da = pfad || "";
-      main.replaceChildren(pfad ? el("iframe", { className: "app", src: pfad, title: "Bestandsliste", allow: "camera" }) : leer(fehler));
+      feld.replaceChildren(pfad ? el("iframe", { className: "app", src: pfad, title: "Grocy", allow: "camera" }) : leer(fehler));
     };
   }
 

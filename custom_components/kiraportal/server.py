@@ -28,6 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .bestand import Bestand, GrocyFehler
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
 from .designs import Designs
@@ -101,6 +102,7 @@ class Portal:
         self.designs = Designs(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.ha_apps = HaApps(hass)
+        self.bestand = Bestand(self.ha_apps)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
         self.unterseiten = Unterseiten(hass)
         self.protokoll: list[dict[str, Any]] = []
@@ -213,7 +215,8 @@ class Portal:
             app.router.add_post("/api/designs", self._designs)
             app.router.add_get("/api/designs", self._designs)
             for seite in APPS:
-                app.router.add_get("/api/" + seite, self._ha_app)
+                app.router.add_get("/api/" + seite, self._bestand)
+                app.router.add_post("/api/" + seite, self._bestand)
             app.router.add_get("/api/{seite:lp-[a-z0-9]+}", self._live_seite)
             app.router.add_get("/api/{seite:us-[a-z0-9]+}", self._unterseite)
             app.router.add_get("/api/{seite:us-[a-z0-9]+}/{nr:[0-9]{1,3}}", self._unterseite)
@@ -579,10 +582,19 @@ class Portal:
         except ValueError as err:
             return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 
-    async def _ha_app(self, r: web.Request) -> web.Response:
-        seite = r.path.rsplit("/", 1)[-1]
-        await self._wer(r, seite)
-        return web.json_response(await self.ha_apps.stand(seite))
+    async def _bestand(self, r: web.Request) -> web.Response:
+        """Vorräte und Einkaufsliste. „pfad“ öffnet das vollständige Grocy."""
+        user = await self._wer(r, "grocy")
+        app = await self.ha_apps.stand("grocy")
+        if "fehler" in app:
+            return web.json_response(app)
+        try:
+            ergebnis = await self.bestand.befehl(await r.json(), user) if r.method == "POST" else {}
+            return web.json_response({**app, **await self.bestand.stand(user), **ergebnis})
+        except GrocyFehler as err:
+            return web.json_response({**app, "fehler": str(err)}, status=502 if r.method == "POST" else 200)
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 
     async def _ha_app_inhalt(self, r: web.Request) -> web.StreamResponse:
         user = await self._wer(r)
@@ -607,7 +619,7 @@ class Portal:
                 g = self.live_seiten.karte(s)
                 kurz[s] = {"alle": len(g), "zahl": sum(bool(x["ort"]) for x in g), "sos": [x["name"] for x in g if x["sos"] is not None]}
             elif s in APPS:
-                kurz[s] = {}
+                kurz[s] = await self.bestand.kurz(user)
             elif s in SEITEN:
                 g = await self._erlaubt(user)
                 sos = [x["name"] for x in g if isinstance(x.get("sos"), str)] if s == "live" else []

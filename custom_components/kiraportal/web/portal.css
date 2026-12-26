@@ -118,6 +118,10 @@ ul { list-style: none; margin: 14px 0 0; padding: 0; }
 .kreis.da { border-color: var(--tuerkis); }
 
 /* App aus Home Assistant */
+.appfeld { flex: 1; min-height: 0; display: flex; }
+.appfeld .leer { flex: 1; }
+.appkopf { align-items: center; padding: 8px 16px; }
+.appkopf h2 { font-size: 1.1rem; }
 iframe.app { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
 
 /* Eigene Unterseiten */
@@ -178,3 +182,54 @@ input[type=range]:focus { box-shadow: none; }
 @media (max-width: 420px) { .szenen details > div { grid-template-columns: 1fr 1fr; padding: 4px 8px 8px; gap: 8px; } .szenen .mitherz > button:first-child { padding: 8px 34px 8px 8px; gap: 8px; font-size: .88rem; } .szenen .herz { width: 34px; } }
 .designer { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 20px 16px; width: 100%; max-width: 1100px; margin: 0 auto; }
 @media (max-width: 420px) { .designer { padding: 14px 10px; } }
+
+/* Bestandsliste */
+.bestand { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 20px 16px; width: 100%; max-width: 860px; margin: 0 auto; }
+.bestand .ganz { justify-self: center; margin-top: 8px; color: var(--leise); }
+.bestand .anaus button[aria-pressed=true] { background: var(--tuerkis); color: #0e1116; }
+.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
+.chips button { flex: none; min-height: 42px; padding: 0 14px; background: var(--panel); border: 1px solid var(--rand); border-radius: 999px; }
+.chips small, .bestandfeld h2 small { margin-left: 8px; color: var(--leise); font: 500 .85rem var(--mono); }
+.chips .warn small { color: #fbbf24; }
+.chips button[aria-pressed=true] { background: var(--blau); border-color: var(--blau); color: #0e1116; font-weight: 600; }
+.chips button[aria-pressed=true] small { color: inherit; }
+.bestandfeld { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.bestandfeld h2 { font-size: 1.05rem; }
+.bestandfeld ul { margin: 10px 0 0; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; overflow: hidden; }
+.bestandfeld > ul { margin: 0; }
+.bestandfeld section > .leicht { margin-top: 12px; }
+.bestandfeld li + li { border-top: 1px solid #222a36; }
+.produkt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.wer { display: grid; gap: 2px; min-height: 64px; align-content: center; padding: 10px 8px 10px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
+.wer:focus-visible, .haken:focus-visible { outline-offset: -3px; }
+.wer b { font-weight: 600; overflow-wrap: anywhere; }
+.wer small { color: var(--leise); }
+.leerstand .wer b { color: var(--leise); }
+.marken { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.marke { padding: 1px 9px; font-size: .8rem; color: var(--leise); border: 1px solid var(--rand); border-radius: 999px; }
+.marke.warn { color: #fbbf24; border-color: #78531a; }
+.marke.schlecht { color: #fecaca; background: #3b1d1d; border-color: var(--rot); }
+.marke.gut { color: var(--tuerkis); border-color: #1d5f58; }
+.stufen { display: flex; gap: 6px; padding-right: 12px; }
+.stufen button { width: 46px; height: 46px; padding: 0; font-size: 1.4rem; line-height: 1; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; }
+.stufen button:hover:enabled { border-color: var(--tuerkis); }
+.bestand button:disabled { opacity: .35; cursor: default; }
+.mehr { grid-column: 1 / -1; display: grid; gap: 12px; padding: 4px 16px 16px; color: var(--leise); }
+.zwei > * { min-width: 0; }
+.zwei input { min-width: 0; padding: 0 10px; }
+@media (min-width: 761px) { .chips { flex-wrap: wrap; } }
+.zwei { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; align-items: end; }
+.knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.knoepfe .leicht { color: var(--text); background: var(--tief); }
+.zettel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.zettel .haupt { padding: 0 16px; }
+.haken { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 8px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
+.haken span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.haken span small { display: block; color: var(--leise); }
+.haken b { flex: none; color: var(--leise); font: 500 .9rem var(--mono); }
+.haken i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--rand); border-radius: 8px; }
+.haken[aria-checked=true] i { background: var(--tuerkis); border-color: var(--tuerkis); }
+.haken[aria-checked=true] i::after { content: ""; width: 7px; height: 13px; margin-top: -3px; border: solid #0e1116; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.haken[aria-checked=true] span { color: var(--leise); text-decoration: line-through; }
+.bestandtoast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; background: #1a2331; border: 1px solid var(--tuerkis); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.bestandtoast button { min-height: 40px; padding: 0 12px; font-weight: 600; color: var(--tuerkis); background: transparent; border: 0; }
