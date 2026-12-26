@@ -385,10 +385,12 @@
     const wert = el("b"), regler = el("input", { type: "range", min: 1, max: 100, "aria-label": "Helligkeit",
       oninput: () => { wert.textContent = regler.value + " %"; }, onchange: () => los({ hell: Number(regler.value) }) });
     const bedienung = el("div", { className: "schalten" }, el("div", { className: "anaus" }, an, ab), el("label", {}, el("span", {}, "Helligkeit ", wert), regler));
+    const suche = el("kira-designs", { "nur-suche": "" });
+    suche.api = (befehl) => hol("designs", befehl);
     const zahlFans = el("small");
     const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Fan-Designs" }), zahlFans);
     main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
-      fans,
+      suche, fans,
       el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })),
       el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Laufschrift und mehr" })), feld));
     const offen = new Set(); // aufgeklappte Gruppen
@@ -479,14 +481,14 @@
   function designerBauen(main) { return unterBauen(main, "designer", "Eigene Bilder"); }
   function designsBauen(main) { return unterBauen(main, "designs", "Fan-Designs"); }
   function ablaeufeBauen(main) { return unterBauen(main, "ablaeufe", "Abläufe"); }
+  async function hol(wo, befehl) {
+    const { ok, status, d } = await ruf(wo, befehl);
+    if (status === 401) login("Bitte neu anmelden.");
+    if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
+    return d;
+  }
   function unterBauen(main, was, titel) {
     const feld = el("kira-" + was);
-    const hol = async (wo, befehl) => {
-      const { ok, status, d } = await ruf(wo, befehl);
-      if (status === 401) login("Bitte neu anmelden.");
-      if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
-      return d;
-    };
     feld.api = (befehl) => hol(was, befehl);
     if (was === "ablaeufe") feld.bilder = window.kiraVorhangBilder(hol);
     main.append(el("div", { className: "designer" }, el("div", { className: "kopfzeile" }, el("h2", { textContent: titel }), el("button", { type: "button", className: "leicht", textContent: "Zum Lichtvorhang", onclick: () => gehe("vorhang") })), feld));

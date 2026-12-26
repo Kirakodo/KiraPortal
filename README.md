@@ -262,6 +262,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.15.0
+
+- Die **Suche** beim Lichtvorhang findet Fan-Designs, große Szenen und eigene Bilder zusammen und versteht deutsche Wörter für englische Titel. Sie steht auch oben auf der Seite Lichtvorhang
+- Karte `custom:kiraportal-designs` mit `nur_suche: true`: nur das Suchfeld, Treffer erscheinen beim Tippen
+
 ### 0.14.0
 
 - Neuer Dienst `kiraportal.vorhang_senden`: schickt ein Fan-Design oder eigenes Bild **per Bluetooth** an den Lichtvorhang und meldet erst Erfolg, wenn er den Start bestätigt hat

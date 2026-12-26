@@ -96,6 +96,16 @@ class Entwuerfe:
         await self.name("")
         return [{"id": e["id"], "name": e["name"]} for e in sorted((self._liste or {}).values(), key=lambda e: -e["zeit"])]
 
+    async def vorschauen(self, ids: list[str]) -> dict[str, str]:
+        """Das erste Bild je Entwurf."""
+        await self.name("")
+        return {i: self._liste[i]["vorschau"] for i in ids if self._liste and i in self._liste}
+
+    async def starten(self, i: Any) -> None:
+        if not isinstance(i, str) or i in self._zwischen or not await self.name(i):
+            raise ValueError("Diesen Entwurf gibt es nicht mehr.")
+        await self._zeigen(i)
+
     async def zwischen(self, name: str, bilder: list[dict[str, Any]]) -> str:
         """Ein Bild für einen Ablauf ablegen. Es gibt nur zwei davon, abwechselnd, damit nie eines überschrieben wird, das gerade gesendet wird."""
         i = "ab1a0f000001" if "ab1a0f000001" not in list(self._zwischen)[-1:] else "ab1a0f000002"

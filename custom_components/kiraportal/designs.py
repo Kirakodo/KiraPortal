@@ -8,7 +8,7 @@ import json
 import logging
 from pathlib import Path
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -16,6 +16,10 @@ from homeassistant.helpers.storage import Store
 import voluptuous as vol
 
 from .const import DOMAIN, VorhangFehler
+
+if TYPE_CHECKING:
+    from .entwuerfe import Entwuerfe
+    from .vorhang import Vorhang
 
 _LOGGER = logging.getLogger(__name__)
 ORDNER = ("govee", "designs")
@@ -49,6 +53,10 @@ class Designs:
         self._liste: dict[str, dict[str, Any]] = {}
         self._store: Store[dict[str, Any]] = Store(hass, 1, SPEICHER)
         self._lieb: list[str] | None = None
+
+    def dazu(self, vorhang: Vorhang, entwuerfe: Entwuerfe) -> None:
+        """Die Suche findet auch die großen Szenen und die eigenen Entwürfe."""
+        self._vorhang, self._entwuerfe = vorhang, entwuerfe
 
     def _einlesen(self) -> None:
         """Das Verzeichnis nur neu lesen, wenn es sich geändert hat."""
@@ -109,10 +117,17 @@ class Designs:
             raise ValueError("Anfrage abgelehnt")
         aktion, nr, liste, lieb = d.get("aktion"), d.get("nr"), await self.liste(), await self.lieblinge()
         if aktion == "bilder":
-            nrn = d.get("nrn")
-            if not isinstance(nrn, list) or len(nrn) > _AUF_EINMAL or not all(isinstance(x, str) for x in nrn):
+            nrn, eigene = d.get("nrn"), d.get("entwuerfe", [])
+            if any(not isinstance(w, list) or len(w) > _AUF_EINMAL or not all(isinstance(x, str) for x in w) for w in (nrn, eigene)):
                 raise ValueError("Anfrage abgelehnt")
-            return {"bilder": await self.hass.async_add_executor_job(self._bilder, [x for x in nrn if x in liste])}
+            out = {"bilder": await self.hass.async_add_executor_job(self._bilder, [x for x in nrn if x in liste])}
+            return out | {"entwuerfe": await self._entwuerfe.vorschauen(eigene)} if eigene else out
+        if aktion == "starten" and "szene" in d:
+            await self._vorhang.szene_starten(d["szene"])
+            return {"ok": True}
+        if aktion == "starten" and "entwurf" in d:
+            await self._entwuerfe.starten(d["entwurf"])
+            return {"ok": True}
         if aktion in ("starten", "herz"):
             if not isinstance(nr, str) or nr not in liste:
                 raise ValueError("Dieses Design gibt es nicht mehr.")
@@ -130,6 +145,8 @@ class Designs:
         return {
             "senden": await self.bereit(),
             "arten": [{"id": k, "titel": t} for k, t in _ARTEN.items() if k in da],
+            "szenen": [{k: s[k] for k in ("id", "name", "e", "a", "b")} for s in await self._vorhang.grosse_szenen()],
+            "entwuerfe": await self._entwuerfe.namen(),
             "designs": [e | {"herz": e["nr"] in lieb} for e in liste.values()],
         }
 

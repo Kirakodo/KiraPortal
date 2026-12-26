@@ -104,6 +104,7 @@ class Portal:
         self.entwuerfe = Entwuerfe(hass)
         self.designs = Designs(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
+        self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
         self.ha_apps = HaApps(hass)
         self.bestand = Bestand(self.ha_apps)

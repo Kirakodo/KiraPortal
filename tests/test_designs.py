@@ -91,3 +91,25 @@ async def test_vorschau_zeigt_was_laeuft(hass, portal, designs, web, tmp_path) -
         d = (await web.ruf("vorhang"))[1]
         assert d["gross"] == soll
     assert d["designs"] == 2
+
+
+async def test_suche_kennt_szenen_und_entwuerfe(hass, portal, designs, web, tmp_path, monkeypatch) -> None:
+    portal.entwuerfe._ordner = tmp_path / "entwuerfe"
+    rgb = base64.b64encode(bytes(3120)).decode()
+    i = (await web.ruf("designer", {"aktion": "speichern", "entwurf": {"name": "Meins", "bilder": [{"ms": 250, "rgb": rgb}]}}))[1]["id"]
+    szene = {"k": "01", "id": "Santa", "name": "Weihnachtsmann", "e": "🎅", "a": "#ff0000", "b": "#ffffff"}
+
+    async def grosse():
+        return [("Weihnachten", False, szene)]
+
+    monkeypatch.setattr(portal.vorhang, "_grosse", grosse)
+    d = (await web.ruf("designs"))[1]
+    assert d["entwuerfe"] == [{"id": i, "name": "Meins"}]
+    assert d["szenen"] == [{k: v for k, v in szene.items() if k != "k"}]
+    assert (await web.ruf("designs", {"aktion": "bilder", "nrn": [], "entwuerfe": [i, "x"]}))[1] == {"bilder": {}, "entwuerfe": {i: rgb}}
+    gross, entwurf = (async_mock_service(hass, "script", "lichtvorhang_" + x) for x in ("gross", "entwurf"))
+    assert (await web.ruf("designs", {"aktion": "starten", "szene": "Santa"}))[0] == 200
+    assert (await web.ruf("designs", {"aktion": "starten", "entwurf": i}))[0] == 200
+    assert (gross[0].data, entwurf[0].data) == ({"szene": "Santa"}, {"entwurf": i})
+    for falsch in ({"szene": "x"}, {"szene": ["Santa"]}, {"entwurf": "x"}, {"entwurf": None}):
+        assert (await web.ruf("designs", {"aktion": "starten", **falsch}))[0] == 400
