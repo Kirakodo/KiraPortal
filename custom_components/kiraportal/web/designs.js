@@ -50,7 +50,7 @@ input { width: 100%; min-height: 48px; padding: 0 14px; background: var(--tief);
 .bild { display: block; width: 100%; aspect-ratio: 40 / 26; object-fit: contain; image-rendering: pixelated; background: #07090d; border-radius: 8px; }
 .start b { padding-right: 34px; font-weight: 600; font-size: .93rem; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; } .start small { color: var(--leise); }
 h3 { margin: 6px 0 -4px; font-size: 1rem; } h3 small { color: var(--leise); font-weight: 400; } .gruppe { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.symbol { display: grid; place-items: center; font-size: 2.4rem; image-rendering: auto; }
+.symbol { display: grid; place-items: center; font-size: .85rem; color: var(--leise); }
 .herz { position: absolute; right: 2px; bottom: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--leise); background: none; border: 0; }
 .herz svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; } .herz[aria-pressed=true] { color: #f472b6; } .herz[aria-pressed=true] svg { fill: currentColor; }
 p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 46px; padding: 0 22px; background: var(--panel); border: 1px solid var(--rand); border-radius: 10px; }
@@ -118,19 +118,19 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       const zahl = alle.length + eigene.length + szenen.length;
       f.arten.hidden = Boolean(wort) || this._knapp;
       f.nichts.hidden = zahl > 0 || leer;
-      f.nichts.textContent = wort ? "Nichts gefunden." : !this._alle.length ? "Es sind noch keine Fan-Designs eingelesen." : "Noch keine Lieblinge. Tippe bei einem Design auf das Herz.";
+      f.nichts.textContent = wort ? "Nichts gefunden." : !this._alle.length ? "Es sind noch keine Designs eingelesen." : "Noch keine Lieblinge. Tippe bei einem Design auf das Herz.";
       f.hinweis.hidden = this._senden || !alle.length;
       f.mehr.hidden = alle.length <= this._zahl;
       f.titel.hidden = !wort || !alle.length;
-      f.titel.replaceChildren("Fan-Designs ", el("small", { textContent: alle.length }));
+      f.titel.replaceChildren("Designs ", el("small", { textContent: alle.length }));
       const gruppe = (titel, liste, was, bild) => liste.length ? el("div", { className: "gruppe" }, el("h3", {}, titel + " ", el("small", { textContent: liste.length })), el("div", { className: "feld" }, ...liste.map((x) => {
         const id = was + ":" + x.id, start = el("button", { type: "button", className: "start" + (id === this._laeuft ? " an" : ""), onclick: () => this._starten(x, start, { [was]: x.id }, id) }, bild(x), el("b", { textContent: x.name }));
         return el("div", {}, start);
       }))) : null;
       f.andere.replaceChildren(...[
         gruppe("Eigene Bilder", eigene, "entwurf", (x) => el("canvas", { className: "bild", width: 40, height: 26, "data-id": x.id })),
-        gruppe("Große Szenen", szenen, "szene", (x) => { const e = el("span", { className: "bild symbol", textContent: x.e }); e.style.background = `linear-gradient(135deg, ${x.a}, ${x.b})`; return e; }),
       ].filter(Boolean));
+      f.szenen.replaceChildren(...[gruppe("Szenen ohne Vorschau", szenen, "szene", () => el("span", { className: "bild symbol", textContent: "Keine Vorschau" }))].filter(Boolean));
       f.feld.replaceChildren(...sicht.map((x) => {
         const start = el("button", { type: "button", className: "start" + (x.nr === this._laeuft ? " an" : ""), disabled: !this._senden, title: x.titel, onclick: () => this._starten(x, start, { nr: x.nr }, x.nr) },
           el("img", { className: "bild", alt: "", "data-nr": x.nr }), el("b", { textContent: x.name }), el("small", { textContent: x.anzahl > 1 ? "Animation" : "Bild" }));
@@ -184,10 +184,11 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       f.feld = el("div", { className: "feld" });
       f.titel = el("h3", { hidden: true });
       f.andere = el("div", { className: "gruppe" });
+      f.szenen = el("div", { className: "gruppe" });
       f.nichts = el("p", { hidden: true });
       f.hinweis = el("p", { hidden: true, textContent: "Das Senden an den Vorhang ist noch nicht eingerichtet. Ansehen und merken geht schon." });
       f.mehr = el("button", { type: "button", className: "mehr", textContent: "Mehr zeigen", hidden: true, onclick: () => { this._zahl += SEITE; this._zeigen(); } });
-      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), el("div", { className: "alles" }, f.meldung, f.suche, f.arten, f.hinweis, f.nichts, f.andere, f.titel, f.feld, f.mehr));
+      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), el("div", { className: "alles" }, f.meldung, f.suche, f.arten, f.hinweis, f.nichts, f.andere, f.titel, f.feld, f.mehr, f.szenen));
     }
   }
   customElements.define("kira-designs", Designs);

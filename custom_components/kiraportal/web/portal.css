@@ -178,7 +178,7 @@ input[type=range]:focus { box-shadow: none; }
 .szenen .herz svg { width: 20px; height: 20px; }
 .szenen .herz[aria-pressed=true] { color: #f472b6; border: 0; box-shadow: none; }
 .szenen .herz[aria-pressed=true] svg { fill: currentColor; }
-.szenen .farbbild { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; font-size: 1.15rem; }
+.szenen .ohnebild { display: grid; gap: 10px; } .szenen .ohnebild > h2 { margin: 0; }
 @media (max-width: 420px) { .szenen details > div { grid-template-columns: 1fr 1fr; padding: 4px 8px 8px; gap: 8px; } .szenen .mitherz > button:first-child { padding: 8px 34px 8px 8px; gap: 8px; font-size: .88rem; } .szenen .herz { width: 34px; } }
 .designer { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 20px 16px; width: 100%; max-width: 1100px; margin: 0 auto; }
 @media (max-width: 420px) { .designer { padding: 14px 10px; } }

@@ -65,7 +65,7 @@ Jeder kann alle Bilder öffnen, aber nur seine eigenen ändern und löschen. Adm
 
 ### Fan-Designs
 
-Liegen im Ordner `govee/designs` der Konfiguration fertige Designs, erscheinen sie im Portal unter **Fan-Designs** und im Dashboard mit `type: custom:kiraportal-designs`. Erwartet wird eine `index.json` mit einer Liste aus `nr` (4 bis 6 Ziffern), `name`, `titel`, `anzahl_bilder` und `kategorie`, dazu je Design eine Vorschau `<nr>.png`. Zum Starten ruft KiraPortal `script.lichtvorhang_design` mit der Nummer im Feld `nr` auf. Die Designs selbst gehören nicht zu KiraPortal und werden nicht weitergegeben.
+Liegen im Ordner `govee/designs` der Konfiguration fertige Designs, erscheinen sie im Portal unter **Designs** und im Dashboard mit `type: custom:kiraportal-designs`. Erwartet wird eine `index.json` mit einer Liste aus `nr` (4 bis 6 Ziffern), `name`, `titel`, `anzahl_bilder` und `kategorie`, dazu je Design eine Vorschau `<nr>.png`. Zum Starten ruft KiraPortal `script.lichtvorhang_design` mit der Nummer im Feld `nr` auf. Die Designs selbst gehören nicht zu KiraPortal und werden nicht weitergegeben.
 
 Damit die Vorschau stimmt, schreiben die Skripte nach dem Start `design:<nr>` oder `entwurf:<Nummer>` in `input_text.lichtvorhang_grosse_szene`.
 
@@ -273,6 +273,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.18.3
+
+- Lichtvorhang: Die fertigen Szenen von Govee heißen jetzt **Szenen ohne Vorschau**, stehen hinter den Designs und zeigen keine Symbolbilder mehr, die nicht zum Vorhang passten
 
 ### 0.18.2
 

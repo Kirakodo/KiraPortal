@@ -292,24 +292,19 @@
     abend: (x, y, t, w) => { const d = Math.hypot(x - w / 2, y - 17); return y > 18 ? [30, 40, 110 + 40 * Math.sin(y * 2 + t * 2)] : d < 6 ? [255, 220, 90] : [255 - y, 60 + y * 5, 130 - y * 6]; },
     musik: (x, y, t) => HOCH - y < 4 + 18 * Math.abs(Math.sin(t * 3 + zufall(x >> 1) * 20) * zufall(x >> 1)) ? bunt(((HOCH - y) * 12 + 100) % 360) : null,
   };
-  // Große Szenen über den ganzen Vorhang: bewegte Fläche, wo es eine gibt, sonst das Zeichen auf dem Farbverlauf
-  const GROSSE = { "🔥": "feuer", "✨": "sterne", "🌠": "sterne", "🌨️": "schnee", "🌸": "blueten", "🌇": "abend", "🌦️": "tropfen", "🌧️": "tropfen", "☔": "tropfen", "💦": "regen" };
-  FLAECHEN.tropfen = fallen([[70, 140, 255], [130, 190, 255]], 7, 14);
-  const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
   const zeichen = {}; // Zeichen -> Bildpunkte
-  function punkte(z, breit = BREIT) {
-    const name = z + breit;
-    if (zeichen[name]) return zeichen[name];
-    const gross = el("canvas", { width: breit * 6, height: HOCH * 6 }), klein = el("canvas", { width: breit, height: HOCH });
+  function punkte(z) {
+    if (zeichen[z]) return zeichen[z];
+    const gross = el("canvas", { width: BREIT * 6, height: HOCH * 6 }), klein = el("canvas", { width: BREIT, height: HOCH });
     const g = gross.getContext("2d"), k = klein.getContext("2d");
-    g.font = `${breit > BREIT ? 124 : 104}px sans-serif`;
+    g.font = "104px sans-serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillStyle = "#fff";
     g.fillText(z, gross.width / 2, gross.height / 2 + 6, gross.width);
     k.imageSmoothingQuality = "high";
-    k.drawImage(gross, 0, 0, breit, HOCH);
-    return zeichen[name] = k.getImageData(0, 0, breit, HOCH).data;
+    k.drawImage(gross, 0, 0, BREIT, HOCH);
+    return zeichen[z] = k.getImageData(0, 0, BREIT, HOCH).data;
   }
   // Ein PNG in 40 x 26 Punkte
   async function punkteAus(b64) {
@@ -334,14 +329,8 @@
         const i = (y * 40 + Math.floor(x * 40 / w)) * 3;
         return film[nr].px.subarray(i, i + 3);
       }
-      if (gross && !gross.e) return null; // das Bild wird noch geladen
-      if (gross) {
-        if (GROSSE[gross.e]) return FLAECHEN[GROSSE[gross.e]](x, y, t, w);
-        const d = punkte(gross.e, w), i = (Math.max(0, Math.min(HOCH - 1, y + Math.round(Math.sin(t * 1.6)))) * w + x) * 4;
-        if (d[i + 3] > 90) return [d[i], d[i + 1], d[i + 2]];
-        const v = (x / w + y / HOCH) / 2 + 0.12 * Math.sin(t + x * 0.15), a = hex(gross.a), b = hex(gross.b);
-        return a.map((f, n) => (f + (b[n] - f) * Math.max(0, Math.min(1, v))) * 0.75);
-      }
+      // Von den großen Szenen gibt es keine echten Bilder, also zeigt die Vorschau auch keins, nur ein ruhiges Glimmen
+      if (gross) return gross.k ? [96, 112, 140].map((f) => f * (0.3 + 0.2 * Math.sin(t + zufall(x * 57 + y) * 6))) : null;
       if (!teil.effekt) return teil.farbe;
       const m = motiv(teil.effekt);
       if (m?.[2]) return FLAECHEN[m[2]](x, y, t, w);
@@ -390,7 +379,7 @@
     const suche = el("kira-designs", { "nur-suche": "" });
     suche.api = (befehl) => hol("designs", befehl);
     const zahlFans = el("small");
-    const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Fan-Designs" }), zahlFans);
+    const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Designs" }), zahlFans);
     main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
       suche, fans,
       el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })),
@@ -441,7 +430,7 @@
       titel.textContent = !d.da ? "Nicht erreichbar" : !d.an ? "Aus" : namen.join(" & ") || "Eine Farbe";
       bild.setAttribute("aria-label", "Vorschau: " + titel.textContent);
       hinweis.textContent = !d.da ? "Der Lichtvorhang meldet sich gerade nicht. Vielleicht ist er ohne Strom oder WLAN."
-        : (d.teile.some((t) => !t.da) ? "Eine Hälfte meldet sich gerade nicht. " : "") + (fremd ? "Für diese Szene gibt es noch kein eigenes Bild." : `${d.gross?.design || d.gross?.entwurf ? "" : "Nachgezeichnet, in echt sieht es etwas anders aus. "}Was in der Govee-App gestartet wurde, fehlt hier manchmal.`);
+        : (d.teile.some((t) => !t.da) ? "Eine Hälfte meldet sich gerade nicht. " : "") + (d.gross?.k || fremd ? "Für diese Szene gibt es keine Vorschau." : `${!d.an || d.gross?.design || d.gross?.entwurf ? "" : "Nachgezeichnet, in echt sieht es etwas anders aus. "}Was in der Govee-App gestartet wurde, fehlt hier manchmal.`);
       zeigen(d.teile, d.hell, d.gross, bilderVon(d.gross));
       an.setAttribute("aria-pressed", d.an);
       ab.setAttribute("aria-pressed", d.da && !d.an);
@@ -453,21 +442,23 @@
       if (stand !== gruppen) {
         gruppen = stand;
         const knopf = (k) => {
-          const s = k.gross, b = el("button", { type: "button", className: k.effekte.length > 1 ? "paar" : "", "data-szene": s ? "gross:" + s.id : JSON.stringify(k.effekte), onclick: () => los({ knopf: k.id }, b) },
+          const s = k.gross, b = el("button", { type: "button", className: k.effekte.length > 1 ? "paar" : "", "data-szene": s ? "gross:" + s.id : JSON.stringify(k.effekte), onclick: () => los({ knopf: k.id }, b) }, ...[
             k.farbe ? el("i", { style: `background:rgb(${k.farbe.join()})` })
-              : s ? el("span", { className: "farbbild", "aria-hidden": "true", style: `background:linear-gradient(135deg,${s.a},${s.b})`, textContent: s.e })
-                : el("span", { "aria-hidden": "true", textContent: k.effekte.map((e) => motiv(e)?.[1] || "✨").join("") }), k.name);
+              : !s && el("span", { "aria-hidden": "true", textContent: k.effekte.map((e) => motiv(e)?.[1] || "✨").join("") }), k.name].filter(Boolean));
           if (!s || k.herz == null) return b;
           return el("div", { className: "mitherz" }, b, el("button", { type: "button", className: "herz", "aria-pressed": k.herz, "aria-label": `${k.name} als Liebling`, onclick: () => los({ herz: { k: s.k, an: !k.herz } }) }, symbol("herz")));
         };
         // Farben und Lieblinge stehen offen da, die Themen mit vielen Szenen zum Aufklappen
         const lang = (g) => g.knoepfe.length > 6 && g.knoepfe[0].gross && !g.lieblinge;
-        feld.replaceChildren(...d.gruppen.map((g) => {
+        const gruppe = (g) => {
           const innen = el("div", {}, ...(g.knoepfe.length ? g.knoepfe.map(knopf) : [el("p", { textContent: "Noch keine. Tippe bei einer Szene auf das Herz." })]));
           if (!lang(g)) return el("section", {}, el("h2", { textContent: g.titel }), innen);
           return el("details", { open: offen.has(g.titel), ontoggle: (e) => e.target.open ? offen.add(g.titel) : offen.delete(g.titel) },
             el("summary", {}, el("h2", { textContent: g.titel }), el("small", { textContent: `${g.knoepfe.length} Szenen` })), innen);
-        }));
+        };
+        const thema = (g) => g.knoepfe[0]?.gross && !g.lieblinge, themen = d.gruppen.filter(thema);
+        feld.replaceChildren(...d.gruppen.filter((g) => !thema(g)).map(gruppe),
+          ...(themen.length ? [el("div", { className: "ohnebild" }, el("h2", { textContent: "Szenen ohne Vorschau" }), el("p", { textContent: "Fertige Szenen von Govee. Wie sie aussehen, zeigt erst der Vorhang." }), ...themen.map(gruppe))] : []));
       }
       const laeuft = d.teile.map((t) => t.an ? t.effekt : ""), alle = JSON.stringify(laeuft), eine = laeuft[0] && new Set(laeuft).size === 1 ? JSON.stringify([laeuft[0]]) : "";
       for (const b of feld.querySelectorAll("button")) {
@@ -481,7 +472,7 @@
 
   // Unterseiten des Lichtvorhangs. Was sie können, steht in designer.js und designs.js
   function designerBauen(main) { return unterBauen(main, "designer", "Eigene Bilder"); }
-  function designsBauen(main) { return unterBauen(main, "designs", "Fan-Designs"); }
+  function designsBauen(main) { return unterBauen(main, "designs", "Designs"); }
   function ablaeufeBauen(main) { return unterBauen(main, "ablaeufe", "Abläufe"); }
   async function hol(wo, befehl) {
     const { ok, status, d } = await ruf(wo, befehl);

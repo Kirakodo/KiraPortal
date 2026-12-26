@@ -16,8 +16,8 @@
     text: ["Text", () => text("Hallo")], countdown: ["Countdown", () => ({ typ: "countdown", ziel: "00:00", farbe: GOLD, danach: "{jahr}" })],
     effekt: ["Animation", () => effekt("feuerwerk", 60)], uhr: ["Uhrzeit", () => ({ typ: "uhr", farbe: GOLD, hinter: "", sek: 300 })],
     tage: ["Tage zählen", () => ({ typ: "tage", ziel: naechster(12, 24), text: "bis Weihnachten", farbe: GOLD, hinter: "schnee", sek: 60 })], wetter: ["Wetter", () => ({ typ: "wetter", sek: 60 })],
-    entwurf: ["Eigenes Bild", (d) => ({ typ: "entwurf", entwurf: d.entwuerfe[0]?.id || "", sek: 60 })], design: ["Fan-Design", (d) => ({ typ: "design", nr: d.designs[0]?.id || "", sek: 60 })],
-    szene: ["Große Szene", (d) => ({ typ: "szene", szene: d.szenen[0]?.id || "", sek: 60 })], zufall: ["Zufälliger Liebling", () => ({ typ: "zufall", sek: 300 })], aus: ["Ausschalten", () => ({ typ: "aus" })],
+    entwurf: ["Eigenes Bild", (d) => ({ typ: "entwurf", entwurf: d.entwuerfe[0]?.id || "", sek: 60 })], design: ["Design", (d) => ({ typ: "design", nr: d.designs[0]?.id || "", sek: 60 })],
+    szene: ["Szene ohne Vorschau", (d) => ({ typ: "szene", szene: d.szenen[0]?.id || "", sek: 60 })], zufall: ["Zufälliger Liebling", () => ({ typ: "zufall", sek: 300 })], aus: ["Ausschalten", () => ({ typ: "aus" })],
   };
   const QUELLE = { entwurf: "entwuerfe", design: "designs", szene: "szenen" };
   const FELD = { entwurf: "entwurf", design: "nr", szene: "szene" };
@@ -188,7 +188,7 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
       if (s.typ === "uhr") felder.push(farbe(), hinter());
       if (s.typ === "tage") felder.push(this._feld("Bis zum", this._eingabe(s, "ziel", { type: "date" })), this._feld("Text dahinter", this._eingabe(s, "text", { type: "text", maxLength: 20 })), farbe(), hinter());
       if (s.typ === "wetter") felder.push(el("small", { className: "ganz", textContent: "Zeigt die Temperatur draußen, dazu Regen, Schnee oder Sterne." }));
-      if (s.typ === "zufall") felder.push(el("small", { className: "ganz", textContent: "Nimmt eine deiner Szenen oder Fan-Designs mit Herz." }));
+      if (s.typ === "zufall") felder.push(el("small", { className: "ganz", textContent: "Nimmt eine deiner Szenen oder Designs mit Herz." }));
       if (QUELLE[s.typ]) felder.push(this._feld(TYPEN[s.typ][0], this._wahl(s, FELD[s.typ], d[QUELLE[s.typ]].map((x) => [x.id, x.name]), TYPEN[s.typ][0]), true));
       if ("sek" in s) felder.push(this._feld("Dauer", this._wahl(s, "sek", [...new Set([...DAUERN, ...(s.sek ? [s.sek] : [])])].sort((x, y) => x - y).map((x) => [x, lang(x)]).concat(letzter && !a.wiederholen || !s.sek ? [[0, "Bleibt stehen"]] : []), "Dauer")));
       const ruecken = (n) => { [a.schritte[i], a.schritte[i + n]] = [a.schritte[i + n], a.schritte[i]]; [this._filme[i], this._filme[i + n]] = [this._filme[i + n], this._filme[i]]; this._neu(); this._vorschauBald(); };
