@@ -41,9 +41,9 @@ header span { color: var(--leise); font-size: .9rem; overflow: hidden; text-over
 .leicht { min-height: 40px; padding: 0 14px; background: transparent; border: 1px solid var(--rand); border-radius: 10px; }
 .leicht:hover { border-color: var(--blau); }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-nav { display: flex; justify-content: center; gap: 4px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: rgba(10,13,18,.96); border-top: 1px solid var(--linie); }
-nav button { flex: 0 1 160px; min-height: 48px; background: transparent; border: 0; border-radius: 10px; color: var(--leise); }
-nav button[aria-current] { background: var(--blau); color: #0e1116; font-weight: 600; }
+nav { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: safe center; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: rgba(10,13,18,.96); border-top: 1px solid var(--linie); }
+nav button { flex: 0 0 auto; min-width: 76px; min-height: 54px; padding: 4px 10px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: .8rem; background: transparent; border: 0; border-radius: 10px; color: var(--leise); }
+nav button[aria-current=page] { background: var(--blau); color: #0e1116; font-weight: 600; }
 .meldung { padding: 8px 16px; background: #3b1d1d; color: #fecaca; text-align: center; }
 
 /* Live-Karte */
@@ -80,3 +80,34 @@ body.fest #app { height: 100dvh; }
 .balken { height: 6px; margin-top: 10px; background: var(--tief); border-radius: 3px; overflow: hidden; }
 .balken i { display: block; height: 100%; background: var(--tuerkis); }
 .balken i.wenig { background: var(--rot); }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Startseite */
+.gruss { width: 100%; max-width: 1100px; margin: 0 auto; padding: 28px 16px 4px; }
+.gruss h2 { font-size: 1.6rem; line-height: 1.25; overflow-wrap: anywhere; }
+.gruss p { color: var(--leise); }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; width: 100%; max-width: 1100px; margin: 0 auto; }
+.kachel { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; min-width: 0; padding: 18px; text-align: left; white-space: normal; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; }
+.kachel:hover { border-color: var(--blau); }
+.kachel .bild { grid-row: span 2; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; color: var(--tuerkis); background: var(--tief); border: 1px solid var(--linie); }
+.kachel b { align-self: end; }
+.kachel small { align-self: start; color: var(--leise); overflow-wrap: anywhere; }
+.kachel.sos { background: #3b1d1d; border-color: var(--rot); }
+.kachel.sos small, .kachel.sos .bild { color: #fecaca; }
+
+/* Seiten aus Home Assistant */
+ul { list-style: none; margin: 14px 0 0; padding: 0; }
+.karten.breit { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.spalte { display: grid; gap: 14px; padding: 20px 16px; width: 100%; max-width: 720px; margin: 0 auto; }
+.gross { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0 4px; }
+.gross b { font: 600 2.1rem/1.2 var(--mono); }
+.tage li { display: grid; grid-template-columns: 2.4em 1fr auto; gap: 10px; padding: 8px 0; border-top: 1px solid #222a36; }
+.tage span:nth-child(2) { color: var(--leise); }
+.tage b { font: 500 .9rem var(--mono); white-space: nowrap; }
+.punkte li { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid #222a36; overflow-wrap: anywhere; }
+.punkte small { display: block; color: var(--leise); }
+.zeit { flex: 0 0 5em; color: var(--tuerkis); font-family: var(--mono); font-size: .9rem; }
+.person { display: flex; align-items: center; gap: 14px; }
+.karte p.an { color: var(--tuerkis); }
+.kreis { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; font-weight: 600; background: var(--tief); border: 2px solid var(--rand); }
+.kreis.da { border-color: var(--tuerkis); }

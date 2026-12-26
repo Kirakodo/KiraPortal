@@ -25,6 +25,27 @@
     return { ok: r.ok, status: r.status, d };
   }
 
+  // ----- Symbole (eigene Linien, 24er Feld)
+  const LINIEN = {
+    start: "M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6",
+    live: "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z",
+    geraete: "M7 3h10v18H7zM10.500 18h3M10 6.500h4",
+    wetter: "M8 18.500h9a4 4 0 0 0 .5-7.970 5.500 5.500 0 0 0-10.600-1.200A4.600 4.600 0 0 0 8 18.500Z",
+    familie: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.400a3.500 3.500 0 0 1 0 6.200M18 14.500c2.200.8 3.500 2.800 3.500 5.500",
+    raeume: "M14 14.500V5a2.500 2.500 0 0 0-5 0v9.500a4.500 4.500 0 1 0 5 0ZM11.500 9v8M17.500 6h3M17.500 10h3",
+    kalender: "M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8",
+    listen: "M10 6h10M10 12h10M10 18h10M4 6l1.200 1.200L7.500 5M4 12l1.200 1.200L7.500 11M4 18l1.200 1.200L7.500 17",
+    app: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  };
+  function symbol(id) {
+    const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("aria-hidden", "true");
+    p.setAttribute("d", LINIEN[id] || LINIEN.app);
+    s.append(p);
+    return s;
+  }
+
   // ----- Anmelden
   function login(hinweis = "") {
     clearInterval(takt);
@@ -72,8 +93,11 @@
   function start(profil) {
     ich = profil;
     const main = el("main");
-    const nav = el("nav", { hidden: ich.seiten.length < 2 }, ...ich.seiten.map((s) =>
-      el("button", { type: "button", textContent: s.titel, "data-seite": s.id, onclick: () => zeigen(s.id, main, nav) })));
+    const nav = el("nav");
+    menue = () => nav.replaceChildren(...[{ id: "start", titel: "Start" }, ...ich.seiten.filter((s) => SEITEN[s.id])].map((s) =>
+      el("button", { type: "button", "data-seite": s.id, "aria-current": s.id === seite ? "page" : "false", onclick: () => gehe(s.id) }, symbol(s.id), s.titel)));
+    gehe = (id) => zeigen(id, main, nav);
+    menue();
     app.replaceChildren(
       el("header", {}, el("img", { src: "/logo.svg", alt: "" }), el("h1", { textContent: "KiraPortal" }), el("span", { textContent: ich.name }),
         el("button", { type: "button", className: "leicht", textContent: "Abmelden", onclick: async () => {
@@ -81,7 +105,7 @@
         } })),
       meldung, main, nav);
     const wunsch = location.hash.slice(1);
-    zeigen(ich.seiten.some((s) => s.id === wunsch) ? wunsch : ich.seiten[0].id, main, nav);
+    gehe(SEITEN[wunsch] && ich.seiten.some((s) => s.id === wunsch) ? wunsch : "start");
   }
 
   function sagen(text) {
@@ -89,13 +113,19 @@
     meldung.hidden = !text;
   }
 
-  const SEITEN = { live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen } };
+  let gehe = () => {}, menue = () => {};
+  const SEITEN = {
+    start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
+    wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
+    kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
+  };
   function zeigen(id, main, nav) {
     clearInterval(takt);
     const nr = ++aufbau;
     seite = id;
     history.replaceState(null, "", "#" + id);
-    for (const b of nav.children) b.dataset.seite === id ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    for (const b of nav.children) b.dataset.seite === id ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
+    nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
     document.body.classList.toggle("fest", id === "live");
     main.replaceChildren();
     const malen = SEITEN[id].bauen(main);
@@ -105,7 +135,7 @@
         const { ok, status, d } = await ruf(id);
         if (nr !== aufbau) return;
         if (status === 401) return login("Bitte neu anmelden.");
-        if (status === 403) return location.reload(); // Freigabe hat sich geändert
+        if (status === 403) return gehe("start"); // Freigabe hat sich geändert
         sagen(ok ? "" : "Die Daten sind gerade nicht abrufbar.");
         if (ok) malen(d);
       } catch {
@@ -118,6 +148,98 @@
   }
 
   const vor = (s) => s < 90 ? "gerade eben" : s < 5400 ? `vor ${Math.round(s / 60)} Min.` : s < 129600 ? `vor ${Math.round(s / 3600)} Std.` : `vor ${Math.round(s / 86400)} Tagen`;
+
+  // ----- Startseite
+  const LAGEN = {
+    "clear-night": "Klare Nacht", cloudy: "Bewölkt", exceptional: "Unwetter", fog: "Nebel", hail: "Hagel", lightning: "Gewitter",
+    "lightning-rainy": "Gewitter mit Regen", partlycloudy: "Teils bewölkt", pouring: "Starker Regen", rainy: "Regen", snowy: "Schnee",
+    "snowy-rainy": "Schneeregen", sunny: "Sonnig", windy: "Windig", "windy-variant": "Windig und bewölkt",
+  };
+  const zahl = (x) => x.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  const TAG = 86400000;
+  // Ganztägige Termine kommen ohne Uhrzeit und gelten überall am selben Tag
+  const datum = (s) => s.length <= 10 ? new Date(s + "T00:00") : new Date(s);
+  function tagName(d) {
+    const heute = new Date(); heute.setHours(0, 0, 0, 0);
+    const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - heute) / TAG);
+    return n === 0 ? "Heute" : n === 1 ? "Morgen" : d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  }
+  // Ein Termin, der schon läuft, steht unter „Heute“
+  const terminTag = (t) => new Date(Math.max(datum(t.start), new Date().setHours(0, 0, 0, 0)));
+  const uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+
+  function kurzText(id, k = {}) {
+    if (id === "live") return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
+    if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
+    if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
+    if (id === "familie") return `${k.da} von ${k.alle} zu Hause`;
+    if (id === "raeume") return k.grad != null ? `Im Schnitt ${zahl(k.grad)} ${k.einheit}` : "Keine Daten";
+    if (id === "kalender") return k.termin ? `${tagName(terminTag(k.termin))}: ${k.termin.titel}` : "Nichts in den nächsten 14 Tagen";
+    return k.offen === 1 ? "1 offener Punkt" : `${k.offen} offene Punkte`;
+  }
+  function startBauen(main) {
+    const h = new Date().getHours();
+    const feld = el("div", { className: "kacheln" });
+    main.append(el("div", { className: "gruss" }, el("h2", { textContent: `${h < 5 || h >= 18 ? "Guten Abend" : h < 11 ? "Guten Morgen" : "Hallo"}${ich.name ? ", " + ich.name : ""}` }),
+      el("p", { textContent: new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) })), feld);
+    return (d) => {
+      if (JSON.stringify(d.seiten) !== JSON.stringify(ich.seiten)) { ich.seiten = d.seiten; menue(); }
+      feld.replaceChildren(...d.seiten.map((s) => {
+        const innen = [el("span", { className: "bild" }, symbol(s.id)), el("b", { textContent: s.titel })];
+        if (s.url) return el("a", { className: "kachel", href: s.url, target: "_blank", rel: "noopener noreferrer" }, ...innen, el("small", { textContent: "Öffnet einen neuen Tab" }));
+        return el("button", { type: "button", className: "kachel" + (d.kurz[s.id]?.sos?.length ? " sos" : ""), onclick: () => gehe(s.id) }, ...innen,
+          el("small", { textContent: kurzText(s.id, d.kurz[s.id]) }));
+      }));
+    };
+  }
+
+  // ----- Seiten aus Home Assistant
+  const leer = (text) => el("p", { className: "leer", textContent: text });
+  function wetterBauen(main) {
+    const feld = el("div", { className: "karten breit" });
+    main.append(feld);
+    return ({ orte }) => feld.replaceChildren(...(orte.length ? orte.map((o) => el("section", { className: "karte" }, el("h2", { textContent: o.name }),
+      el("div", { className: "gross" }, el("b", { textContent: o.grad == null ? "–" : `${zahl(o.grad)}°` }), el("span", { textContent: LAGEN[o.lage] || "" })),
+      el("p", { textContent: [o.feuchte != null ? `Luftfeuchte ${zahl(o.feuchte)} %` : "", o.wind != null ? `Wind ${zahl(o.wind)} ${o.wind_einheit}` : ""].filter(Boolean).join(" · ") }),
+      el("ul", { className: "tage" }, ...o.tage.map((t) => el("li", {}, el("span", { textContent: datum(t.tag).toLocaleDateString("de-DE", { weekday: "short" }) }),
+        el("span", { textContent: (LAGEN[t.lage] || "") + (t.regen ? ` · ${zahl(t.regen)} %` : "") }),
+        el("b", { textContent: [t.min, t.max].filter((x) => x != null).map((x) => `${Math.round(x)}°`).join(" / ") })))))) : [leer("Noch kein Ort ausgewählt.")]));
+  }
+  function familieBauen(main) {
+    const feld = el("div", { className: "karten" });
+    main.append(feld);
+    return ({ leute }) => feld.replaceChildren(...(leute.length ? leute.map((p) => el("section", { className: "karte person" },
+      el("span", { className: "kreis" + (p.da ? " da" : ""), textContent: p.name.trim().slice(0, 1).toUpperCase() }),
+      el("div", {}, el("h2", { textContent: p.name }), el("p", { className: p.da ? "an" : "", textContent: p.ort })))) : [leer("Noch niemand ausgewählt.")]));
+  }
+  function raeumeBauen(main) {
+    const feld = el("div", { className: "karten" });
+    main.append(feld);
+    return ({ raeume, einheit }) => feld.replaceChildren(...(raeume.length ? raeume.map((x) => el("section", { className: "karte" }, el("h2", { textContent: x.name }),
+      el("div", { className: "gross" }, el("b", { textContent: x.grad == null ? "–" : `${zahl(x.grad)} ${einheit}` })),
+      x.feuchte == null ? null : el("p", { textContent: `Luftfeuchte ${zahl(x.feuchte)} %` }))) : [leer("Noch kein Raum ausgewählt.")]));
+  }
+  function kalenderBauen(main) {
+    const feld = el("div", { className: "spalte" });
+    main.append(feld);
+    return ({ termine }) => {
+      const tage = new Map();
+      for (const t of termine) {
+        const k = tagName(terminTag(t));
+        tage.set(k, [...(tage.get(k) || []), t]);
+      }
+      feld.replaceChildren(...[...tage].map(([tag, liste]) => el("section", { className: "karte" }, el("h2", { textContent: tag }),
+        el("ul", { className: "punkte" }, ...liste.map((t) => el("li", {}, el("span", { className: "zeit", textContent: t.start.length <= 10 ? "Ganztags" : uhr(datum(t.start)) }),
+          el("span", {}, t.titel, el("small", { textContent: t.kalender }))))))));
+      if (!termine.length) feld.append(leer("Nichts in den nächsten 14 Tagen."));
+    };
+  }
+  function listenBauen(main) {
+    const feld = el("div", { className: "karten" });
+    main.append(feld);
+    return ({ listen }) => feld.replaceChildren(...(listen.length ? listen.map((l) => el("section", { className: "karte" }, el("h2", { textContent: l.name }),
+      l.punkte.length ? el("ul", { className: "punkte" }, ...l.punkte.map((p) => el("li", { textContent: p }))) : el("p", { textContent: "Nichts offen." }))) : [leer("Noch keine Liste ausgewählt.")]));
+  }
 
   // ----- Live-Karte
   function liveBauen(main) {

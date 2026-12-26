@@ -27,7 +27,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
-from .dyndns import DynDns
+from .haus import Haus
 
 _LOGGER = logging.getLogger(__name__)
 _WEB = Path(__file__).parent / "web"
@@ -72,7 +72,7 @@ class Portal:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.daten = Daten(hass)
-        self.dyndns = DynDns(hass, lambda: self.einst, self._sichern)
+        self.haus = Haus(hass)
         self.einst: dict[str, Any] = deepcopy(VORGABE)
         self.sitzungen: dict[str, dict[str, Any]] = {}
         self.fehler = ""
@@ -89,27 +89,23 @@ class Portal:
     # ----- Einstellungen
     async def laden(self) -> None:
         d = await self._store.async_load() or {}
-        self.einst |= d.get("einst", {})
+        alt = d.get("einst", {})
+        self.einst |= {k: v for k, v in alt.items() if k in VORGABE}
         self.sitzungen = d.get("sitzungen", {})
-        self.dyndns.gemeldet = d.get("dyndns", {})
+        if alt.keys() - VORGABE.keys():  # Reste früherer Fassungen, zum Beispiel ein Passwort, nicht liegen lassen
+            await self._store.async_save(self._inhalt())
 
     def _inhalt(self) -> dict[str, Any]:
-        return {"einst": self.einst, "sitzungen": self.sitzungen, "dyndns": self.dyndns.gemeldet}
-
-    async def _sichern(self) -> None:
-        await self._store.async_save(self._inhalt())
+        return {"einst": self.einst, "sitzungen": self.sitzungen}
 
     async def aendern(self, neu: dict[str, Any]) -> None:
         """Geprüfte Einstellungen übernehmen. Der Server startet nur neu, wenn sich an ihm etwas ändert."""
         alt = {k: self.einst[k] for k in ("an", "port", "zertifikat", "schluessel")}
-        dyn = (self.einst["domain"], self.einst["dyndns_passwort"])
         self.einst |= neu
-        await self._sichern()
+        await self._store.async_save(self._inhalt())
         if alt != {k: self.einst[k] for k in alt}:
             await self.stoppen()
             await self.starten()
-        elif self._runner and dyn != (self.einst["domain"], self.einst["dyndns_passwort"]):
-            await self.dyndns.starten()
 
     # ----- Ein und aus
     @property
@@ -150,8 +146,11 @@ class Portal:
             app.router.add_post("/api/anmelden", self._anmelden)
             app.router.add_post("/api/abmelden", self._abmelden)
             app.router.add_get("/api/ich", self._ich)
+            app.router.add_get("/api/start", self._start)
             app.router.add_get("/api/live", self._live)
             app.router.add_get("/api/geraete", self._geraete)
+            for seite in self.haus.seiten:
+                app.router.add_get("/api/" + seite, self._haus)
             runner = web.AppRunner(app, access_log=None, handle_signals=False)
             await runner.setup()
             try:
@@ -163,10 +162,8 @@ class Portal:
                 return
             self._runner = runner
             self._uhr = async_track_time_interval(self.hass, self._erneuern, timedelta(hours=12))
-        await self.dyndns.starten()
 
     async def stoppen(self) -> None:
-        self.dyndns.stoppen()
         async with self._umbau:
             if self._uhr:
                 self._uhr()
@@ -246,11 +243,16 @@ class Portal:
         namen = {daten.normalize_username(c.data["username"]) for c in user.credentials if c.auth_provider_type == "homeassistant"}
         return _hash("|".join(sorted(u["password"] for u in daten.users if daten.normalize_username(u["username"]) in namen)))
 
+    def offen(self) -> dict[str, dict[str, str]]:
+        """Alle eingeschalteten Seiten und Apps. Was hier fehlt, sieht niemand."""
+        seiten = {s: {"titel": t} for s, t in SEITEN.items() if s in self.einst["aktiv"]}
+        return seiten | {a["id"]: {"titel": a["titel"], "url": a["url"]} for a in self.einst["apps"] if a["an"]}
+
     def rechte(self, user: User | None) -> dict[str, Any] | None:
         if not user or not user.is_active or user.system_generated:
             return None
         b = self.einst["benutzer"].get(user.id) or {}
-        seiten = [s for s in SEITEN if s in b.get("seiten", [])]
+        seiten = [s for s in self.offen() if s in b.get("seiten", [])]
         return {"seiten": seiten, "geraete": set(b.get("geraete", []))} if b.get("an") and seiten else None
 
     def _gesperrt(self, schluessel: str, grenze: int) -> bool:
@@ -366,8 +368,8 @@ class Portal:
 
     # ----- Seiten
     def _profil(self, user: User) -> dict[str, Any]:
-        rechte = self.rechte(user) or {"seiten": []}
-        return {"name": user.name or "", "seiten": [{"id": s, "titel": SEITEN[s]} for s in rechte["seiten"]]}
+        rechte, offen = self.rechte(user) or {"seiten": []}, self.offen()
+        return {"name": user.name or "", "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]]}
 
     async def _ich(self, r: web.Request) -> web.Response:
         return web.json_response(self._profil(await self._wer(r)))
@@ -375,6 +377,25 @@ class Portal:
     async def _erlaubt(self, user: User) -> list[dict[str, Any]]:
         rechte = self.rechte(user) or {"geraete": set()}
         return [g for g in await self.daten.alle(self.einst["live"]) if g["id"] in rechte["geraete"]]
+
+    async def _haus(self, r: web.Request) -> web.Response:
+        seite = r.path.rsplit("/", 1)[-1]
+        await self._wer(r, seite)
+        return web.json_response(await self.haus.seiten[seite](self.einst["quellen"].get(seite, [])))
+
+    async def _start(self, r: web.Request) -> web.Response:
+        """Je freigegebener Seite eine Zeile. Auch die Seitenliste, damit neue Freigaben gleich erscheinen."""
+        user = await self._wer(r)
+        profil = self._profil(user)
+        kurz: dict[str, Any] = {}
+        for s in (x["id"] for x in profil["seiten"]):
+            if s in self.haus.seiten:
+                kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
+            elif s in SEITEN:
+                g = await self._erlaubt(user)
+                sos = [x["name"] for x in g if isinstance(x.get("sos"), str)] if s == "live" else []
+                kurz[s] = {"alle": len(g), "zahl": sum(bool(x["ort"] if s == "live" else x["online"]) for x in g), "sos": sos}
+        return web.json_response({**profil, "kurz": kurz})
 
     async def _live(self, r: web.Request) -> web.Response:
         geraete = [

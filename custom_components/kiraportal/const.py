@@ -7,9 +7,17 @@ from typing import Any
 DOMAIN = "kiraportal"
 PORT = 8290
 
-# Seiten, die man je Benutzer freigeben kann. Eine neue Seite braucht hier einen Eintrag, in server.py ihre Daten
-# und in web/portal.js ihre Anzeige.
-SEITEN = {"live": "Live-Karte", "geraete": "Geräte"}
+# Seiten, die man einschalten und je Benutzer freigeben kann. Eine neue Seite braucht hier einen Eintrag, in haus.py
+# (oder server.py) ihre Daten und in web/portal.js ihre Anzeige.
+SEITEN = {
+    "live": "Live-Karte",
+    "geraete": "Geräte",
+    "wetter": "Wetter",
+    "familie": "Familie",
+    "raeume": "Räume",
+    "kalender": "Kalender",
+    "listen": "Listen",
+}
 
 VORGABE: dict[str, Any] = {
     "an": False,
@@ -18,7 +26,13 @@ VORGABE: dict[str, Any] = {
     "schluessel": "/ssl/privkey.pem",
     "proxy": "",
     "live": "",
-    "domain": "",
-    "dyndns_passwort": "",
+    "aktiv": ["live", "geraete"],
+    # Was eine Seite zeigen darf: Seite -> Entitäten, bei den Räumen Bereiche
+    "quellen": {},
+    # Eigene Webseiten, die als Kachel erscheinen
+    "apps": [
+        {"id": "app-challengeme", "titel": "ChallengeMe", "url": "https://challengeme.devsven.de", "an": False},
+        {"id": "app-regalblick", "titel": "Regalblick", "url": "https://regalblick.devsven.de", "an": False},
+    ],
     "benutzer": {},
 }

@@ -29,16 +29,31 @@ def _live(s: str) -> str:
     return s.strip()
 
 
-def _domain(s: str) -> str:
-    s = s.strip().lower().removeprefix("https://").rstrip("/")
-    if s and not re.fullmatch(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", s):
-        raise vol.Invalid("Keine gültige Domain")
-    return s
+def _url(s: str) -> str:
+    # Nur Webadressen: „javascript:“ und Ähnliches liefe sonst im Portal der anderen
+    if not re.fullmatch(r"https?://[^\s/]+(/\S*)?", s.strip()):
+        raise vol.Invalid("Adresse mit https:// nötig")
+    return s.strip()
+
+
+def _einmalig(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if len({a["id"] for a in apps}) != len(apps):
+        raise vol.Invalid("App doppelt")
+    return apps
+
+
+_APP_ID = vol.Match(r"^app-[a-z0-9]{1,20}\Z")
+_APP = vol.Schema({
+    vol.Required("id"): vol.All(str, _APP_ID),
+    vol.Required("titel"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
+    vol.Required("url"): vol.All(str, vol.Length(max=500), _url),
+    vol.Required("an"): bool,
+})
 
 
 _BENUTZER = vol.Schema({
     vol.Required("an"): bool,
-    vol.Required("seiten"): [vol.In(SEITEN)],
+    vol.Required("seiten"): [vol.Any(vol.In(SEITEN), vol.All(str, _APP_ID))],
     vol.Required("geraete"): [vol.All(str, vol.Length(max=64))],
 })
 _AENDERUNG = vol.Schema({
@@ -48,8 +63,9 @@ _AENDERUNG = vol.Schema({
     vol.Optional("schluessel"): vol.All(str, vol.Length(max=300)),
     vol.Optional("proxy"): vol.All(str, _proxy),
     vol.Optional("live"): vol.All(str, vol.Length(max=300), _live),
-    vol.Optional("domain"): vol.All(str, _domain),
-    vol.Optional("dyndns_passwort"): vol.All(str, vol.Length(max=200)),
+    vol.Optional("aktiv"): [vol.In(SEITEN)],
+    vol.Optional("quellen"): {vol.In(SEITEN): vol.All([vol.All(str, vol.Length(max=255))], vol.Length(max=500))},
+    vol.Optional("apps"): vol.All([_APP], vol.Length(max=30), _einmalig),
 })
 
 
@@ -102,13 +118,13 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
                 "angemeldet": 0,
             })
     return {
-        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "dyndns_passwort")},
-        "dyndns": {**p.dyndns.stand(), "passwort": bool(p.einst["dyndns_passwort"])},
+        "einst": {k: v for k, v in p.einst.items() if k != "benutzer"},
+        "quellen": p.haus.quellen(),
         "laeuft": p.laeuft,
         "https": p.https,
         "fehler": p.fehler,
         "live_fehler": p.daten.live_fehler,
-        "seiten": [{"id": k, "titel": v} for k, v in SEITEN.items()],
+        "seiten": [{"id": k, "titel": v, "an": k in p.einst["aktiv"]} for k, v in SEITEN.items()],
         "geraete": [{"id": g["id"], "name": g["name"], "modell": g["modell"]} for g in geraete],
         "benutzer": sorted(leute, key=lambda x: x["name"].lower()),
     }
