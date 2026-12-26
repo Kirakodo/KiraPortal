@@ -458,7 +458,8 @@ class KiraPortalPanel extends HTMLElement {
       const wahl = (feld, x) => el("div", { className: "zeile" }, el("span", { textContent: x.titel || x.name }),
         schalter(b[feld].includes(x.id), `${b.name}: ${x.titel || x.name}`, (ev) =>
           senden({ [feld]: ev.target.checked ? [...b[feld], x.id] : b[feld].filter((i) => i !== x.id) })));
-      const p = el("div", { className: "person" }, el("div", { className: "zeile" }, el("b", { textContent: b.name }),
+      const p = el("div", { className: "person" }, el("div", { className: "zeile" }, el("span", {}, el("b", { textContent: b.name }),
+        b.login ? el("small", { textContent: `Benutzername: ${b.login}${b.alias.length ? ` · Alias: ${b.alias.join(", ")}` : ""}` }) : null),
         schalter(b.an && !b.hinweis, `${b.name}: Zugang`, (ev) => senden({ an: ev.target.checked }), !!b.hinweis)));
       if (b.hinweis) p.append(el("p", { textContent: b.hinweis }));
       else if (b.an) {

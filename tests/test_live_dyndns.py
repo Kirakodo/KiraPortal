@@ -118,6 +118,7 @@ async def test_alias(hass, portal, web, mama, anmeldung, ruf) -> None:
     neu = {"an": True, "seiten": ["live"], "geraete": []}
     d = (await ruf("benutzer", user=mama.id, neu={**neu, "alias": ["Mutti", " Oma ", "mutti"]}))["result"]
     assert next(b for b in d["benutzer"] if b["id"] == mama.id)["alias"] == ["mutti", "Oma"]
+    assert next(b for b in d["benutzer"] if b["id"] == mama.id)["login"] == "mama"
     for name in ("MUTTI", " oma", "mama"):
         assert (await web.rein(name))[0] == 200, name
     assert (await web.rein("mutti", "geheim-papa"))[0] == 401

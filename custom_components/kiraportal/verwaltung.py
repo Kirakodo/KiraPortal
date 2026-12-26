@@ -128,17 +128,19 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         leute.append({
             "id": u.id,
             "name": u.name or "?",
+            "login": next((c.data["username"] for c in u.credentials if c.auth_provider_type == "homeassistant"), ""),
             "eigen": False,
             "hinweis": hinweis,
             **_freigaben(p, u.id),
         })
-    leute += [{"id": i, "name": k["name"], "eigen": True, "hinweis": "", **_freigaben(p, i)} for i, k in p.einst["konten"].items()]
+    leute += [{"id": i, "name": k["name"], "login": k["name"], "eigen": True, "hinweis": "", **_freigaben(p, i)} for i, k in p.einst["konten"].items()]
     # Personen ohne eigenen Benutzer: Sie stehen in Home Assistant unter „Personen“, können sich aber nirgends anmelden
     for z in hass.states.async_all("person"):
         if z.attributes.get("user_id") not in mit_login:
             leute.append({
                 "id": "",
                 "name": z.name,
+                "login": "",
                 "eigen": False,
                 "hinweis": "Nur eine Person, noch kein Benutzer. Unter Einstellungen → Personen „Anmeldung erlauben“ einschalten.",
                 **_freigaben(p, ""),

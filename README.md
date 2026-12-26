@@ -222,6 +222,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.7.1
+
+- Benutzerliste: Unter dem Namen steht der Benutzername für die Anmeldung, dazu die Aliasnamen
+
 ### 0.7.0
 
 - Eigene Seiten aus Bausteinen: Text, Bild, Link, Werte, Karte und Kamera
