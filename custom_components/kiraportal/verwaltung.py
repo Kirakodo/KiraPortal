@@ -59,19 +59,39 @@ def _portal(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg
 
 async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
     geraete = await p.daten.alle(p.einst["live"])
-    leute = []
+    leute, mit_login = [], set()
     for u in await hass.auth.async_get_users():
-        if u.system_generated or not u.is_active or not any(c.auth_provider_type == "homeassistant" for c in u.credentials):
+        if u.system_generated:
             continue
+        mit_login.add(u.id)
         b = p.einst["benutzer"].get(u.id) or {}
+        if not u.is_active:
+            hinweis = "In Home Assistant abgeschaltet."
+        elif not any(c.auth_provider_type == "homeassistant" for c in u.credentials):
+            hinweis = "Hat in Home Assistant keinen Namen mit Passwort. Beides braucht er für das Portal."
+        else:
+            hinweis = ""
         leute.append({
             "id": u.id,
             "name": u.name or "?",
+            "hinweis": hinweis,
             "an": bool(b.get("an")),
             "seiten": b.get("seiten", []),
             "geraete": b.get("geraete", []),
             "angemeldet": sum(s["user"] == u.id for s in p.sitzungen.values()),
         })
+    # Personen ohne eigenen Benutzer: Sie stehen in Home Assistant unter „Personen“, können sich aber nirgends anmelden
+    for z in hass.states.async_all("person"):
+        if z.attributes.get("user_id") not in mit_login:
+            leute.append({
+                "id": "",
+                "name": z.name,
+                "hinweis": "Nur eine Person, noch kein Benutzer. Unter Einstellungen → Personen „Anmeldung erlauben“ einschalten.",
+                "an": False,
+                "seiten": [],
+                "geraete": [],
+                "angemeldet": 0,
+            })
     return {
         "einst": {k: v for k, v in p.einst.items() if k != "benutzer"},
         "laeuft": p.laeuft,

@@ -1,4 +1,4 @@
-# KiraPortal für Home Assistant
+<p align="center"><img src="docs/bilder/banner.png" alt="KiraPortal für Home Assistant" width="100%"></p>
 
 Eine eigene Webseite, auf der sich deine Familie mit dem Home-Assistant-Benutzer anmeldet und nur sieht, was du freigibst. Home Assistant selbst muss dafür nicht aus dem Internet erreichbar sein.
 
@@ -6,6 +6,8 @@ Eine eigene Webseite, auf der sich deine Familie mit dem Home-Assistant-Benutzer
 <img src="docs/bilder/anmelden.png" alt="Anmelden am Handy" width="24%">
 <img src="docs/bilder/geraete.png" alt="Freigegebene Geräte" width="70%">
 </p>
+
+<p align="center"><img src="docs/bilder/aufbau.png" alt="Eltern unterwegs öffnen KiraPortal über https. KiraPortal fragt zu Hause Home Assistant und die ThinkKira-Geräte." width="100%"></p>
 
 ## Installation
 
@@ -17,9 +19,11 @@ Danach steht **KiraPortal** links im Menü (nur für Administratoren). Am Anfang
 
 ## Freigeben
 
-1. Für jede Person unter **Einstellungen → Personen** einen Benutzer anlegen. Tipp: **Kann sich nur aus dem lokalen Netzwerk anmelden** einschalten. Das gilt für Home Assistant, das Portal geht trotzdem auch unterwegs.
+1. Für jede Person unter **Einstellungen → Personen** anlegen und **Anmeldung erlauben** einschalten. Tipp: **Nur lokaler Zugriff** einschalten. Das gilt für Home Assistant, das Portal geht trotzdem auch unterwegs.
 2. **KiraPortal** öffnen, **Portal** einschalten.
 3. Beim Benutzer den Zugang einschalten, dann seine Seiten und Geräte.
+
+<p align="center"><img src="docs/bilder/ha.png" alt="KiraPortal in Home Assistant" width="70%"></p>
 
 | Seite | Zeigt |
 | --- | --- |
@@ -47,6 +51,12 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.1.1
+
+- Alle Benutzer und Personen aus Home Assistant stehen in der Liste. Wer sich noch nicht anmelden kann, bekommt einen Hinweis, was fehlt
+- Die Liste aktualisiert sich, sobald du wieder auf die Seite kommst
+- Neues Logo, Banner und Schaubild
 
 ### 0.1.0
 

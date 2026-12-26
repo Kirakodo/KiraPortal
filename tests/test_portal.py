@@ -162,6 +162,22 @@ async def test_verwaltung(hass, portal, mama, hass_ws_client, hass_read_only_acc
     assert (await fremd.receive_json())["error"]["code"] == "unauthorized"
 
 
+async def test_alle_benutzer_und_personen(hass, portal, anmeldung, mama, hass_ws_client) -> None:
+    papa = await benutzer(hass, anmeldung, "papa")
+    await hass.auth.async_deactivate_user(papa)
+    await hass.auth.async_create_system_user("Supervisor")
+    hass.states.async_set("person.oma", "home", {"friendly_name": "Oma"})
+    hass.states.async_set("person.mama", "home", {"friendly_name": "Mama", "user_id": mama.id})
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "kiraportal/lesen"})
+    b = [(x["name"], x["hinweis"].split(".")[0]) for x in (await ws.receive_json())["result"]["benutzer"]]
+    assert ("Oma", "Nur eine Person, noch kein Benutzer") in b
+    assert ("Papa", "In Home Assistant abgeschaltet") in b
+    assert ("Besitzer", "Hat in Home Assistant keinen Namen mit Passwort") in b
+    assert [h for n, h in b if n == "Mama"] == [""]
+    assert "Supervisor" not in dict(b)
+
+
 async def test_port_belegt_und_entladen(hass, portal) -> None:
     p2 = Portal(hass)
     await p2.aendern({"an": True, "port": portal.einst["port"], "zertifikat": ""})

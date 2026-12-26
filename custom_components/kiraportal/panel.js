@@ -21,6 +21,13 @@ class KiraPortalPanel extends HTMLElement {
       this._ruf("lesen");
     }
   }
+  // Beim Zurückkommen neu lesen: Inzwischen können Benutzer oder Geräte dazugekommen sein
+  connectedCallback() {
+    if (this._da) this._ruf("lesen");
+    this._sichtbar = () => { if (!document.hidden && this._da) this._ruf("lesen"); };
+    document.addEventListener("visibilitychange", this._sichtbar);
+  }
+  disconnectedCallback() { document.removeEventListener("visibilitychange", this._sichtbar); }
   set narrow(n) { this.toggleAttribute("schmal", !!n); }
 
   _aufbauen() {
@@ -93,15 +100,16 @@ class KiraPortalPanel extends HTMLElement {
 
   _leute() {
     const d = this._d, s = el("section", {}, el("h2", { textContent: "Benutzer" }),
-      el("p", { textContent: "Alle Benutzer aus Home Assistant. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
+      el("p", { textContent: "Alle Benutzer und Personen aus Home Assistant. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
     for (const b of d.benutzer) {
       const senden = (neu) => this._ruf("benutzer", { user: b.id, neu: { an: b.an, seiten: b.seiten, geraete: b.geraete, ...neu } });
       const wahl = (feld, x) => el("div", { className: "zeile" }, el("span", { textContent: x.titel || x.name }),
         schalter(b[feld].includes(x.id), `${b.name}: ${x.titel || x.name}`, (ev) =>
           senden({ [feld]: ev.target.checked ? [...b[feld], x.id] : b[feld].filter((i) => i !== x.id) })));
       const p = el("div", { className: "person" }, el("div", { className: "zeile" }, el("b", { textContent: b.name }),
-        schalter(b.an, `${b.name}: Zugang`, (ev) => senden({ an: ev.target.checked }))));
-      if (b.an) {
+        schalter(b.an && !b.hinweis, `${b.name}: Zugang`, (ev) => senden({ an: ev.target.checked }), !!b.hinweis)));
+      if (b.hinweis) p.append(el("p", { textContent: b.hinweis }));
+      else if (b.an) {
         const g = el("div", { className: "gruppe" }, el("h3", { textContent: "Seiten" }), ...d.seiten.map((x) => wahl("seiten", x)),
           el("h3", { textContent: "Geräte" }), ...d.geraete.map((x) => wahl("geraete", x)));
         if (!d.geraete.length) g.append(el("p", { textContent: "Noch keine ThinkKira-Geräte in Home Assistant." }));

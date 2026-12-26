@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="512" height="512" role="img" aria-label="KiraPortal">
-  <circle cx="120" cy="120" r="104" fill="none" stroke="#3B82F6" stroke-width="3" stroke-dasharray="2 5" opacity=".7"/>
-  <circle cx="120" cy="120" r="88" fill="none" stroke="#3B82F6" stroke-width="12" stroke-dasharray="78 14"/>
-  <circle cx="120" cy="120" r="70" fill="none" stroke="#2DD4BF" stroke-width="2" stroke-dasharray="3 6"/>
-  <polygon points="120,62 170,91 170,149 120,178 70,149 70,91" fill="#0A1220" stroke="#3B82F6" stroke-width="5"/>
-  <path d="M104 92V148M136 92L106 119L138 148" stroke="#E6F0FF" stroke-width="11" fill="none" stroke-linejoin="miter"/>
-  <path d="M8 120H32M208 120H232" stroke="#3B82F6" stroke-width="4"/>
+  <defs>
+    <linearGradient id="licht" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+  </defs>
+  <path d="M120 62L190 120V196A16 16 0 0 1 174 212H66A16 16 0 0 1 50 196V120Z" fill="url(#licht)" stroke="url(#licht)" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M22 106L120 25L218 106" fill="none" stroke="#2DD4BF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M99 104V190M145 104L102 148L148 190" stroke="#FFFFFF" stroke-width="18" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
