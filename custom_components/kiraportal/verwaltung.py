@@ -93,7 +93,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, designer):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -380,3 +380,15 @@ async def bild_lesen(hass: HomeAssistant, verbindung: websocket_api.ActiveConnec
     if p := _portal(hass, verbindung, msg):
         roh = await p.unterseiten.bild_lesen(msg["bild"])
         verbindung.send_result(msg["id"], {"daten": base64.b64encode(roh).decode() if roh else ""})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/designer", vol.Required("anfrage"): dict})
+@websocket_api.async_response
+async def designer(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Der Designer im Dashboard. Er steht jedem in Home Assistant offen, ändern darf jeder nur seine eigenen Bilder."""
+    if p := _portal(hass, verbindung, msg):
+        user = verbindung.user
+        try:
+            verbindung.send_result(msg["id"], await p.entwuerfe.befehl(msg["anfrage"], user.id, user.name or "", user.is_admin))
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))

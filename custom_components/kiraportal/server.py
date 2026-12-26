@@ -11,6 +11,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 import hashlib
 import ipaddress
+import json
 import logging
 from pathlib import Path
 import secrets
@@ -30,6 +31,7 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
 from .dyndns import eigene_ipv6
+from .entwuerfe import Entwuerfe
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
@@ -42,6 +44,7 @@ _WEB = Path(__file__).parent / "web"
 _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
+    "/designer.js": ("designer.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
     "/leaflet/leaflet.js": ("leaflet/leaflet.js", "text/javascript"),
@@ -53,6 +56,7 @@ _FENSTER = 15 * 60
 _VERSUCHE_IP, _VERSUCHE_NAME = 5, 20  # Fehlversuche je Fenster
 _PROTOKOLL = 50  # letzte Anmeldungen
 _HOOK = "/hook/"
+_ENTWURF_MAX = 200_000  # Bytes, ein Entwurf mit allen Bildern
 
 _KOPF = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
@@ -92,6 +96,7 @@ class Portal:
         self.daten = Daten(hass)
         self.haus = Haus(hass)
         self.vorhang = Vorhang(hass)
+        self.entwuerfe = Entwuerfe(hass)
         self.ha_apps = HaApps(hass)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
         self.unterseiten = Unterseiten(hass)
@@ -200,6 +205,8 @@ class Portal:
                 app.router.add_get("/api/" + seite, self._haus)
             app.router.add_get("/api/vorhang", self._vorhang)
             app.router.add_post("/api/vorhang", self._vorhang)
+            app.router.add_get("/api/designer", self._designer)
+            app.router.add_post("/api/designer", self._designer)
             for seite in APPS:
                 app.router.add_get("/api/" + seite, self._ha_app)
             app.router.add_get("/api/{seite:lp-[a-z0-9]+}", self._live_seite)
@@ -542,6 +549,23 @@ class Portal:
             if not ok:
                 return web.json_response({"fehler": "Der Lichtvorhang hat nicht reagiert."}, status=400 if ok is None else 502)
         return web.json_response(await self.vorhang.stand())
+
+    async def _designer(self, r: web.Request) -> web.Response:
+        """Eigene Bilder für den Lichtvorhang. Die Anfrage darf größer sein als sonst im Portal."""
+        user = await self._wer(r, "vorhang")
+        try:
+            roh = b""
+            if r.method == "POST":
+                async for teil in r.content.iter_chunked(65536):
+                    roh += teil
+                    if len(roh) > _ENTWURF_MAX:
+                        raise web.HTTPRequestEntityTooLarge(_ENTWURF_MAX, len(roh))
+            befehl = json.loads(roh) if roh else {"aktion": "liste"}
+            return web.json_response(await self.entwuerfe.befehl(befehl, user.id, user.name or "", False))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
+        except ValueError as err:
+            return web.json_response({"fehler": str(err)}, status=400)
 
     async def _ha_app(self, r: web.Request) -> web.Response:
         seite = r.path.rsplit("/", 1)[-1]

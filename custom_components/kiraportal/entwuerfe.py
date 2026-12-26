@@ -1,0 +1,146 @@
+"""Eigene Bilder und Animationen für den Lichtvorhang. Je Entwurf eine Datei, die auch das Skript zum Senden liest."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import json
+import logging
+from pathlib import Path
+import re
+import secrets
+import shutil
+import time
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+import voluptuous as vol
+
+_LOGGER = logging.getLogger(__name__)
+ORDNER = "kiraportal_entwuerfe"
+SKRIPT = "lichtvorhang_entwurf"  # bekommt nur die Nummer des Entwurfs
+BREIT, HOCH = 40, 26
+BILDER, MS_KURZ, MS_LANG = 24, 100, 5000
+_HOECHSTENS = 200
+_ID = re.compile(r"[0-9a-f]{12}")
+
+
+def _rgb(s: Any) -> str:
+    """Genau ein Bild: Zeilen von oben nach unten, je Pixel Rot, Grün, Blau."""
+    if not isinstance(s, str) or len(s) != BREIT * HOCH * 4:
+        raise vol.Invalid("Bild hat die falsche Größe")
+    try:
+        base64.b64decode(s, validate=True)
+    except binascii.Error as err:
+        raise vol.Invalid("Bild ist beschädigt") from err
+    return s
+
+
+_ENTWURF = vol.Schema({
+    vol.Optional("id", default=""): vol.Any("", vol.All(str, vol.Match(r"^[0-9a-f]{12}\Z"))),
+    vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
+    vol.Required("bilder"): vol.All(
+        [{vol.Required("ms"): vol.All(int, vol.Range(min=MS_KURZ, max=MS_LANG)), vol.Required("rgb"): _rgb}], vol.Length(min=1, max=BILDER)
+    ),
+})
+
+
+class Entwuerfe:
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._ordner = Path(hass.config.path(ORDNER))
+        self._liste: dict[str, dict[str, Any]] | None = None
+        self._sperre = asyncio.Lock()
+
+    @staticmethod
+    def _eintrag(e: dict[str, Any]) -> dict[str, Any]:
+        return {**{k: e[k] for k in ("id", "name", "von", "von_name", "zeit")}, "anzahl": len(e["bilder"]), "vorschau": e["bilder"][0]["rgb"]}
+
+    def _einlesen(self) -> dict[str, dict[str, Any]]:
+        out = {}
+        for datei in self._ordner.glob("*.json") if self._ordner.is_dir() else []:
+            try:
+                e = json.loads(datei.read_text("utf-8"))
+                if _ID.fullmatch(datei.stem) and e["id"] == datei.stem:
+                    out[datei.stem] = self._eintrag(e)
+            except (OSError, ValueError, KeyError, TypeError, IndexError):
+                _LOGGER.warning("Der Entwurf %s ist nicht lesbar", datei.name)
+        return out
+
+    def _ablegen(self, e: dict[str, Any]) -> None:
+        self._ordner.mkdir(exist_ok=True)
+        halb = self._ordner / f"{e['id']}.neu"
+        halb.write_text(json.dumps(e, ensure_ascii=False), "utf-8")
+        halb.replace(self._ordner / f"{e['id']}.json")
+
+    def _lesen(self, i: str) -> dict[str, Any]:
+        return json.loads((self._ordner / f"{i}.json").read_text("utf-8"))
+
+    def alles_loeschen(self) -> None:
+        shutil.rmtree(self._ordner, ignore_errors=True)
+
+    async def befehl(self, d: Any, wer: str, name: str, alles: bool) -> dict[str, Any]:
+        """Ein Befehl des Designers. Ändern und löschen darf jeder nur seine eigenen Entwürfe, wer alles darf, jeden."""
+        if not isinstance(d, dict):
+            raise ValueError("Anfrage abgelehnt")
+        aktion, i = d.get("aktion"), d.get("id")
+        async with self._sperre:
+            if self._liste is None:
+                self._liste = await self.hass.async_add_executor_job(self._einlesen)
+            liste, out = self._liste, {}
+            if aktion == "speichern":
+                try:
+                    e = _ENTWURF(d.get("entwurf"))
+                except vol.Invalid as err:
+                    raise ValueError("Der Entwurf ist ungültig.") from err
+                alt = liste.get(e["id"])
+                if alt and not (alles or alt["von"] == wer):
+                    alt = None  # fremde Entwürfe bleiben, wie sie sind: es wird eine Kopie
+                if not alt and len(liste) >= _HOECHSTENS:
+                    raise ValueError(f"Es gibt schon {_HOECHSTENS} Entwürfe. Bitte erst einen löschen.")
+                neu = {
+                    "id": alt["id"] if alt else secrets.token_hex(6),
+                    "name": e["name"],
+                    "von": alt["von"] if alt else wer,
+                    "von_name": alt["von_name"] if alt else name,
+                    "zeit": int(time.time()),
+                    "bilder": e["bilder"],
+                }
+                await self.hass.async_add_executor_job(self._ablegen, neu)
+                liste[neu["id"]] = self._eintrag(neu)
+                out["id"] = neu["id"]
+            elif aktion in ("lesen", "loeschen", "zeigen"):
+                if not isinstance(i, str) or i not in liste:
+                    raise ValueError("Diesen Entwurf gibt es nicht mehr.")
+                if aktion == "lesen":
+                    e = await self.hass.async_add_executor_job(self._lesen, i)
+                    return {"entwurf": {k: e[k] for k in ("id", "name", "bilder")}}
+                if aktion == "loeschen":
+                    if not (alles or liste[i]["von"] == wer):
+                        raise ValueError("Löschen kann nur, wer den Entwurf gemacht hat.")
+                    await self.hass.async_add_executor_job(lambda: (self._ordner / f"{i}.json").unlink(missing_ok=True))
+                    del liste[i]
+            elif aktion != "liste":
+                raise ValueError("Anfrage abgelehnt")
+        if aktion == "zeigen":
+            await self._zeigen(i)
+        return out | {
+            "senden": self.hass.services.has_service("script", SKRIPT),
+            "grenzen": {"bilder": BILDER, "kurz": MS_KURZ, "lang": MS_LANG},
+            "entwuerfe": [
+                {k: e[k] for k in ("id", "name", "anzahl", "vorschau")} | {"mein": alles or e["von"] == wer, "von": e["von_name"]}
+                for e in sorted(liste.values(), key=lambda e: -e["zeit"])
+            ],
+        }
+
+    async def _zeigen(self, i: str) -> None:
+        if not self.hass.services.has_service("script", SKRIPT):
+            raise ValueError("Das Senden an den Vorhang ist noch nicht eingerichtet.")
+        try:
+            async with asyncio.timeout(30):
+                await self.hass.services.async_call("script", SKRIPT, {"entwurf": i}, blocking=True)
+        except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
+            _LOGGER.warning("Der Entwurf %s kam nicht am Vorhang an: %s", i, err)
+            raise ValueError("Der Lichtvorhang hat nicht reagiert.") from err

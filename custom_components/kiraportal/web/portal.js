@@ -38,6 +38,7 @@
     kalender: "M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8",
     listen: "M10 6h10M10 12h10M10 18h10M4 6l1.200 1.200L7.500 5M4 12l1.200 1.200L7.500 11M4 18l1.200 1.200L7.500 17",
     vorhang: "M3 4h18M5 4v16M9 4v11M12 4v16M15 4v11M19 4v16",
+    stift: "M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3",
     info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.500M12 7.500v.01",
     notiz: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
     foto: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500v.01",
@@ -114,7 +115,7 @@
         } })),
       meldung, main, nav);
     const wunsch = location.hash.slice(1);
-    gehe(art(wunsch) && ich.seiten.some((s) => s.id === wunsch) ? wunsch : "start");
+    gehe(art(wunsch) && ich.seiten.some((s) => s.id === (wunsch === "designer" ? "vorhang" : wunsch)) ? wunsch : "start");
   }
 
   function sagen(text) {
@@ -128,7 +129,7 @@
     grocy: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    vorhang: { sek: 10, bauen: vorhangBauen },
+    vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -138,7 +139,7 @@
     const nr = ++aufbau;
     seite = id;
     history.replaceState(null, "", "#" + id);
-    for (const b of nav.children) b.dataset.seite === id ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
+    for (const b of nav.children) b.dataset.seite === (id === "designer" ? "vorhang" : id) ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
     document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocy");
     main.replaceChildren();
@@ -363,7 +364,8 @@
     const wert = el("b"), regler = el("input", { type: "range", min: 1, max: 100, "aria-label": "Helligkeit",
       oninput: () => { wert.textContent = regler.value + " %"; }, onchange: () => los({ hell: Number(regler.value) }) });
     const bedienung = el("div", { className: "schalten" }, el("div", { className: "anaus" }, an, ab), el("label", {}, el("span", {}, "Helligkeit ", wert), regler));
-    main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung), feld));
+    main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
+      el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })), feld));
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
     async function los(befehl, knopf) {
@@ -429,6 +431,19 @@
       }
     }
     return (d) => { if (!arbeit) malen(d); };
+  }
+
+  // Unterseite des Lichtvorhangs. Was der Designer kann, steht in designer.js
+  function designerBauen(main) {
+    const feld = el("kira-designer");
+    feld.api = async (befehl) => {
+      const { ok, status, d } = await ruf("designer", befehl);
+      if (status === 401) login("Bitte neu anmelden. Dein Bild ist auf diesem Gerät gemerkt.");
+      if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
+      return d;
+    };
+    main.append(el("div", { className: "designer" }, el("div", { className: "kopfzeile" }, el("h2", { textContent: "Eigene Bilder" }), el("button", { type: "button", className: "leicht", textContent: "Zum Lichtvorhang", onclick: () => gehe("vorhang") })), feld));
+    return () => {};
   }
 
   function listenBauen(main) {

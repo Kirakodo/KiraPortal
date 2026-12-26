@@ -15,6 +15,7 @@ from homeassistant.loader import async_get_integration
 from . import verwaltung
 from .const import DOMAIN
 from .dyndns import DynDnsView
+from .entwuerfe import Entwuerfe
 from .server import Portal
 from .unterseiten import Unterseiten
 
@@ -31,7 +32,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
     if not daten.get("pfad"):  # Pfade und Befehle lassen sich nicht wieder abmelden
         daten["pfad"] = True
         await hass.http.async_register_static_paths([
-            StaticPathConfig("/kiraportal_app/panel.js", str(Path(__file__).parent / "panel.js"), False)
+            StaticPathConfig("/kiraportal_app/panel.js", str(Path(__file__).parent / "panel.js"), False),
+            StaticPathConfig("/kiraportal_app/designer.js", str(Path(__file__).parent / "web" / "designer.js"), False),
         ])
         verwaltung.anmelden(hass)
         daten["dyndns"] = DynDnsView(hass)
@@ -45,6 +47,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         module_url=f"/kiraportal_app/panel.js?v={version}",
         require_admin=True,
     )
+
+    # Der Designer für den Lichtvorhang als Karte in jedem Dashboard: custom:kiraportal-designer
+    karte = f"/kiraportal_app/designer.js?v={version}"
+    frontend.add_extra_js_url(hass, karte)
+    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, karte))
 
     async def stopp(_event: Event) -> None:
         await portal.stoppen()
@@ -67,3 +74,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> Non
     for name in (DOMAIN, DOMAIN + "_live"):
         await Store(hass, 1, name).async_remove()
     await hass.async_add_executor_job(Unterseiten(hass).alles_loeschen)
+    await hass.async_add_executor_job(Entwuerfe(hass).alles_loeschen)
