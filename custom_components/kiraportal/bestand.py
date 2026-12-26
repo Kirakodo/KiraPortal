@@ -135,6 +135,11 @@ class Bestand:
             "bald": len({p["product_id"] for k in ("due_products", "overdue_products", "expired_products") for p in v.get(k, [])}),
         }
 
+    async def antwort(self, d: Any, user: User | Konto) -> dict[str, Any]:
+        """Befehl ausführen und danach den neuen Stand liefern. „lesen“ liefert nur den Stand."""
+        ergebnis = {} if isinstance(d, dict) and d.get("aktion") == "lesen" else await self.befehl(d, user)
+        return {**await self.stand(user), **ergebnis}
+
     async def befehl(self, d: Any, user: User | Konto) -> dict[str, Any]:
         """Eine Buchung. Zurück kommt die Nummer zum Rückgängigmachen, wenn es eine gibt."""
         if not isinstance(d, dict):

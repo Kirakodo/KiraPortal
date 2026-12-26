@@ -108,6 +108,8 @@ Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit 
 
 Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt Menge, Haltbarkeit und weitere Knöpfe.
 
+Dieselbe Seite gibt es als Karte `custom:kiraportal-bestand` für Dashboards in Home Assistant. Dort sehen sie Administratoren und alle, denen die Seite im Portal freigegeben ist.
+
 **Vollständiges Grocy öffnen** ganz unten führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
 
 - Trage in der App unter **Konfiguration** bei `grocy_ingress_user` einen **vorhandenen** Grocy-Benutzer ein. Dann braucht niemand eine zweite Anmeldung. Einen unbekannten Namen legt Grocy als neuen Benutzer an.
@@ -241,6 +243,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.12.0
+
+- Die Bestandsliste gibt es auch in Home Assistant, als Karte `custom:kiraportal-bestand`
+- Die Karten haben mit `rand: true` Abstand zum Rand, für Ansichten mit nur einer Karte
 
 ### 0.11.0
 

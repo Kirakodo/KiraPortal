@@ -21,7 +21,7 @@ from .entwuerfe import Entwuerfe
 from .server import Portal
 from .unterseiten import Unterseiten
 
-_KARTEN = ("designer.js", "designs.js")
+_KARTEN = ("bestand.js", "designer.js", "designs.js")
 
 type KiraPortalEntry = ConfigEntry[Portal]
 
@@ -52,7 +52,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         require_admin=True,
     )
 
-    # Karten für den Lichtvorhang in jedem Dashboard: custom:kiraportal-designer und custom:kiraportal-designs
+    # Karten für jedes Dashboard: custom:kiraportal-bestand, -designer und -designs
     for datei in _KARTEN:
         karte = f"/kiraportal_app/{datei}?v={version}"
         frontend.add_extra_js_url(hass, karte)

@@ -46,6 +46,7 @@ _WEB = Path(__file__).parent / "web"
 _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
+    "/bestand.js": ("bestand.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
@@ -589,8 +590,7 @@ class Portal:
         if "fehler" in app:
             return web.json_response(app)
         try:
-            ergebnis = await self.bestand.befehl(await r.json(), user) if r.method == "POST" else {}
-            return web.json_response({**app, **await self.bestand.stand(user), **ergebnis})
+            return web.json_response(app | await self.bestand.antwort(await r.json() if r.method == "POST" else {"aktion": "lesen"}, user))
         except GrocyFehler as err:
             return web.json_response({**app, "fehler": str(err)}, status=502 if r.method == "POST" else 200)
         except ValueError as err:

@@ -148,7 +148,9 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
 
   // Karte für das Dashboard in Home Assistant
   class Karte extends HTMLElement {
-    setConfig() {}
+    setConfig(c) {
+      if (c.rand) this.style.cssText = "display:block;box-sizing:border-box;width:100%;max-width:1100px;margin:0 auto;padding:20px 16px"; // für Ansichten mit nur dieser Karte
+    }
     set hass(h) {
       this._hass = h;
       if (this._d) return;

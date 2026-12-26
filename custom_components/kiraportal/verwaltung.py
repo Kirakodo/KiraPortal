@@ -13,6 +13,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 import voluptuous as vol
 
+from .bestand import GrocyFehler
 from .const import DOMAIN, SEITEN
 from .ha_apps import APPS
 from .konten import neue_id, passwort_fehler, verschluesseln
@@ -93,7 +94,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, designer, designs):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, bestand, designer, designs):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -380,6 +381,25 @@ async def bild_lesen(hass: HomeAssistant, verbindung: websocket_api.ActiveConnec
     if p := _portal(hass, verbindung, msg):
         roh = await p.unterseiten.bild_lesen(msg["bild"])
         verbindung.send_result(msg["id"], {"daten": base64.b64encode(roh).decode() if roh else ""})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/bestand", vol.Required("anfrage"): dict})
+@websocket_api.async_response
+async def bestand(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Die Bestandsliste im Dashboard. Nur für Administratoren und wer sie auch im Portal sehen darf."""
+    if p := _portal(hass, verbindung, msg):
+        user = verbindung.user
+        b = p.einst["benutzer"].get(user.id) or {}
+        if not user.is_admin and not (b.get("an") and "grocy" in b.get("seiten", [])):
+            verbindung.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Die Bestandsliste ist für dich nicht freigegeben.")
+            return
+        app = await p.ha_apps.stand("grocy")
+        try:
+            verbindung.send_result(msg["id"], app if "fehler" in app else app | await p.bestand.antwort(msg["anfrage"], user))
+        except GrocyFehler as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "kiraportal/designer", vol.Required("anfrage"): dict})

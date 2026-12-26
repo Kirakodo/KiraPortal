@@ -205,3 +205,23 @@ async def test_bestand_ohne_grocy_benutzer(portal, grocy, web) -> None:
         assert d["pfad"] == PFAD
         assert (await web.ruf("grocy", {"aktion": "aufraeumen"}))[0] == 502
         assert (await web.ruf("start"))[1]["kurz"]["grocy"] == {}
+
+
+async def test_bestand_in_home_assistant(hass, portal, daten, mama, hass_ws_client) -> None:
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "kiraportal/bestand", "anfrage": {"aktion": "lesen"}})
+    assert len((await ws.receive_json())["result"]["produkte"]) == 2
+    await ws.send_json_auto_id({"type": "kiraportal/bestand", "anfrage": {"aktion": "nehmen", "id": 1, "menge": 1}})
+    assert (await ws.receive_json())["result"]["buchung"] == "abc123"
+    await ws.send_json_auto_id({"type": "kiraportal/bestand", "anfrage": {"aktion": "users"}})
+    assert not (await ws.receive_json())["success"]
+    # Ohne Administratorrechte zählt die Freigabe im Portal
+    token = hass.auth.async_create_access_token(await hass.auth.async_create_refresh_token(mama, "http://test"))
+    ws = await hass_ws_client(hass, token)
+    await ws.send_json_auto_id({"type": "kiraportal/bestand", "anfrage": {"aktion": "lesen"}})
+    assert (await ws.receive_json())["success"]
+    await portal.aendern({"benutzer": {mama.id: {"an": True, "seiten": ["geraete"], "geraete": []}}})
+    daten.clear()
+    await ws.send_json_auto_id({"type": "kiraportal/bestand", "anfrage": {"aktion": "nehmen", "id": 1, "menge": 1}})
+    assert (await ws.receive_json())["error"]["code"] == "unauthorized"
+    assert not daten
