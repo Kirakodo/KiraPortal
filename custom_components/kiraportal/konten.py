@@ -21,6 +21,7 @@ class Konto:
     name: str
     pw: str
     is_active: bool = True
+    local_only: bool = False
     system_generated: bool = False
 
 

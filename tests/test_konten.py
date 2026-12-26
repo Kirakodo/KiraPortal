@@ -80,3 +80,12 @@ async def test_zu_viele_versuche(portal, web, ruf) -> None:
         assert (await web.rein("oma", "falsch-falsch"))[0] == 401
     assert (await web.rein("oma", "apfel-kuchen"))[0] == 429
     assert portal.protokoll[0]["name"] == "oma"
+
+
+async def test_nur_lokal(hass, portal, web, mama, ruf) -> None:
+    await ruf("benutzer", user=mama.id, neu=FREI)
+    assert (await web.rein())[0] == 200
+    await hass.auth.async_update_user(mama, local_only=True)
+    assert (await web.ruf("start"))[0] == 401
+    d = (await ruf("lesen"))["result"]
+    assert "nur im Heimnetz" in next(b for b in d["benutzer"] if b["id"] == mama.id)["hinweis"]

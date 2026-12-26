@@ -333,7 +333,8 @@ class Portal:
         return dict(sorted(seiten.items(), key=lambda x: platz.get(x[0], len(platz))))
 
     def rechte(self, user: User | Konto | None) -> dict[str, Any] | None:
-        if not user or not user.is_active or user.system_generated:
+        # „Nur lokaler Zugriff“ gilt auch hier: Das Portal ist aus dem Internet erreichbar
+        if not user or not user.is_active or user.system_generated or user.local_only:
             return None
         b = self.einst["benutzer"].get(user.id) or {}
         seiten = [s for s in self.offen() if s in b.get("seiten", [])]

@@ -222,6 +222,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.7.2
+
+- Benutzer mit „Nur lokaler Zugriff“, abgeschaltete Benutzer und Personen ohne Anmeldung sind in der Liste ausgeblendet. **Ausgeblendete anzeigen** holt sie zurück
+- Benutzer mit „Nur lokaler Zugriff“ kommen nicht mehr ins Portal
+
 ### 0.7.1
 
 - Benutzerliste: Unter dem Namen steht der Benutzername für die Anmeldung, dazu die Aliasnamen

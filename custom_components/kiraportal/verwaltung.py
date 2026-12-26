@@ -121,6 +121,8 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         mit_login.add(u.id)
         if not u.is_active:
             hinweis = "In Home Assistant abgeschaltet."
+        elif u.local_only:
+            hinweis = "Darf sich in Home Assistant nur im Heimnetz anmelden."
         elif not any(c.auth_provider_type == "homeassistant" for c in u.credentials):
             hinweis = "Hat in Home Assistant keinen Namen mit Passwort. Beides braucht er für das Portal."
         else:

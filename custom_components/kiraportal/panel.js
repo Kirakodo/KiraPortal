@@ -452,8 +452,10 @@ class KiraPortalPanel extends HTMLElement {
     const d = this._d, offen = d.ordnung, liste = d.benutzer.filter((b) => b.eigen === eigen);
     if (eigen && !liste.length) return null;
     const s = el("section", {}, el("h2", { textContent: eigen ? "Nur fürs Portal" : "Aus Home Assistant" }),
-      el("p", { textContent: eigen ? "Schalter aus: Der Benutzer ist gesperrt, bleibt aber gespeichert." : "Alle Benutzer und Personen aus Home Assistant. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
-    for (const b of liste) {
+      el("p", { textContent: eigen ? "Schalter aus: Der Benutzer ist gesperrt, bleibt aber gespeichert." : "Alle, die sich in Home Assistant anmelden dürfen. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
+    // Wer sich nicht anmelden darf, steht nur auf Wunsch in der Liste
+    const weg = liste.filter((b) => b.hinweis);
+    for (const b of this._alleZeigen ? liste : liste.filter((b) => !b.hinweis)) {
       const senden = (neu) => this._ruf("benutzer", { user: b.id, neu: { an: b.an, seiten: b.seiten, geraete: b.geraete, ...neu } });
       const wahl = (feld, x) => el("div", { className: "zeile" }, el("span", { textContent: x.titel || x.name }),
         schalter(b[feld].includes(x.id), `${b.name}: ${x.titel || x.name}`, (ev) =>
@@ -478,6 +480,8 @@ class KiraPortalPanel extends HTMLElement {
       if (eigen) p.append(this._konto(b));
       s.append(p);
     }
+    if (weg.length) s.append(el("button", { type: "button", className: "knopf leicht", textContent: this._alleZeigen ? "Weniger anzeigen" : `Ausgeblendete anzeigen (${weg.length})`,
+      onclick: () => { this._alleZeigen = !this._alleZeigen; this._malen(); } }));
     return s;
   }
 
