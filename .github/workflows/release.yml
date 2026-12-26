@@ -1,7 +1,10 @@
 name: Release
 
-# Veröffentlicht die Version aus manifest.json. HACS bietet sie danach als Update an.
+# Veröffentlicht jede neue Version aus manifest.json von selbst. HACS zeigt nur mit einem Release echte Versionsnummern.
 on:
+  push:
+    branches: [main]
+    paths: [custom_components/kiraportal/manifest.json, .github/workflows/release.yml]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +20,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(jq -r .version custom_components/kiraportal/manifest.json)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "$V ist schon veröffentlicht"; exit 0; fi
           awk -v v="### $V" '$0 ~ "^### " {an = index($0, v) == 1} an' README.md | tail -n +2 > notizen.md
           test -s notizen.md || { echo "Kein Changelog für $V im README"; exit 1; }
           gh release create "v$V" --target "$GITHUB_SHA" --title "KiraPortal $V" --notes-file notizen.md
