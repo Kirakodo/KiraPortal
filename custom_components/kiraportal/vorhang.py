@@ -114,6 +114,11 @@ class Vorhang:
             out += [(titel, bool(k.get("nur_lieblinge")), s) for k in karten for s in _szenen(k)]
         return out
 
+    async def grosse_szenen(self) -> list[dict[str, Any]]:
+        """Jede große Szene einmal, mit Herz."""
+        lieb = self._lieblinge() or []
+        return list({s["id"]: {**s, "herz": s["k"] in lieb} for _, _, s in await self._grosse()}.values())
+
     async def _grosses_bild(self, grosse: list[tuple[str, bool, dict[str, str]]]) -> dict[str, str] | None:
         """Die große Szene, das Fan-Design oder das eigene Bild, wenn sie nach allem anderen gestartet wurde. Der Vorhang selbst meldet sie nicht."""
 

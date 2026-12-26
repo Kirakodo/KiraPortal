@@ -53,6 +53,7 @@ class Entwuerfe:
         self._ordner = Path(hass.config.path(ORDNER))
         self._liste: dict[str, dict[str, Any]] | None = None
         self._sperre = asyncio.Lock()
+        self._zwischen: dict[str, str] = {}  # Bilder eines laufenden Ablaufs, stehen nicht in der Liste
 
     @staticmethod
     def _eintrag(e: dict[str, Any]) -> dict[str, Any]:
@@ -63,7 +64,7 @@ class Entwuerfe:
         for datei in self._ordner.glob("*.json") if self._ordner.is_dir() else []:
             try:
                 e = json.loads(datei.read_text("utf-8"))
-                if _ID.fullmatch(datei.stem) and e["id"] == datei.stem:
+                if _ID.fullmatch(datei.stem) and e["id"] == datei.stem and not e.get("zwischen"):
                     out[datei.stem] = self._eintrag(e)
             except (OSError, ValueError, KeyError, TypeError, IndexError):
                 _LOGGER.warning("Der Entwurf %s ist nicht lesbar", datei.name)
@@ -86,7 +87,21 @@ class Entwuerfe:
         async with self._sperre:
             if self._liste is None:
                 self._liste = await self.hass.async_add_executor_job(self._einlesen)
-            return self._liste[i]["name"] if i in self._liste else None
+            return self._liste[i]["name"] if i in self._liste else self._zwischen.get(i)
+
+    async def namen(self) -> list[dict[str, str]]:
+        """Alle Entwürfe zur Auswahl, die neuesten zuerst."""
+        await self.name("")
+        return [{"id": e["id"], "name": e["name"]} for e in sorted((self._liste or {}).values(), key=lambda e: -e["zeit"])]
+
+    async def zwischen(self, name: str, bilder: list[dict[str, Any]]) -> str:
+        """Ein Bild für einen Ablauf ablegen. Es gibt nur zwei davon, abwechselnd, damit nie eines überschrieben wird, das gerade gesendet wird."""
+        i = "ab1a0f000001" if "ab1a0f000001" not in list(self._zwischen)[-1:] else "ab1a0f000002"
+        self._zwischen.pop(i, None)
+        e = {"id": i, "name": name, "von": "", "von_name": "", "zeit": int(time.time()), "zwischen": True, "bilder": bilder}
+        await self.hass.async_add_executor_job(self._ablegen, e)
+        self._zwischen[i] = name
+        return i
 
     async def befehl(self, d: Any, wer: str, name: str, alles: bool) -> dict[str, Any]:
         """Ein Befehl des Designers. Ändern und löschen darf jeder nur seine eigenen Entwürfe, wer alles darf, jeden."""
@@ -119,7 +134,7 @@ class Entwuerfe:
                 liste[neu["id"]] = self._eintrag(neu)
                 out["id"] = neu["id"]
             elif aktion in ("lesen", "loeschen", "zeigen"):
-                if not isinstance(i, str) or i not in liste:
+                if not isinstance(i, str) or (i not in liste and not (aktion == "lesen" and i in self._zwischen)):
                     raise ValueError("Diesen Entwurf gibt es nicht mehr.")
                 if aktion == "lesen":
                     e = await self.hass.async_add_executor_job(self._lesen, i)

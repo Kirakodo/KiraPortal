@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from . import verwaltung
+from .ablaeufe import SPEICHER as ABLAEUFE
 from .const import DOMAIN
 from .designs import SPEICHER
 from .dyndns import DynDnsView
@@ -21,7 +22,7 @@ from .entwuerfe import Entwuerfe
 from .server import Portal
 from .unterseiten import Unterseiten
 
-_KARTEN = ("bestand.js", "designer.js", "designs.js")
+_KARTEN = ("ablaeufe.js", "bestand.js", "designer.js", "designs.js")
 
 type KiraPortalEntry = ConfigEntry[Portal]
 
@@ -52,31 +53,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         require_admin=True,
     )
 
-    # Karten für jedes Dashboard: custom:kiraportal-bestand, -designer und -designs
+    # Karten für jedes Dashboard: custom:kiraportal-ablaeufe, -bestand, -designer und -designs
     for datei in _KARTEN:
         karte = f"/kiraportal_app/{datei}?v={version}"
         frontend.add_extra_js_url(hass, karte)
         entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, karte))
 
     async def stopp(_event: Event) -> None:
+        await portal.ablaeufe.stoppen()
         await portal.stoppen()
         await portal.live_seiten.stoppen()
 
     await portal.unterseiten.aufraeumen(portal.einst["unterseiten"])
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
+    await portal.ablaeufe.starten(portal.vorhang.grosse_szenen)
     await portal.starten()
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool:
     frontend.async_remove_panel(hass, DOMAIN)
+    await entry.runtime_data.ablaeufe.stoppen()
     await entry.runtime_data.stoppen()
     await entry.runtime_data.live_seiten.stoppen()
     return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> None:
-    for name in (DOMAIN, DOMAIN + "_live", SPEICHER):
+    for name in (DOMAIN, DOMAIN + "_live", SPEICHER, ABLAEUFE):
         await Store(hass, 1, name).async_remove()
     await hass.async_add_executor_job(Unterseiten(hass).alles_loeschen)
     await hass.async_add_executor_job(Entwuerfe(hass).alles_loeschen)

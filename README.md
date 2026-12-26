@@ -64,6 +64,18 @@ Liegen im Ordner `govee/designs` der Konfiguration fertige Designs, erscheinen s
 
 Damit die Vorschau stimmt, schreiben die Skripte nach dem Start `design:<nr>` oder `entwurf:<Nummer>` in `input_text.lichtvorhang_grosse_szene`.
 
+### Abläufe
+
+Ein Ablauf zeigt mehrere Dinge nacheinander, zum Beispiel einen Countdown bis Mitternacht, dann Feuerwerk, dann die neue Jahreszahl. Schritte sind Text, Countdown, Animation, Uhrzeit, Tage zählen, Wetter, eigene Bilder, Fan-Designs, große Szenen, ein zufälliger Liebling und Ausschalten. Für den Anfang gibt es Vorlagen.
+
+Ein Ablauf startet auf Knopfdruck oder von selbst (einmal, an Wochentagen oder jedes Jahr). Er läuft in Home Assistant, Handy und PC können aus sein. Nach einem Neustart macht er an der richtigen Stelle weiter. Wer den Lichtvorhang anders bedient, beendet damit den Ablauf.
+
+```yaml
+type: custom:kiraportal-ablaeufe
+```
+
+Eine Animation hat höchstens 24 Bilder. Verträgt der Vorhang mehr oder weniger, steht das in `/config/kiraportal_grenzen.json`, zum Beispiel `{"bilder": 4}`. Bei weniger als 12 Bildern zeigt der Countdown je Minute ein stehendes Bild und zählt nur die letzten Sekunden einzeln.
+
 ### Vorschau
 
 Die Vorschau ist nachgezeichnet. Sie zeigt, welche Szene Home Assistant kennt. Was in der App des Herstellers gestartet wurde, kommt dort nicht immer an.
@@ -243,6 +255,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.13.0
+
+- **Abläufe** für den Lichtvorhang: Countdown, Feuerwerk, Jahreszahl, Uhrzeit, Wetter, eigene Bilder und mehr nacheinander, mit Vorschau, Vorlagen und Zeitplan. Im Portal und als Karte `custom:kiraportal-ablaeufe`
 
 ### 0.12.0
 

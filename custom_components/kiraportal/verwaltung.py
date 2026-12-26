@@ -94,7 +94,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, bestand, designer, designs):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, ablaeufe, bestand, designer, designs):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -410,6 +410,18 @@ async def designer(hass: HomeAssistant, verbindung: websocket_api.ActiveConnecti
         user = verbindung.user
         try:
             verbindung.send_result(msg["id"], await p.entwuerfe.befehl(msg["anfrage"], user.id, user.name or "", user.is_admin))
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/ablaeufe", vol.Required("anfrage"): dict})
+@websocket_api.async_response
+async def ablaeufe(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Die Abläufe im Dashboard. Starten darf jeder, ändern jeder nur seine eigenen."""
+    if p := _portal(hass, verbindung, msg):
+        user = verbindung.user
+        try:
+            verbindung.send_result(msg["id"], await p.ablaeufe.befehl(msg["anfrage"], user.id, user.name or "", user.is_admin))
         except ValueError as err:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
 

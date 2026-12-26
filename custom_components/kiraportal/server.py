@@ -28,6 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
+from .ablaeufe import Ablaeufe
 from .bestand import Bestand, GrocyFehler
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
@@ -47,6 +48,7 @@ _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
     "/bestand.js": ("bestand.js", "text/javascript"),
+    "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
@@ -102,6 +104,7 @@ class Portal:
         self.entwuerfe = Entwuerfe(hass)
         self.designs = Designs(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
+        self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
         self.ha_apps = HaApps(hass)
         self.bestand = Bestand(self.ha_apps)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
@@ -213,6 +216,8 @@ class Portal:
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
             app.router.add_post("/api/designer", self._designer)
+            app.router.add_get("/api/ablaeufe", self._ablaeufe)
+            app.router.add_post("/api/ablaeufe", self._ablaeufe)
             app.router.add_post("/api/designs", self._designs)
             app.router.add_get("/api/designs", self._designs)
             for seite in APPS:
@@ -575,6 +580,14 @@ class Portal:
             return web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
         except ValueError as err:
             return web.json_response({"fehler": str(err)}, status=400)
+
+    async def _ablaeufe(self, r: web.Request) -> web.Response:
+        user = await self._wer(r, "vorhang")
+        try:
+            befehl = await r.json() if r.method == "POST" else {"aktion": "liste"}
+            return web.json_response(await self.ablaeufe.befehl(befehl, user.id, user.name or "", False))
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 
     async def _designs(self, r: web.Request) -> web.Response:
         await self._wer(r, "vorhang")

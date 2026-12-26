@@ -124,13 +124,13 @@
   }
 
   let gehe = () => {}, menue = () => {};
-  const UNTER = { designer: "vorhang", designs: "vorhang", grocyapp: "grocy" }; // Unterseite -> Seite, zu der sie gehört
+  const UNTER = { designer: "vorhang", designs: "vorhang", ablaeufe: "vorhang", grocyapp: "grocy" }; // Unterseite -> Seite, zu der sie gehört
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
     grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen },
+    vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -389,7 +389,8 @@
     const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Fan-Designs" }), zahlFans);
     main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
       fans,
-      el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })), feld));
+      el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })),
+      el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Laufschrift und mehr" })), feld));
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
     async function los(befehl, knopf) {
@@ -477,14 +478,17 @@
   // Unterseiten des Lichtvorhangs. Was sie können, steht in designer.js und designs.js
   function designerBauen(main) { return unterBauen(main, "designer", "Eigene Bilder"); }
   function designsBauen(main) { return unterBauen(main, "designs", "Fan-Designs"); }
+  function ablaeufeBauen(main) { return unterBauen(main, "ablaeufe", "Abläufe"); }
   function unterBauen(main, was, titel) {
     const feld = el("kira-" + was);
-    feld.api = async (befehl) => {
-      const { ok, status, d } = await ruf(was, befehl);
+    const hol = async (wo, befehl) => {
+      const { ok, status, d } = await ruf(wo, befehl);
       if (status === 401) login("Bitte neu anmelden.");
       if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
       return d;
     };
+    feld.api = (befehl) => hol(was, befehl);
+    if (was === "ablaeufe") feld.bilder = window.kiraVorhangBilder(hol);
     main.append(el("div", { className: "designer" }, el("div", { className: "kopfzeile" }, el("h2", { textContent: titel }), el("button", { type: "button", className: "leicht", textContent: "Zum Lichtvorhang", onclick: () => gehe("vorhang") })), feld));
     return () => {};
   }
