@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, patch
 from aiohttp import web as aio
 import pytest
 
+from custom_components.kiraportal.konten import Konto
+
 from .conftest import Besucher, benutzer
 
 PFAD = "/api/hassio_ingress/geheime-marke/"
@@ -351,3 +353,12 @@ async def test_bestand_in_home_assistant(hass, portal, daten, mama, hass_ws_clie
     await ws.send_json_auto_id({"type": "kiraportal/bestand", "anfrage": {"aktion": "nehmen", "id": 1, "menge": 1}})
     assert (await ws.receive_json())["error"]["code"] == "unauthorized"
     assert not daten
+
+
+async def test_konto_ohne_benutzer_in_home_assistant(hass, portal, grocy) -> None:
+    """Der Supervisor lehnt eine Anmeldung ohne Benutzer ab."""
+    apps, konto = portal.ha_apps, Konto("pk-1", "Oma", "")
+    assert await apps.json("grocy", konto, "api/system/info") == (502, None)
+    chef = await hass.auth.async_create_system_user("Supervisor")
+    await apps.json("grocy", konto, "api/system/info")
+    assert grocy.gesehen[-1].kekse == {"ingress_session": "sitzung-" + chef.id}

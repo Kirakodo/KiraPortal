@@ -274,6 +274,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.18.1
+
+- Die Aufgabenliste `todo.einkaufsliste` und Grocy für reine Portal-Konten gehen auch mit dem neuen Supervisor, der jede Anmeldung einem Benutzer zuordnen will
+
 ### 0.18.0
 
 - Neue Seite **Fernbedienungen** für Fernseher von Samsung und LG, mit Vollbild

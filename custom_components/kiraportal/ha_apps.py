@@ -17,6 +17,7 @@ import aiohttp
 from aiohttp import hdrs, web
 from aiohttp.helpers import must_be_empty_body
 from homeassistant.auth.models import User
+from homeassistant.const import HASSIO_USER_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.hassio import is_hassio
@@ -94,12 +95,23 @@ class HaApps:
             return {"fehler": f"Die App {titel} lässt sich so nicht öffnen."}
         return {"pfad": info.ingress_entry.rstrip("/") + "/"}
 
+    async def _helfer(self) -> str:
+        """Ein Benutzer für alle, die Home Assistant nicht kennt.
+
+        Der Supervisor verlangt immer einen. Wir nehmen seinen eigenen, bei dem die App keinen Benutzernamen erfährt.
+        """
+        for u in await self.hass.auth.async_get_users():
+            if u.system_generated and u.is_active and u.name == HASSIO_USER_NAME:
+                return u.id
+        raise ValueError("Home Assistant hat keinen Benutzer für seine Apps.")
+
     async def _sitzung(self, user: User | Konto) -> str:
         t, sitzung = self._sitzungen.get(user.id, (0.0, ""))
         if not sitzung or time.monotonic() - t > _SITZUNG:
             from aiohasupervisor.models import CreateSessionOptions  # noqa: PLC0415
 
-            sitzung = await _supervisor(self.hass).ingress.create_session(None if isinstance(user, Konto) else CreateSessionOptions(user_id=user.id))
+            nummer = await self._helfer() if isinstance(user, Konto) else user.id
+            sitzung = await _supervisor(self.hass).ingress.create_session(CreateSessionOptions(user_id=nummer))
         self._sitzungen[user.id] = (time.monotonic(), sitzung)
         return sitzung
 
@@ -142,7 +154,7 @@ class HaApps:
             raise web.HTTPNotFound
         try:
             sitzung = await self._sitzung(user)
-        except (SupervisorError, TimeoutError) as err:
+        except (SupervisorError, TimeoutError, ValueError) as err:
             _LOGGER.warning("Home Assistant öffnet die App nicht: %s", err)
             raise web.HTTPBadGateway from None
 
