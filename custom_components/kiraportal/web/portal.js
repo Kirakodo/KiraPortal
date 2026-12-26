@@ -38,6 +38,7 @@
     kalender: "M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8",
     listen: "M10 6h10M10 12h10M10 18h10M4 6l1.200 1.200L7.500 5M4 12l1.200 1.200L7.500 11M4 18l1.200 1.200L7.500 17",
     vorhang: "M3 4h18M5 4v16M9 4v11M12 4v16M15 4v11M19 4v16",
+    fernbedienung: "M8 3h8v18H8zM12 6.500v.01M10.500 11h3M12 9.500v3M10.500 16h.01M13.500 16h.01",
     stift: "M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3",
     info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.500M12 7.500v.01",
     notiz: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
@@ -130,7 +131,7 @@
     grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen },
+    fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -188,6 +189,7 @@
     if (id === "live" || id.startsWith("lp-")) return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
     if (id.startsWith("us-")) return "Ansehen";
     if (id === "vorhang") return !k.da ? "Nicht erreichbar" : !k.an ? "Aus" : k.szene || "An";
+    if (id === "fernbedienung") return k.an?.length ? `An: ${k.an.join(", ")}` : "Alle Fernseher aus";
     if (id === "grocy") return [k.bald ? `${k.bald} bald aufbrauchen` : "", k.einkauf ? `${k.einkauf} auf der Einkaufsliste` : ""].filter(Boolean).join(" · ") || "Vorräte und Einkauf";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
@@ -486,6 +488,13 @@
     if (status === 401) login("Bitte neu anmelden.");
     if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
     return d;
+  }
+  // ----- Fernbedienungen. Was sie können, steht in fernbedienung.js
+  function fernbedienungBauen(main) {
+    const feld = el("kira-fernbedienung");
+    feld.api = (befehl) => hol("fernbedienung", befehl);
+    main.append(feld);
+    return (d) => { feld.daten = d; };
   }
   function unterBauen(main, was, titel) {
     const feld = el("kira-" + was);

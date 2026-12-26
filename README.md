@@ -39,10 +39,15 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Kalender | Termine der nächsten 14 Tage |
 | Listen | Offene Punkte aus Einkaufs- und Aufgabenlisten |
 | Lichtvorhang | An/aus, Helligkeit, Farben und Szenen, mit Vorschau |
+| Fernbedienungen | Fernseher von Samsung und LG bedienen, auch im Vollbild |
 | Eigene Seiten | Was du selbst zusammenstellst: Texte, Bilder, Links, Werte, Karten, Kameras |
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
+
+## Fernbedienungen
+
+Die Seite zeigt jeden Fernseher aus den Integrationen Samsung Smart TV und LG webOS TV, benannt nach seinem Bereich. Der Knopf mit den vier Ecken macht die Fernbedienung so groß wie den Bildschirm, im Querformat zweispaltig, und hält den Bildschirm an. Lautstärke, Sender und Pfeile lassen sich gedrückt halten. Einschalten geht, wenn der Fernseher in Home Assistant dafür eingerichtet ist (zum Beispiel mit Wake on LAN). Gib die Seite nur Personen frei, die deine Fernseher auch von unterwegs schalten dürfen.
 
 ## Lichtvorhang
 
@@ -263,11 +268,15 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Bei eigenen Benutzern prüft das Portal und speichert das Passwort nur als bcrypt-Hash. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
 - Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
 - Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
-- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste und der Lichtvorhang.
+- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste, die Fernbedienungen und der Lichtvorhang.
 - Andere Apps wie Terminal oder Datei-Editor lassen sich nicht öffnen.
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.18.0
+
+- Neue Seite **Fernbedienungen** für Fernseher von Samsung und LG, mit Vollbild
 
 ### 0.17.0
 

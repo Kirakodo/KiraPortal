@@ -35,6 +35,7 @@ from .daten import Daten
 from .designs import Designs
 from .dyndns import eigene_ipv6
 from .entwuerfe import Entwuerfe
+from .fernbedienung import Fernbedienung
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
@@ -47,6 +48,7 @@ _WEB = Path(__file__).parent / "web"
 _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
+    "/fernbedienung.js": ("fernbedienung.js", "text/javascript"),
     "/bestand.js": ("bestand.js", "text/javascript"),
     "/bestand-mehr.js": ("bestand-mehr.js", "text/javascript"),
     "/zxing.js": ("zxing.js", "text/javascript"),
@@ -105,6 +107,7 @@ class Portal:
         self.haus = Haus(hass)
         self.entwuerfe = Entwuerfe(hass)
         self.designs = Designs(hass)
+        self.fernbedienung = Fernbedienung(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
@@ -215,6 +218,8 @@ class Portal:
             app.router.add_get("/api/geraete", self._geraete)
             for seite in self.haus.seiten:
                 app.router.add_get("/api/" + seite, self._haus)
+            app.router.add_get("/api/fernbedienung", self._fernbedienung)
+            app.router.add_post("/api/fernbedienung", self._fernbedienung)
             app.router.add_get("/api/vorhang", self._vorhang)
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
@@ -556,6 +561,20 @@ class Portal:
         await self._wer(r, seite)
         return web.json_response(await self.haus.seiten[seite](self.einst["quellen"].get(seite, [])))
 
+    async def _fernbedienung(self, r: web.Request) -> web.Response:
+        await self._wer(r, "fernbedienung")
+        if r.method == "GET":
+            return web.json_response(self.fernbedienung.stand())
+        try:
+            d = await r.json()
+            ok = await self.fernbedienung.bedienen(d)
+        except ValueError:
+            d, ok = None, None
+        if not ok:
+            text = "Das geht gerade nicht." if ok is None else "Der Fernseher hat nicht reagiert."
+            return web.json_response({"fehler": text}, status=400 if ok is None else 502)
+        return web.json_response({} if "taste" in d else self.fernbedienung.stand())
+
     async def _vorhang(self, r: web.Request) -> web.Response:
         await self._wer(r, "vorhang")
         if r.method == "POST":
@@ -629,6 +648,8 @@ class Portal:
         for s in (x["id"] for x in profil["seiten"]):
             if s in self.haus.seiten:
                 kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
+            elif s == "fernbedienung":
+                kurz[s] = self.fernbedienung.kurz()
             elif s == "vorhang":
                 kurz[s] = await self.vorhang.kurz()
             elif s.startswith("lp-"):
