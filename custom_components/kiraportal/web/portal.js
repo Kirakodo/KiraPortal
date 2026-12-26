@@ -124,7 +124,7 @@
   let gehe = () => {}, menue = () => {};
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
-    auto: { sek: 30, bauen: liveBauen }, grocy: { sek: 60, bauen: grocyBauen },
+    grocy: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
   };
@@ -183,7 +183,6 @@
   function kurzText(id, k = {}) {
     if (id === "live" || id.startsWith("lp-")) return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
     if (id.startsWith("us-")) return "Ansehen";
-    if (id === "auto") return `${k.zahl} von ${k.alle} auf der Karte`;
     if (id === "grocy") return "Vorräte und Einkauf in Grocy";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
@@ -337,7 +336,7 @@
         }
         const punkt = el("span", { className: "punkt" });
         if (g.ort) punkt.style.background = farbe;
-        const zeile = [g.ort ? vor(jetzt - g.zeit) : "Noch keine Position", g.tempo, g.akku != null ? `Akku ${g.akku} %` : "", g.adresse].filter(Boolean).join(" · ");
+        const zeile = [g.ort ? vor(jetzt - g.zeit) : "Noch keine Position", g.akku != null ? `Akku ${g.akku} %` : ""].filter(Boolean).join(" · ");
         const wo = g.ort?.map((n) => n.toFixed(5)).join(","), karten = "https://www.google.com/maps/search/?api=1&query=" + wo;
         const text = `${sos ? "SOS! " : ""}Standort ${g.name} (${g.ort ? vor(jetzt - g.zeit) : ""}): ${karten}`;
         const link = (name, href) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: name });

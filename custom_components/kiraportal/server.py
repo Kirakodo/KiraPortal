@@ -116,8 +116,21 @@ class Portal:
         self.sitzungen = d.get("sitzungen", {})
         self.protokoll = d.get("protokoll", [])
         await self.live_seiten.laden()
-        if alt.keys() - VORGABE.keys():  # Reste früherer Fassungen, zum Beispiel ein Passwort, nicht liegen lassen
+        if self._ohne_alte_seiten() or alt.keys() - VORGABE.keys():  # Reste früherer Fassungen, zum Beispiel ein Passwort, nicht liegen lassen
             await self._store.async_save(self._inhalt())
+
+    def _ohne_alte_seiten(self) -> bool:
+        """Eingebaute Seiten, die es nicht mehr gibt, aus den Einstellungen nehmen. Eigene haben immer einen Bindestrich."""
+        e, vorher = self.einst, deepcopy(self.einst)
+
+        def gibt_es(s: str) -> bool:
+            return s in SEITEN or "-" in s
+
+        e["aktiv"] = [s for s in e["aktiv"] if gibt_es(s)]
+        e["reihenfolge"] = [s for s in e["reihenfolge"] if gibt_es(s)]
+        e["quellen"] = {s: x for s, x in e["quellen"].items() if gibt_es(s)}
+        e["benutzer"] = {i: {**b, "seiten": [s for s in b.get("seiten", []) if gibt_es(s)]} for i, b in e["benutzer"].items()}
+        return e != vorher
 
     def _inhalt(self) -> dict[str, Any]:
         return {"einst": self.einst, "sitzungen": self.sitzungen, "protokoll": self.protokoll}

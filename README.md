@@ -32,7 +32,6 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | --- | --- |
 | Live-Karte | Position, Zeit der Meldung, Akku, SOS |
 | Geräte | Verbunden oder nicht, Akku |
-| Autos | Standort, Tempo, Akku und Adresse aus Traccar |
 | Bestandsliste | Grocy, zum Ansehen und Eintragen |
 | Wetter | Jetzt und die nächsten Tage |
 | Familie | Wer zu Hause ist |
@@ -79,13 +78,6 @@ Unter **Benutzer** lassen sich Benutzer anlegen, die nur auf diese Webseite komm
 ## Aliasnamen
 
 Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit geht die Anmeldung im Portal auch, mit demselben Passwort.
-
-## Autos aus Traccar
-
-1. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Traccar Server**. Host `localhost`, Port `8082` und die Anmeldung aus Traccar.
-2. In KiraPortal die Seite **Autos** einschalten und darunter die Autos auswählen.
-
-Tempo, Adresse und Akku erscheinen, wenn du beim Auto die Entitäten dafür einschaltest. Traccar selbst bleibt zu Hause.
 
 ## Bestandsliste mit Grocy
 
@@ -222,6 +214,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.7.4
+
+- Seite Autos und Traccar entfernt
 
 ### 0.7.3
 

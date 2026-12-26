@@ -17,7 +17,6 @@ const zeit = (s) => new Date(s * 1000).toLocaleString("de-DE", { day: "2-digit",
 const SEITE = {
   live: ["mdi:map-marker-radius", "Wo die ThinkKira-Geräte sind"],
   geraete: ["mdi:cellphone-link", "Verbunden oder nicht, Akku"],
-  auto: ["mdi:car", "Standort und Tempo aus Traccar"],
   grocy: ["mdi:cart", "Vorräte und Einkauf in Grocy"],
   wetter: ["mdi:weather-partly-cloudy", "Jetzt und die nächsten Tage"],
   familie: ["mdi:account-group", "Wer zu Hause ist"],
@@ -261,7 +260,7 @@ class KiraPortalPanel extends HTMLElement {
   // Was hier aus ist, sieht niemand, egal was bei den Benutzern steht
   _seiten() {
     const d = this._d, e = d.einst;
-    const worte = { auto: "Autos aus Traccar", wetter: "Orte", familie: "Personen", raeume: "Räume", kalender: "Kalender", listen: "Listen" };
+    const worte = { wetter: "Orte", familie: "Personen", raeume: "Räume", kalender: "Kalender", listen: "Listen" };
     const s = el("section", {}, el("h2", { textContent: "Seiten" }),
       el("p", { textContent: "Was es im Portal gibt. Danach unter „Benutzer“ freigeben." }));
     for (const x of d.seiten) {
@@ -278,8 +277,7 @@ class KiraPortalPanel extends HTMLElement {
       s.append(el("div", { className: "gruppe" }, el("h3", { textContent: `${worte[x.id]} auf dieser Seite` }),
         ...quellen.map((q) => el("div", { className: "zeile" }, el("span", { textContent: q.name }), schalter(wahl.includes(q.id), `${x.titel}: ${q.name}`, (ev) =>
           this._ruf("setzen", { neu: { quellen: { ...e.quellen, [x.id]: ev.target.checked ? [...wahl, q.id] : wahl.filter((i) => i !== q.id) } } })))),
-        quellen.length ? null : el("p", { textContent: x.id === "auto"
-          ? "Noch keine Autos. Dafür unter Einstellungen → Geräte & Dienste die Integration „Traccar Server“ einrichten." : "Dafür gibt es in Home Assistant noch nichts." })));
+        quellen.length ? null : el("p", { textContent: "Dafür gibt es in Home Assistant noch nichts." })));
     }
     return s;
   }

@@ -145,3 +145,14 @@ async def test_altes_passwort_verschwindet(hass, portal) -> None:
     await p.laden()
     assert p.einst.keys() == VORGABE.keys()
     assert "geheim" not in str(await p._store.async_load())
+
+
+async def test_entfernte_seite_verschwindet(hass, portal, mama) -> None:
+    e = {"aktiv": ["live", "auto"], "reihenfolge": ["auto", "us-1", "live"], "quellen": {"auto": ["device_tracker.x"], "wetter": ["weather.x"]}}
+    b = {mama.id: {"an": True, "seiten": ["auto", "lp-1", "live"], "geraete": ["bbb"], "alias": ["Mutti"]}}
+    await portal._store.async_save({"einst": {**portal.einst, **e, "benutzer": b}, "sitzungen": {}})
+    p = Portal(hass)
+    await p.laden()
+    assert (p.einst["aktiv"], p.einst["reihenfolge"], p.einst["quellen"]) == (["live"], ["us-1", "live"], {"wetter": ["weather.x"]})
+    assert p.einst["benutzer"][mama.id] == {"an": True, "seiten": ["lp-1", "live"], "geraete": ["bbb"], "alias": ["Mutti"]}
+    assert "auto" not in str((await p._store.async_load())["einst"])

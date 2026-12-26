@@ -12,7 +12,6 @@ PORT = 8290
 SEITEN = {
     "live": "Live-Karte",
     "geraete": "Geräte",
-    "auto": "Autos",
     "grocy": "Bestandsliste",
     "wetter": "Wetter",
     "familie": "Familie",

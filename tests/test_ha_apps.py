@@ -1,4 +1,4 @@
-"""Grocy im Portal öffnen und Autos aus Traccar anzeigen."""
+"""Grocy im Portal öffnen."""
 
 from __future__ import annotations
 
@@ -6,9 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiohttp import web as aio
-from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import Besucher, benutzer
 
@@ -116,23 +114,3 @@ async def test_grocy_fehlt_oder_steht(hass, portal, grocy, web, hass_ws_client) 
     portal.ha_apps._stand.clear()
     assert "keine Apps" in (await web.ruf("grocy"))[1]["fehler"]
     assert (await web.ruf("start"))[0] == 200
-
-
-async def test_autos(hass, portal, web, mama) -> None:
-    e = MockConfigEntry(domain="traccar_server")
-    e.add_to_hass(hass)
-    ids = []
-    for nr, name in (("1", "Golf"), ("2", "Geheim")):
-        g = dr.async_get(hass).async_get_or_create(config_entry_id=e.entry_id, identifiers={("traccar_server", nr)}, name=name)
-        reg = er.async_get(hass)
-        x = reg.async_get_or_create("device_tracker", "traccar_server", nr, device_id=g.id, config_entry=e)
-        s = reg.async_get_or_create("sensor", "traccar_server", nr + "_position_speed", device_id=g.id, config_entry=e)
-        hass.states.async_set(x.entity_id, "not_home", {"friendly_name": name, "latitude": 52.4, "longitude": 13.1})
-        hass.states.async_set(s.entity_id, "48.2", {"unit_of_measurement": "km/h"})
-        ids.append(x.entity_id)
-    assert [q["name"] for q in portal.haus.quellen()["auto"]] == ["Geheim", "Golf"]
-    await portal.aendern({"aktiv": ["auto"], "quellen": {"auto": ids[:1]}, "benutzer": {mama.id: {"an": True, "seiten": ["auto"], "geraete": []}}})
-    await web.rein()
-    d = (await web.ruf("auto"))[1]["geraete"]
-    assert [(a["name"], a["ort"], a["tempo"], a["akku"]) for a in d] == [("Golf", [52.4, 13.1], "48 km/h", None)]
-    assert (await web.ruf("start"))[1]["kurz"]["auto"] == {"alle": 1, "zahl": 1}
