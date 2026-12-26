@@ -84,6 +84,7 @@ class Designs:
                 "name": str(e.get("name") or titel or nr)[:80],
                 "titel": titel,
                 "art": art if isinstance(art, str) and art in _ARTEN else "sonstiges",
+                "suchworte": str(e.get("suchworte") or "")[:300],
                 "anzahl": anzahl if isinstance(anzahl, int) else 1,
             }
         self._stand, self._liste = stand, neu

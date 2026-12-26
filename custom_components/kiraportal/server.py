@@ -29,8 +29,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .ablaeufe import Ablaeufe
-from .bestand import Bestand, GrocyFehler
-from .const import DOMAIN, SEITEN, VORGABE
+from .bestand import Bestand
+from .const import DOMAIN, SEITEN, VORGABE, GrocyFehler
 from .daten import Daten
 from .designs import Designs
 from .dyndns import eigene_ipv6
@@ -48,6 +48,8 @@ _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
     "/bestand.js": ("bestand.js", "text/javascript"),
+    "/bestand-mehr.js": ("bestand-mehr.js", "text/javascript"),
+    "/zxing.js": ("zxing.js", "text/javascript"),
     "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),

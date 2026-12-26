@@ -124,11 +124,16 @@ Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit 
 
 ## Bestandsliste mit Grocy
 
-Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt Menge, Haltbarkeit und weitere Knöpfe.
+Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt alles Weitere: dazulegen mit Datum, Preis und Geschäft, verbrauchen, öffnen, zählen, umlagern, wegwerfen, dazu jede Packung einzeln und die letzten Buchungen.
+
+- **Scannen:** Ein Handscanner am PC oder ein Bluetooth-Scanner am Handy geht sofort, sobald die Seite offen ist. Er muss nach dem Code Enter senden, das ist die übliche Einstellung. Der Knopf **Scannen** öffnet die Auswahl (nachsehen, verbrauchen, einkaufen, öffnen, zählen, umlagern, Einkaufsliste) und die **Kamera**. In der Home-Assistant-App ist das der eingebaute Scanner der App. Im Browser braucht die Kamera https, also das Portal.
+- **Einkauf:** mehrere Listen, Punkte ändern oder streichen, Erledigtes mit einem Tipp in den Vorrat legen.
+- **Rezepte und Speiseplan:** sehen, was fehlt, Fehlendes auf die Einkaufsliste setzen, kochen (bucht die Zutaten ab), Woche planen.
+- **Mehr:** Verlauf mit Rückgängig. Verwalter von Home Assistant ändern hier auch die Stammdaten (Produkte, Strichcodes, Orte, Geschäfte, Gruppen, Einheiten) und schreiben Rezepte. Alle anderen können buchen, aber keine Stammdaten ändern oder löschen.
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-bestand` für Dashboards in Home Assistant. Dort sehen sie Administratoren und alle, denen die Seite im Portal freigegeben ist.
 
-**Vollständiges Grocy öffnen** ganz unten führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
+**Vollständiges Grocy öffnen** unter „Mehr“ führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
 
 - Trage in der App unter **Konfiguration** bei `grocy_ingress_user` einen **vorhandenen** Grocy-Benutzer ein. Dann braucht niemand eine zweite Anmeldung. Einen unbekannten Namen legt Grocy als neuen Benutzer an.
 - Alle mit dieser Seite buchen dann als dieser Benutzer und können alles, was er darf. Die Anmeldung am Portal bleibt nötig.
@@ -261,6 +266,13 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.16.0
+
+- Bestandsliste mit den Funktionen von Grocy: **Scannen** (Handscanner, Bluetooth-Scanner, Kamera), zählen, umlagern, einzelne Packungen, Verlauf, mehrere Einkaufslisten, **Rezepte**, **Speiseplan** und **Stammdaten**
+- Unbekannte Strichcodes ordnen Verwalter gleich beim Scannen zu oder legen das Produkt neu an
+- Eigenes Symbol in der Seitenleiste
+- Bei Fan-Designs durchsucht die Suche auch die mitgelieferten Suchwörter
 
 ### 0.15.0
 

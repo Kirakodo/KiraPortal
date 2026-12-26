@@ -23,7 +23,7 @@ from .senden import Sender
 from .server import Portal
 from .unterseiten import Unterseiten
 
-_KARTEN = ("ablaeufe.js", "bestand.js", "designer.js", "designs.js")
+_KARTEN = ("symbol.js", "ablaeufe.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js")
 
 type KiraPortalEntry = ConfigEntry[Portal]
 
@@ -41,7 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         daten["pfad"] = True
         await hass.http.async_register_static_paths([
             StaticPathConfig("/kiraportal_app/panel.js", str(Path(__file__).parent / "panel.js"), False),
-            *(StaticPathConfig(f"/kiraportal_app/{k}", str(Path(__file__).parent / "web" / k), False) for k in _KARTEN),
+            *(StaticPathConfig(f"/kiraportal_app/{k}", str(Path(__file__).parent / "web" / k), False) for k in (*_KARTEN, "zxing.js")),
         ])
         verwaltung.anmelden(hass)
         daten["dyndns"] = DynDnsView(hass)
@@ -51,7 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         frontend_url_path=DOMAIN,
         webcomponent_name="kiraportal-panel",
         sidebar_title="KiraPortal",
-        sidebar_icon="mdi:account-lock-open-outline",
+        sidebar_icon="kira:portal",
         module_url=f"/kiraportal_app/panel.js?v={version}",
         require_admin=True,
     )

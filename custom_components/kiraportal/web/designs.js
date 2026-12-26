@@ -89,7 +89,7 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       const d = await this._befehl({ aktion: "liste" });
       if (!d) return;
       const arten = Object.fromEntries(d.arten.map((a) => [a.id, a.titel]));
-      this._alle = d.designs.map((x) => ({ ...x, such: glatt(`${x.name} ${x.titel} ${arten[x.art] || ""}`) }));
+      this._alle = d.designs.map((x) => ({ ...x, such: glatt(`${x.name} ${x.titel} ${arten[x.art] || ""} ${x.suchworte || ""}`) }));
       this._szenen = (d.szenen || []).map((x) => ({ ...x, such: glatt(`${x.name} ${x.id}`) }));
       this._entwuerfe = (d.entwuerfe || []).map((x) => ({ ...x, such: glatt(x.name) }));
       this._senden = d.senden;

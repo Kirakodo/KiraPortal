@@ -54,3 +54,7 @@ VORGABE: dict[str, Any] = {
 
 class VorhangFehler(HomeAssistantError):
     """Warum das Senden an den Lichtvorhang nicht ging. Der Text ist für den Benutzer gedacht."""
+
+
+class GrocyFehler(Exception):
+    """Der Text ist für den Besucher gedacht."""

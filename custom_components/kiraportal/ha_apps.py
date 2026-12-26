@@ -126,7 +126,7 @@ class HaApps:
                         self._sitzungen.pop(user.id, None)
                         continue
                     text = await a.text()
-                    return a.status, json.loads(text) if text and a.status < 300 else None
+                    return a.status, json.loads(text) if text and (a.status < 300 or a.content_type == "application/json") else None
         except (SupervisorError, aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("App %s, %s: %s", seite, weg, err)
         return 502, None

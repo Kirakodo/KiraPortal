@@ -13,8 +13,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 import voluptuous as vol
 
-from .bestand import GrocyFehler
-from .const import DOMAIN, SEITEN
+from .const import DOMAIN, SEITEN, GrocyFehler
 from .ha_apps import APPS
 from .konten import neue_id, passwort_fehler, verschluesseln
 from .live_seiten import neuer_schluessel
