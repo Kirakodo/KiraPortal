@@ -95,7 +95,8 @@ class Haus:
                 "tempo": f"{t:.0f} {tempo.attributes.get('unit_of_measurement') or ''}".strip() if tempo and (t := _zahl(tempo.state)) is not None else "",
                 "adresse": mehr["position_address"].state if "position_address" in mehr else "",
             })
-        return {"jetzt": int(time.time()), "geraete": sorted(out, key=lambda x: x["name"].lower())}
+        fehler = "" if self._traccar() else "Traccar ist noch nicht mit Home Assistant verbunden."
+        return {"jetzt": int(time.time()), "fehler": fehler, "geraete": sorted(out, key=lambda x: x["name"].lower())}
 
     async def _wetter(self, ids: list[str]) -> dict[str, Any]:
         orte = []

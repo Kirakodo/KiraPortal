@@ -53,13 +53,15 @@ async def test_seite(hass, ordner, portal, web, mama, ruf) -> None:
         assert a.status == 200 and a.content_type == "image/jpeg" and await a.read() == JPEG
         assert a.headers["X-Content-Type-Options"] == "nosniff"
     foto = AsyncMock(return_value=SimpleNamespace(content=b"bild", content_type="image/jpeg"))
-    with patch("homeassistant.components.camera.async_get_image", foto) as kamera:
+    # Die echte Kamera-Integration braucht Pakete, die in Tests fehlen
+    with patch.dict("sys.modules", {"homeassistant.components.camera": SimpleNamespace(async_get_image=foto)}):
         for _ in range(2):
             async with web.s.get(f"/api/{i}/5") as a:
                 assert await a.read() == b"bild"
-        assert kamera.await_count == 1 and kamera.await_args.args[1] == "camera.tor"
+        assert foto.await_count == 1 and foto.await_args.args[1] == "camera.tor"
     portal.unterseiten._kamera.clear()
-    with patch("homeassistant.components.camera.async_get_image", AsyncMock(side_effect=HomeAssistantError)):
+    foto = AsyncMock(side_effect=HomeAssistantError)
+    with patch.dict("sys.modules", {"homeassistant.components.camera": SimpleNamespace(async_get_image=foto)}):
         assert (await web.ruf(i + "/5"))[0] == 404
     for nr in (0, 3, 99):
         assert (await web.ruf(f"{i}/{nr}"))[0] == 404

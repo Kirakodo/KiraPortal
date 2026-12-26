@@ -7,6 +7,7 @@ zu den Apps in APPS. Terminal, Datei-Editor und Ähnliches dürfen nie ins Inter
 from __future__ import annotations
 
 import logging
+import os
 import time
 from typing import Any
 from urllib.parse import quote
@@ -44,6 +45,16 @@ def _supervisor(hass: HomeAssistant) -> Any:
     from homeassistant.components.hassio import get_supervisor_client  # noqa: PLC0415 - gibt es nicht in jeder Installation
 
     return get_supervisor_client(hass)
+
+
+def _leitung(hass: HomeAssistant) -> tuple[aiohttp.ClientSession, URL]:
+    """Verbindung und Adresse des Supervisors. Seit Home Assistant 2026.12 kann das auch ein Unix-Socket sein."""
+    try:
+        from homeassistant.components.hassio.handler import get_supervisor_connection  # noqa: PLC0415
+    except ImportError:
+        return async_get_clientsession(hass), URL(f"http://{os.environ['SUPERVISOR']}")
+    v = get_supervisor_connection(hass)
+    return v.session, v.base_url
 
 
 class HaApps:
@@ -94,10 +105,10 @@ class HaApps:
     async def durchreichen(self, r: web.Request, pfad: str, user: User | Konto, sicher: bool) -> web.StreamResponse:
         """Eine Anfrage an die App geben. „pfad“ kommt aus stand(), nicht vom Besucher."""
         from aiohasupervisor import SupervisorError  # noqa: PLC0415
-        from homeassistant.components.hassio.const import DATA_HASSIO_HOST  # noqa: PLC0415
 
         basis = "/ingress/" + pfad.removeprefix(PFAD)
-        ziel = URL(f"http://{self.hass.data[DATA_HASSIO_HOST]}").join(URL(basis + quote(r.match_info["rest"])))
+        leitung, supervisor = _leitung(self.hass)
+        ziel = supervisor.join(URL(basis + quote(r.match_info["rest"])))
         if not ziel.path.startswith(basis):  # „..“ führt sonst zu einer anderen App
             raise web.HTTPNotFound
         try:
@@ -111,12 +122,12 @@ class HaApps:
         kekse = [f"{k}={v}" for k, v in r.cookies.items() if "kiraportal" not in k and k != "ingress_session"]
         kopf[hdrs.COOKIE] = "; ".join([*kekse, f"ingress_session={sitzung}"])
         kopf["X-Hass-Source"] = "core.ingress"
-        kopf["X-Ingress-Path"] = pfad.rstrip("/")
+        kopf["X-Ingress-Path"] = kopf["X-Forwarded-Prefix"] = pfad.rstrip("/")
         kopf[hdrs.X_FORWARDED_FOR] = str(r["ip"])
         kopf[hdrs.X_FORWARDED_HOST] = r.host
         kopf[hdrs.X_FORWARDED_PROTO] = "https" if sicher else "http"
         try:
-            async with async_get_clientsession(self.hass).request(
+            async with leitung.request(
                 r.method,
                 ziel.with_query(r.query),
                 headers=kopf,

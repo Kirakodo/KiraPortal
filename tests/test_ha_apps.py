@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiohttp import web as aio
-from homeassistant.components.hassio.const import DATA_HASSIO_HOST
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -34,7 +33,6 @@ async def grocy(hass, portal, mama, aiohttp_server):
     app = aio.Application()
     app.router.add_route("*", "/ingress/{marke}/{rest:.*}", ingress)
     server = await aiohttp_server(app)
-    hass.data[DATA_HASSIO_HOST] = f"127.0.0.1:{server.port}"
     hass.config.components.add("hassio")
     info = SimpleNamespace(state="started", ingress_entry=PFAD.rstrip("/"))
     client = SimpleNamespace(
@@ -43,7 +41,7 @@ async def grocy(hass, portal, mama, aiohttp_server):
         ),
         ingress=SimpleNamespace(create_session=AsyncMock(side_effect=lambda o: "sitzung-" + o.user_id)),
     )
-    with patch("custom_components.kiraportal.ha_apps._supervisor", return_value=client):
+    with patch("custom_components.kiraportal.ha_apps._supervisor", return_value=client), patch.dict("os.environ", {"SUPERVISOR": f"127.0.0.1:{server.port}"}):
         await portal.aendern({"aktiv": ["geraete", "grocy"], "benutzer": {mama.id: {"an": True, "seiten": ["grocy"], "geraete": []}}})
         yield SimpleNamespace(gesehen=gesehen, client=client, info=info)
 

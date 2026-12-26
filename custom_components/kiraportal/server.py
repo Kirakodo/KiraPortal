@@ -551,7 +551,8 @@ class Portal:
     async def _live_seite(self, r: web.Request) -> web.Response:
         seite = r.match_info["seite"]
         await self._wer(r, seite)
-        return web.json_response({"jetzt": int(time.time()), "geraete": self.live_seiten.karte(seite)})
+        geraete = self.live_seiten.karte(seite)
+        return web.json_response({"jetzt": int(time.time()), "fehler": "" if geraete else "Noch hat sich kein Gerät gemeldet.", "geraete": geraete})
 
     async def _unterseite(self, r: web.Request) -> web.Response:
         i, nr = r.match_info["seite"], r.match_info.get("nr")

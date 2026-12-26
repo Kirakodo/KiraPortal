@@ -36,6 +36,11 @@ def neuer_schluessel() -> str:
     return secrets.token_hex(16)  # kurz genug für das Adressfeld der Geräte (159 Zeichen)
 
 
+def _schluessel(s: dict[str, Any]) -> list[str]:
+    """Alle geheimen Schlüssel einer Seite: der erste und die weiteren Links."""
+    return [s["key"], *(x["key"] for x in s.get("links", []))]
+
+
 class LiveSeiten:
     def __init__(self, hass: HomeAssistant, seiten: Callable[[], list[dict[str, Any]]]) -> None:
         self.hass = hass
@@ -50,7 +55,7 @@ class LiveSeiten:
 
     def abgleichen(self) -> None:
         """Webhooks und Daten passend zu den angelegten Seiten."""
-        soll = {s["key"] for s in self._seiten() if s["an"]}
+        soll = {k for s in self._seiten() if s["an"] for k in _schluessel(s)}
         for k in self._haken - soll:
             webhook.async_unregister(self.hass, k)
         for k in soll - self._haken:
@@ -88,7 +93,8 @@ class LiveSeiten:
         return await self.anfrage(schluessel, r)
 
     async def anfrage(self, schluessel: str, r: web.Request) -> web.Response:
-        seite = next((s["id"] for s in self._seiten() if s["an"] and secrets.compare_digest(s["key"].encode(), schluessel.encode())), None)
+        gesucht = schluessel.encode()
+        seite = next((s["id"] for s in self._seiten() if s["an"] for k in _schluessel(s) if secrets.compare_digest(k.encode(), gesucht)), None)
         if seite is None:
             return web.json_response({"ok": False}, status=404)
         if r.method != "POST":  # Geräte lesen die Positionen der anderen („Hinnavigieren“)

@@ -152,6 +152,7 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         "live_seiten": [
             {k: s[k] for k in ("id", "titel", "an")}
             | {"adressen": p.live_seiten.adressen(s["key"], p.einst["adresse"]), "geraete": p.live_seiten.stand(s["id"])}
+            | {"links": [{"id": x["id"], "name": x["name"], "adressen": p.live_seiten.adressen(x["key"], p.einst["adresse"])} for x in s.get("links", [])]}
             for s in p.einst["live_seiten"]
         ],
         "unterseiten": p.einst["unterseiten"],
@@ -279,10 +280,11 @@ async def konto(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection,
 
 @websocket_api.websocket_command({
     vol.Required("type"): "kiraportal/live_seite",
-    vol.Required("aktion"): vol.In(("neu", "aendern", "schluessel", "leeren", "loeschen")),
+    vol.Required("aktion"): vol.In(("neu", "aendern", "schluessel", "leeren", "loeschen", "link_neu", "link_loeschen")),
     vol.Optional("seite"): vol.All(str, _EIGENE_ID),
     vol.Optional("titel"): _TITEL,
     vol.Optional("an"): bool,
+    vol.Optional("link"): str,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -307,6 +309,13 @@ async def live_seite(hass: HomeAssistant, verbindung: websocket_api.ActiveConnec
             s["key"] = neuer_schluessel()
         elif aktion == "leeren":
             p.live_seiten.leeren(s["id"])
+        elif aktion == "link_neu":
+            if "titel" not in msg or len(s.get("links", [])) >= 20:
+                verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Name fehlt oder schon 20 weitere Links")
+                return
+            s["links"] = [*s.get("links", []), {"id": secrets.token_hex(4), "name": msg["titel"], "key": neuer_schluessel()}]
+        elif aktion == "link_loeschen":
+            s["links"] = [x for x in s.get("links", []) if x["id"] != msg.get("link")]
         else:
             seiten.remove(s)
     await p.aendern({"live_seiten": seiten})

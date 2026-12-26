@@ -322,29 +322,38 @@
     main.append(el("div", { className: "live" }, feld, liste));
     const karte = karteBauen(feld);
     const ebene = L.layerGroup().addTo(karte);
-    let gepasst = false;
-    return ({ jetzt, geraete }) => {
+    const ohneWeg = new Set();
+    let gepasst = false, letzte;
+    const malen = ({ jetzt, geraete, fehler }) => {
+      letzte = { jetzt, geraete, fehler };
       ebene.clearLayers();
       const orte = [];
       liste.replaceChildren(...geraete.map((g, i) => {
         const sos = typeof g.sos === "string", farbe = sos ? "#dc2626" : FARBEN[i % FARBEN.length];
         if (g.ort) {
           orte.push(g.ort);
-          if (g.weg?.length > 1) L.polyline(g.weg, { color: farbe, weight: 4, opacity: 0.6 }).addTo(ebene);
+          if (g.weg?.length > 1 && !ohneWeg.has(g.name)) L.polyline(g.weg, { color: farbe, weight: 4, opacity: 0.6 }).addTo(ebene);
           marke(ebene, g.ort, g.name, farbe, sos);
         }
         const punkt = el("span", { className: "punkt" });
         if (g.ort) punkt.style.background = farbe;
         const zeile = [g.ort ? vor(jetzt - g.zeit) : "Noch keine Position", g.tempo, g.akku != null ? `Akku ${g.akku} %` : "", g.adresse].filter(Boolean).join(" · ");
-        return el("button", { type: "button", className: sos ? "sos" : "", disabled: !g.ort, onclick: () => karte.setView(g.ort, Math.max(karte.getZoom(), 15)) },
-          punkt, el("b", { textContent: g.name }), sos ? el("small", { textContent: "SOS" + (g.sos ? ": " + g.sos : "") }) : null, el("small", { textContent: zeile }));
+        const wo = g.ort?.map((n) => n.toFixed(5)).join(","), karten = "https://www.google.com/maps/search/?api=1&query=" + wo;
+        const text = `${sos ? "SOS! " : ""}Standort ${g.name} (${g.ort ? vor(jetzt - g.zeit) : ""}): ${karten}`;
+        const link = (name, href) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: name });
+        const tun = g.ort ? el("div", { className: "tun" }, g.weg?.length > 1 ? el("button", { type: "button", textContent: "Weg", "aria-pressed": String(!ohneWeg.has(g.name)),
+          onclick: () => { ohneWeg.delete(g.name) || ohneWeg.add(g.name); malen(letzte); } }) : null,
+        link("Google Maps", karten), link("WhatsApp", "https://wa.me/?text=" + encodeURIComponent(text)), link("E-Mail", `mailto:?subject=${encodeURIComponent("Standort " + g.name)}&body=${encodeURIComponent(text)}`)) : null;
+        return el("div", { className: "eintrag" + (sos ? " sos" : "") }, el("button", { type: "button", disabled: !g.ort, onclick: () => karte.setView(g.ort, Math.max(karte.getZoom(), 15)) },
+          punkt, el("b", { textContent: g.name }), sos ? el("small", { textContent: "SOS" + (g.sos ? ": " + g.sos : "") }) : null, el("small", { textContent: zeile })), tun);
       }));
-      if (!geraete.length) liste.append(el("p", { className: "leer", textContent: "Hier ist noch nichts freigegeben." }));
+      if (!geraete.length) liste.append(el("p", { className: "leer", textContent: fehler || "Hier ist noch nichts freigegeben." }));
       if (!gepasst && orte.length) {
         gepasst = true;
         einpassen(karte, orte);
       }
     };
+    return malen;
   }
 
   // ----- Grocy, die echte App aus Home Assistant

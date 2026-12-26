@@ -50,7 +50,11 @@ nav button[aria-current=page] { background: var(--blau); color: #0e1116; font-we
 .live { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
 #karte { min-height: 300px; background: var(--tief); z-index: 0; }
 .liste { overflow: auto; background: rgba(19,26,36,.96); border-left: 1px solid var(--linie); }
-.liste button { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; width: 100%; padding: 14px 16px; text-align: left; white-space: normal; background: transparent; border: 0; border-bottom: 1px solid #222a36; }
+.liste button { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; width: 100%; padding: 14px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
+.eintrag { border-bottom: 1px solid #222a36; }
+.tun { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
+.liste .tun > * { display: inline-flex; align-items: center; width: auto; min-height: 40px; padding: 0 12px; font-size: 14px; color: var(--text); text-decoration: none; white-space: nowrap; border: 1px solid var(--rand); border-radius: 8px; }
+.liste .tun [aria-pressed=true] { border-color: #2dd4bf; color: #2dd4bf; }
 .liste button:hover { background: #1a2331; }
 .liste button:disabled { cursor: default; background: transparent; }
 .liste small { grid-column: 2; color: var(--leise); }

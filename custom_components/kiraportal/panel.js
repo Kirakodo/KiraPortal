@@ -211,7 +211,7 @@ class KiraPortalPanel extends HTMLElement {
     const d = this._d, ruf = (aktion, x = {}) => this._ruf("live_seite", { aktion, ...x });
     const titel = this._liveTitel ||= el("input", { maxLength: 40, autocomplete: "off", placeholder: "Zum Beispiel Wanderung" });
     const s = el("section", {}, el("h2", { textContent: "Neue Live-Seite" }),
-      el("p", { textContent: "Eine eigene Karte für ThinkKira-Geräte. Die Geräte schicken ihre Position an die Webhook-Adresse der Seite. Danach unter „Benutzer“ freigeben." }),
+      el("p", { textContent: "Eine eigene Karte für ThinkKira-Geräte. Jede Seite hat einen Link, den du im Gerät einträgst. Damit schickt es seine Position. Danach unter „Benutzer“ freigeben." }),
       el("form", { noValidate: true, onsubmit: async (ev) => {
         ev.preventDefault();
         if (titel.value.trim() && await ruf("neu", { titel: titel.value.trim() })) titel.value = "";
@@ -228,15 +228,22 @@ class KiraPortalPanel extends HTMLElement {
     return el("div", { style: "display:grid;gap:16px" }, s, ...d.live_seiten.map((x) => {
       const sicher = (text, aktion) => this._sicher(text, () => ruf(aktion, { seite: x.id }));
       const a = x.adressen;
+      const neuerLink = (this._linkName ||= {})[x.id] ||= el("input", { maxLength: 40, autocomplete: "off", placeholder: "Name des Geräts", "aria-label": `${x.titel}: Name für einen weiteren Link` });
       return el("section", {}, el("div", { className: "zeile" }, el("h2", { textContent: x.titel }), schalter(x.an, `Live-Seite ${x.titel}`, (ev) => ruf("aendern", { seite: x.id, an: ev.target.checked }))),
         !x.an ? el("p", { textContent: "Ausgeschaltet. Meldungen der Geräte werden abgelehnt." }) : el("div", { className: "gruppe" },
-          ...(a.cloud ? adresse("Webhook-Adresse", "Geht aus jedem Netz, über die Cloud von Home Assistant.", a.cloud) : []),
-          ...(a.portal ? adresse(a.cloud ? "Webhook-Adresse ohne Cloud" : "Webhook-Adresse", "Führt direkt zum Portal. Hat dein Anschluss nur IPv6, braucht das Gerät auch IPv6.", a.portal) : []),
-          a.cloud || a.portal ? el("p", { textContent: "Im Konfigurator des Geräts unter GPS → Live-Standort eintragen. Wer die Adresse kennt, kann Positionen senden und lesen." })
+          ...(a.cloud ? adresse("Link für Geräte", "Geht aus jedem Netz, über die Cloud von Home Assistant.", a.cloud) : []),
+          ...(a.portal ? adresse(a.cloud ? "Link ohne Cloud" : "Link für Geräte", "Führt direkt zum Portal. Hat dein Anschluss nur IPv6, braucht das Gerät auch IPv6.", a.portal) : []),
+          a.cloud || a.portal ? el("p", { textContent: "Im Konfigurator des Geräts unter GPS → Live-Standort eintragen. Wer den Link kennt, kann Positionen senden und lesen." })
             : el("p", { className: "fehler", textContent: "Trage zuerst unter „Einstellungen“ die Adresse des Portals ein." }),
+          ...x.links.flatMap((l) => [...adresse(l.name, l.adressen.cloud ? "Weiterer Link, geht aus jedem Netz." : "Weiterer Link, führt direkt zum Portal.", l.adressen.cloud || l.adressen.portal),
+            el("div", {}, this._sicher("Link löschen", () => ruf("link_loeschen", { seite: x.id, link: l.id })))]),
+          a.cloud || a.portal ? el("form", { className: "feld", noValidate: true, onsubmit: async (ev) => {
+            ev.preventDefault();
+            if (neuerLink.value.trim() && await ruf("link_neu", { seite: x.id, titel: neuerLink.value.trim() })) neuerLink.value = "";
+          } }, "Weiterer Link, zum Beispiel für jedes Gerät einen", el("div", { className: "adresse" }, neuerLink, el("button", { className: "knopf leicht", textContent: "Link erstellen" }))) : null,
           el("h3", { textContent: "Geräte" }), ...(x.geraete.length ? x.geraete.map((g) => el("div", { className: "zeile" }, el("span", {}, g.name, el("small", { textContent: g.id })),
             el("span", { className: "wert", textContent: `${zeit(g.zeit)}${g.ort ? "" : ", ohne Position"}` }))) : [el("p", { textContent: "Noch hat sich kein Gerät gemeldet." })])),
-        el("div", { className: "knoepfe" }, x.an ? sicher("Neue Adresse", "schluessel") : null, sicher("Positionen leeren", "leeren"), sicher("Seite löschen", "loeschen")));
+        el("div", { className: "knoepfe" }, x.an ? sicher("Neuer Hauptlink", "schluessel") : null, sicher("Positionen leeren", "leeren"), sicher("Seite löschen", "loeschen")));
     }));
   }
 

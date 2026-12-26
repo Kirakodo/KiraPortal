@@ -61,11 +61,12 @@ Die Bilder liegen im Ordner `kiraportal_bilder` der Konfiguration. Wer eine Seit
 
 ## Eigene Live-Seiten
 
-Unter **Live-Seiten** einen Namen eintragen und **Live-Seite erstellen** drücken. Jede Seite hat eine eigene Webhook-Adresse, an die ThinkKira-Geräte ihre Position schicken, im selben Format wie bisher. Die Adresse im Konfigurator des Geräts unter **GPS → Live-Standort** eintragen und die Seite danach bei den Benutzern freigeben.
+Unter **Live-Seiten** einen Namen eintragen und **Live-Seite erstellen** drücken. Jede Seite hat einen eigenen Link, an den ThinkKira-Geräte ihre Position schicken, im selben Format wie bisher. Den Link im Konfigurator des Geräts unter **GPS → Live-Standort** eintragen und die Seite danach bei den Benutzern freigeben.
 
 - Mit Home Assistant Cloud und Fernzugriff gibt es eine Adresse, die aus jedem Netz geht. Die andere führt direkt zum Portal. Hat dein Anschluss nur IPv6, muss das Gerät auch IPv6 können.
 - Die Karte zeigt den Weg der letzten 24 Stunden. Geräte ohne Meldung verschwinden nach 7 Tagen.
-- Wer die Adresse kennt, kann Positionen senden und lesen. **Neue Adresse** macht die alte ungültig.
+- **Link erstellen** legt weitere Links für dieselbe Karte an, zum Beispiel für jedes Gerät einen. Jeder lässt sich einzeln löschen.
+- Wer einen Link kennt, kann Positionen senden und lesen. **Neuer Hauptlink** macht den ersten Link ungültig.
 
 ## Eigene Benutzer nur fürs Portal
 
@@ -221,6 +222,13 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.7.3
+
+- Bestandsliste: Grocy lädt wieder, auch mit Home Assistant 2026.12
+- Live-Seiten: weitere Links für Geräte erstellen und einzeln löschen
+- Karten: Weg ein- und ausblenden, Standort über Google Maps, WhatsApp oder E-Mail teilen
+- Autos: klarer Hinweis, wenn Traccar noch nicht mit Home Assistant verbunden ist
 
 ### 0.7.2
 

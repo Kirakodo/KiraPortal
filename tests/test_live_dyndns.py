@@ -50,6 +50,21 @@ async def test_live_seite(hass, portal, web, mama, ruf, hass_client_no_auth) -> 
     assert key not in str(d)
     assert (await web.ruf("start"))[1]["kurz"][seite["id"]] == {"alle": 2, "zahl": 2, "sos": ["SX"]}
 
+    # Weitere Links führen auf dieselbe Karte und lassen sich einzeln löschen
+    x = (await ruf("live_seite", aktion="link_neu", seite=seite["id"], titel="GAT"))["result"]["live_seiten"][0]["links"][0]
+    zweiter = x["adressen"]["portal"].removeprefix("https://portal.example.de")
+    assert x["name"] == "GAT" and zweiter != hook
+    async with web.s.post(zweiter, json={**MELDUNG, "id": "!00000002", "name": "GAT"}) as r:
+        assert r.status == 200
+    assert (await ha.post("/api/webhook/" + zweiter.rsplit("/", 1)[1], json={**MELDUNG, "id": "!00000002", "name": "GAT"})).status == 200
+    assert "GAT" in [g["name"] for g in (await web.ruf(seite["id"]))[1]["geraete"]]
+    assert (await ruf("live_seite", aktion="link_loeschen", seite=seite["id"], link=x["id"]))["result"]["live_seiten"][0]["links"] == []
+    async with web.s.post(zweiter, json=MELDUNG) as r:
+        assert r.status == 404
+    async with web.s.post(hook, json=MELDUNG) as r:
+        assert r.status == 200
+    assert not (await ruf("live_seite", aktion="link_neu", seite=seite["id"]))["success"]
+
     await ruf("live_seite", aktion="schluessel", seite=seite["id"])
     assert (await ha.post(f"/api/webhook/{key}", json=MELDUNG)).status == 200  # Home Assistant verrät nicht, dass es den Webhook nicht gibt
     async with web.s.post(hook, json=MELDUNG) as r:
