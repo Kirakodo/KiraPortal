@@ -28,6 +28,8 @@ SPEICHER = DOMAIN + "_vorhang"
 _NR = re.compile(r"[0-9]{4,6}")
 _BILD_MAX = 200_000  # Bytes
 _AUF_EINMAL = 60
+_ART = re.compile(r"(?!herz$)[a-z0-9-]{1,30}")  # „herz“ sind die Lieblinge
+_ARTEN_MAX = 40
 _ARTEN = {
     "weihnachten": "Weihnachten",
     "winter": "Winter",
@@ -36,10 +38,15 @@ _ARTEN = {
     "ostern": "Ostern",
     "valentin": "Valentinstag",
     "geburtstag": "Geburtstag",
+    "feste": "Weitere Feste",
     "natur": "Natur",
     "tiere": "Tiere",
     "film-spiele": "Film & Spiele",
     "flaggen-sport": "Flaggen & Sport",
+    "kunst": "Kunst",
+    "staedte": "Städte & Sehenswürdigkeiten",
+    "fahrzeuge": "Fahrzeuge",
+    "essen": "Essen & Trinken",
     "formen-muster": "Formen & Muster",
     "sonstiges": "Sonstiges",
 }
@@ -49,7 +56,8 @@ class Designs:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self._ordner = Path(hass.config.path(*ORDNER))
-        self._stand: tuple[int, int] | None = None
+        self._stand: tuple[int, ...] | None = None
+        self._arten = _ARTEN
         self._liste: dict[str, dict[str, Any]] = {}
         self._store: Store[dict[str, Any]] = Store(hass, 1, SPEICHER)
         self._lieb: list[str] | None = None
@@ -58,14 +66,29 @@ class Designs:
         """Die Suche findet auch die großen Szenen und die eigenen Entwürfe."""
         self._vorhang, self._entwuerfe = vorhang, entwuerfe
 
+    def _arten_lesen(self) -> dict[str, str]:
+        """Weitere Gruppen aus arten.json, {"kennung": "Titel"}. „Sonstiges“ bleibt hinten."""
+        try:
+            roh = json.loads((self._ordner / "arten.json").read_text("utf-8"))
+        except FileNotFoundError:
+            return _ARTEN
+        if not isinstance(roh, dict):
+            raise ValueError("arten.json ist keine Zuordnung")
+        gut = {k: t.strip()[:40] for k, t in roh.items() if _ART.fullmatch(k) and isinstance(t, str) and t.strip()}
+        neu = _ARTEN | dict(list(gut.items())[:_ARTEN_MAX])
+        return {k: t for k, t in neu.items() if k != "sonstiges"} | {"sonstiges": neu["sonstiges"]}
+
     def _einlesen(self) -> None:
         """Das Verzeichnis nur neu lesen, wenn es sich geändert hat."""
         datei = self._ordner / "index.json"
         try:
             s = datei.stat()
-            if (stand := (s.st_mtime_ns, s.st_size)) == self._stand:
+            gruppen = self._ordner / "arten.json"
+            a = gruppen.stat() if gruppen.exists() else None
+            if (stand := (s.st_mtime_ns, s.st_size, *((a.st_mtime_ns, a.st_size) if a else ()))) == self._stand:
                 return
             roh = json.loads(datei.read_text("utf-8"))
+            arten = self._arten_lesen()
         except FileNotFoundError:
             self._stand, self._liste = None, {}
             return
@@ -83,11 +106,11 @@ class Designs:
                 "nr": nr,
                 "name": str(e.get("name") or titel or nr)[:80],
                 "titel": titel,
-                "art": art if isinstance(art, str) and art in _ARTEN else "sonstiges",
+                "art": art if isinstance(art, str) and art in arten else "sonstiges",
                 "suchworte": str(e.get("suchworte") or "")[:300],
                 "anzahl": anzahl if isinstance(anzahl, int) else 1,
             }
-        self._stand, self._liste = stand, neu
+        self._stand, self._liste, self._arten = stand, neu, arten
 
     async def liste(self) -> dict[str, dict[str, Any]]:
         await self.hass.async_add_executor_job(self._einlesen)
@@ -145,7 +168,7 @@ class Designs:
         da = {e["art"] for e in liste.values()}
         return {
             "senden": await self.bereit(),
-            "arten": [{"id": k, "titel": t} for k, t in _ARTEN.items() if k in da],
+            "arten": [{"id": k, "titel": t} for k, t in self._arten.items() if k in da],
             "szenen": [{k: s[k] for k in ("id", "name", "e", "a", "b")} for s in await self._vorhang.grosse_szenen()],
             "entwuerfe": await self._entwuerfe.namen(),
             "designs": [e | {"herz": e["nr"] in lieb} for e in liste.values()],

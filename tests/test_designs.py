@@ -47,6 +47,18 @@ async def test_liste_und_bilder(designs, web) -> None:
     assert (await web.ruf("designs"))[1]["designs"] == []
 
 
+async def test_weitere_gruppen(designs, web) -> None:
+    arten = designs / "arten.json"
+    arten.write_text(json.dumps({"neu": " Ganz neu ", "herz": "x", "Böse/": "x", "leer": "", "zahl": 5}), "utf-8")
+    d = (await web.ruf("designs"))[1]
+    assert d["arten"] == [{"id": "weihnachten", "titel": "Weihnachten"}, {"id": "neu", "titel": "Ganz neu"}]
+    assert d["designs"][1]["art"] == "neu"
+    arten.write_text("{", "utf-8")  # halb geschrieben: der letzte Stand bleibt
+    assert (await web.ruf("designs"))[1]["designs"][1]["art"] == "neu"
+    arten.unlink()
+    assert (await web.ruf("designs"))[1]["designs"][1]["art"] == "sonstiges"
+
+
 async def test_herz(portal, designs, web, ruf) -> None:
     for nr in ("0002", "0001", "0002"):
         assert (await web.ruf("designs", {"aktion": "herz", "nr": nr, "an": True}))[0] == 200

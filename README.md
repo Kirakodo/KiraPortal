@@ -274,6 +274,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.18.2
+
+- Neue Gruppen für die Fan-Designs: Weitere Feste, Kunst, Städte & Sehenswürdigkeiten, Fahrzeuge, Essen & Trinken. Weitere Gruppen kommen ohne Neustart aus `/config/govee/designs/arten.json` (`{"kennung": "Titel"}`)
+
 ### 0.18.1
 
 - Die Aufgabenliste `todo.einkaufsliste` und Grocy für reine Portal-Konten gehen auch mit dem neuen Supervisor, der jede Anmeldung einem Benutzer zuordnen will
