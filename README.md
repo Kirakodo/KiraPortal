@@ -76,6 +76,12 @@ type: custom:kiraportal-ablaeufe
 
 Eine Animation hat höchstens 24 Bilder. Verträgt der Vorhang mehr oder weniger, steht das in `/config/kiraportal_grenzen.json`, zum Beispiel `{"bilder": 4}`. Bei weniger als 12 Bildern zeigt der Countdown je Minute ein stehendes Bild und zählt nur die letzten Sekunden einzeln.
 
+### Senden per Bluetooth
+
+Der Dienst `kiraportal.vorhang_senden` schickt ein Fan-Design (`design`) oder einen Entwurf (`entwurf`) an den Vorhang, mit `start` erst zu einer bestimmten Unixzeit. Home Assistant braucht dafür Bluetooth in Reichweite des Vorhangs. Seine Adresse steht in `/config/govee/bluetooth.json`: `{"links": "AA:BB:CC:DD:EE:FF"}`. Bei zwei gekoppelten Vorhängen reicht der linke, er gibt das Bild an den rechten weiter.
+
+Der Vorhang nimmt nur eine Verbindung an. Ist die Govee-App offen, geht das Senden nicht. KiraPortal trennt deshalb nach 20 Sekunden.
+
 ### Vorschau
 
 Die Vorschau ist nachgezeichnet. Sie zeigt, welche Szene Home Assistant kennt. Was in der App des Herstellers gestartet wurde, kommt dort nicht immer an.
@@ -255,6 +261,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.14.0
+
+- Neuer Dienst `kiraportal.vorhang_senden`: schickt ein Fan-Design oder eigenes Bild **per Bluetooth** an den Lichtvorhang und meldet erst Erfolg, wenn er den Start bestätigt hat
+- Klappt das Senden nicht, steht im Portal und auf den Karten der Grund
 
 ### 0.13.0
 

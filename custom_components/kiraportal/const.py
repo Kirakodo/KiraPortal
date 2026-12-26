@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.exceptions import HomeAssistantError
+
 DOMAIN = "kiraportal"
 PORT = 8290
 
@@ -48,3 +50,7 @@ VORGABE: dict[str, Any] = {
     # Benutzer nur für das Portal: id -> name, pw (bcrypt). In Home Assistant gibt es sie nicht
     "konten": {},
 }
+
+
+class VorhangFehler(HomeAssistantError):
+    """Warum das Senden an den Lichtvorhang nicht ging. Der Text ist für den Benutzer gedacht."""

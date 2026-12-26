@@ -241,7 +241,7 @@ class Vorhang:
         if not dienst:
             return None
         try:
-            async with asyncio.timeout(15):
+            async with asyncio.timeout(75 if dienst in _BILDER else 15):
                 await self.hass.services.async_call(*dienst.split(".", 1), daten, blocking=True)
         except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
             _LOGGER.warning("Der Lichtvorhang hat %s nicht ausgeführt: %s", dienst, err)

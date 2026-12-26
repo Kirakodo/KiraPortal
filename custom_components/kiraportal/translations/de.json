@@ -7,5 +7,25 @@
       }
     },
     "abort": {"single_instance_allowed": "KiraPortal ist schon eingerichtet."}
+  },
+  "services": {
+    "vorhang_senden": {
+      "name": "Lichtvorhang: Bild senden",
+      "description": "Sendet ein Fan-Design oder ein eigenes Bild per Bluetooth an den Lichtvorhang.",
+      "fields": {
+        "design": {
+          "name": "Design",
+          "description": "Nummer des Fan-Designs."
+        },
+        "entwurf": {
+          "name": "Entwurf",
+          "description": "Nummer des eigenen Bildes."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Unixzeit in Sekunden, zu der die Anzeige beginnt, höchstens 45 Sekunden voraus."
+        }
+      }
+    }
   }
 }

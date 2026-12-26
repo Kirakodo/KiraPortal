@@ -18,6 +18,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
 
+from .const import VorhangFehler
+
 _LOGGER = logging.getLogger(__name__)
 ORDNER = "kiraportal_entwuerfe"
 SKRIPT = "lichtvorhang_entwurf"  # bekommt nur die Nummer des Entwurfs
@@ -161,8 +163,8 @@ class Entwuerfe:
         if not self.hass.services.has_service("script", SKRIPT):
             raise ValueError("Das Senden an den Vorhang ist noch nicht eingerichtet.")
         try:
-            async with asyncio.timeout(30):
+            async with asyncio.timeout(75):
                 await self.hass.services.async_call("script", SKRIPT, {"entwurf": i}, blocking=True)
         except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
             _LOGGER.warning("Der Entwurf %s kam nicht am Vorhang an: %s", i, err)
-            raise ValueError("Der Lichtvorhang hat nicht reagiert.") from err
+            raise ValueError(str(err) if isinstance(err, VorhangFehler) else "Der Lichtvorhang hat nicht reagiert.") from err

@@ -7,5 +7,25 @@
       }
     },
     "abort": {"single_instance_allowed": "KiraPortal is already set up."}
+  },
+  "services": {
+    "vorhang_senden": {
+      "name": "Curtain light: send picture",
+      "description": "Sends a fan design or your own picture to the curtain light over Bluetooth.",
+      "fields": {
+        "design": {
+          "name": "Design",
+          "description": "Number of the fan design."
+        },
+        "entwurf": {
+          "name": "Draft",
+          "description": "ID of your own picture."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Unix time in seconds at which the display starts, at most 45 seconds ahead."
+        }
+      }
+    }
   }
 }

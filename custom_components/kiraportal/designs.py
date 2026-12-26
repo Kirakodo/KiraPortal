@@ -15,7 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 import voluptuous as vol
 
-from .const import DOMAIN
+from .const import DOMAIN, VorhangFehler
 
 _LOGGER = logging.getLogger(__name__)
 ORDNER = ("govee", "designs")
@@ -137,8 +137,8 @@ class Designs:
         if not await self.bereit():
             raise ValueError("Das Senden an den Vorhang ist noch nicht eingerichtet.")
         try:
-            async with asyncio.timeout(30):
+            async with asyncio.timeout(75):
                 await self.hass.services.async_call("script", SKRIPT, {"nr": nr}, blocking=True)
         except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
             _LOGGER.warning("Das Design %s kam nicht am Vorhang an: %s", nr, err)
-            raise ValueError("Der Lichtvorhang hat nicht reagiert.") from err
+            raise ValueError(str(err) if isinstance(err, VorhangFehler) else "Der Lichtvorhang hat nicht reagiert.") from err

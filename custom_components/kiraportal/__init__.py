@@ -19,6 +19,7 @@ from .const import DOMAIN
 from .designs import SPEICHER
 from .dyndns import DynDnsView
 from .entwuerfe import Entwuerfe
+from .senden import Sender
 from .server import Portal
 from .unterseiten import Unterseiten
 
@@ -32,6 +33,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
     portal = Portal(hass)
     await portal.laden()
     entry.runtime_data = portal
+    portal.sender = Sender(hass)
+    portal.sender.anmelden()
 
     daten = hass.data.setdefault(DOMAIN, {})
     if not daten.get("pfad"):  # Pfade und Befehle lassen sich nicht wieder abmelden
@@ -61,6 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
 
     async def stopp(_event: Event) -> None:
         await portal.ablaeufe.stoppen()
+        await portal.sender.stoppen()
         await portal.stoppen()
         await portal.live_seiten.stoppen()
 
@@ -74,6 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
 async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool:
     frontend.async_remove_panel(hass, DOMAIN)
     await entry.runtime_data.ablaeufe.stoppen()
+    await entry.runtime_data.sender.stoppen()
     await entry.runtime_data.stoppen()
     await entry.runtime_data.live_seiten.stoppen()
     return True

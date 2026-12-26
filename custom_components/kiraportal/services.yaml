@@ -1,0 +1,16 @@
+vorhang_senden:
+  fields:
+    design:
+      example: "0001"
+      selector:
+        text:
+    entwurf:
+      example: "0123456789ab"
+      selector:
+        text:
+    start:
+      selector:
+        number:
+          min: 0
+          mode: box
+          step: any

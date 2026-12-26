@@ -415,7 +415,7 @@ class Ablaeufe:
         self._sendet = True
         t0 = time.monotonic()
         try:
-            async with asyncio.timeout(60):
+            async with asyncio.timeout(75):
                 if typ == "aus":
                     await self.hass.services.async_call("light", "turn_off", {"entity_id": LICHT}, blocking=True)
                     return
