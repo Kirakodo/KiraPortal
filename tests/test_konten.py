@@ -89,3 +89,5 @@ async def test_nur_lokal(hass, portal, web, mama, ruf) -> None:
     assert (await web.ruf("start"))[0] == 401
     d = (await ruf("lesen"))["result"]
     assert "nur im Heimnetz" in next(b for b in d["benutzer"] if b["id"] == mama.id)["hinweis"]
+    d = (await ruf("setzen", neu={"ausgeblendet": [mama.id]}))["result"]
+    assert d["einst"]["ausgeblendet"] == [mama.id]

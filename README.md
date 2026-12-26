@@ -215,6 +215,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.7.5
+
+- Benutzer ohne Zugang zum Portal lassen sich mit **Ausblenden** aus der Liste nehmen
+
 ### 0.7.4
 
 - Seite Autos und Traccar entfernt

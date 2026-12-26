@@ -85,6 +85,7 @@ _AENDERUNG = vol.Schema({
     vol.Optional("nachricht"): vol.All(str, vol.Strip, vol.Length(max=300)),
     vol.Optional("reihenfolge"): vol.All([_SEITE], vol.Length(max=100)),
     vol.Optional("aktiv"): [vol.In(SEITEN)],
+    vol.Optional("ausgeblendet"): vol.All([vol.All(str, vol.Length(max=64))], vol.Length(max=200)),
     vol.Optional("quellen"): {vol.In(SEITEN): vol.All([vol.All(str, vol.Length(max=255))], vol.Length(max=500))},
     vol.Optional("apps"): vol.All([_APP], vol.Length(max=30), _einmalig),
 })

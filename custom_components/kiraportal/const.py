@@ -43,6 +43,7 @@ VORGABE: dict[str, Any] = {
     "unterseiten": [],
     "reihenfolge": [],
     "benutzer": {},  # Freigaben je Benutzer, auch für die eigenen
+    "ausgeblendet": [],  # Benutzer, die in der Verwaltung nicht in der Liste stehen sollen
     # Benutzer nur für das Portal: id -> name, pw (bcrypt). In Home Assistant gibt es sie nicht
     "konten": {},
 }
