@@ -23,6 +23,7 @@ const SEITE = {
   raeume: ["mdi:thermometer", "Temperatur und Luftfeuchte"],
   kalender: ["mdi:calendar", "Termine der nächsten 14 Tage"],
   listen: ["mdi:format-list-checks", "Einkauf und Aufgaben"],
+  vorhang: ["mdi:curtains", "An/aus, Helligkeit und Szenen, mit Vorschau"],
 };
 // Zeichen für eigene Unterseiten, die Namen kennt auch das Portal
 const SYMBOLE = {
@@ -271,6 +272,7 @@ class KiraPortalPanel extends HTMLElement {
         const f = d.app_fehler[x.id];
         s.append(el("p", { className: f ? "fehler" : "", textContent: f || "Öffnet Grocy im Portal. Wer die Seite sieht, kann dort alles, was sein Grocy-Benutzer darf." }));
       }
+      if (x.an && x.id === "vorhang") s.append(el("p", { textContent: "Wer die Seite sieht, kann den Lichtvorhang auch schalten. Die Szenen kommen aus dem Dashboard „licht-vorhang“." }));
       const quellen = d.quellen[x.id];
       if (!x.an || !quellen) continue;
       const wahl = e.quellen[x.id] || [];

@@ -18,6 +18,7 @@ SEITEN = {
     "raeume": "Räume",
     "kalender": "Kalender",
     "listen": "Listen",
+    "vorhang": "Lichtvorhang",
 }
 
 VORGABE: dict[str, Any] = {

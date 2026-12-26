@@ -38,10 +38,17 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Räume | Temperatur und Luftfeuchte je Bereich |
 | Kalender | Termine der nächsten 14 Tage |
 | Listen | Offene Punkte aus Einkaufs- und Aufgabenlisten |
+| Lichtvorhang | An/aus, Helligkeit, Farben und Szenen, mit Vorschau |
 | Eigene Seiten | Was du selbst zusammenstellst: Texte, Bilder, Links, Werte, Karten, Kameras |
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
+
+## Lichtvorhang
+
+Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge zusammen. Die Szenen- und Farbknöpfe liest KiraPortal aus dem Dashboard `licht-vorhang`: Ein neuer Knopf dort erscheint auch im Portal. Übernommen werden nur Knöpfe, die diesen Vorhang schalten.
+
+Die Vorschau ist nachgezeichnet. Sie zeigt, welche Szene Home Assistant kennt. Was in der App des Herstellers gestartet wurde, kommt dort nicht immer an.
 
 ## Eigene Seiten
 
@@ -214,6 +221,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.8.0
+
+- Neue Seite **Lichtvorhang**: an/aus, Helligkeit, Farben und Szenen für alle Vorhänge zusammen, mit Vorschau der laufenden Szene
 
 ### 0.7.5
 

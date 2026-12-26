@@ -37,6 +37,7 @@
     raeume: "M14 14.500V5a2.500 2.500 0 0 0-5 0v9.500a4.500 4.500 0 1 0 5 0ZM11.500 9v8M17.500 6h3M17.500 10h3",
     kalender: "M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8",
     listen: "M10 6h10M10 12h10M10 18h10M4 6l1.200 1.200L7.500 5M4 12l1.200 1.200L7.500 11M4 18l1.200 1.200L7.500 17",
+    vorhang: "M3 4h18M5 4v16M9 4v11M12 4v16M15 4v11M19 4v16",
     info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.500M12 7.500v.01",
     notiz: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
     foto: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500v.01",
@@ -127,6 +128,7 @@
     grocy: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
+    vorhang: { sek: 10, bauen: vorhangBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -183,6 +185,7 @@
   function kurzText(id, k = {}) {
     if (id === "live" || id.startsWith("lp-")) return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
     if (id.startsWith("us-")) return "Ansehen";
+    if (id === "vorhang") return !k.da ? "Nicht erreichbar" : !k.an ? "Aus" : k.szene || "An";
     if (id === "grocy") return "Vorräte und Einkauf in Grocy";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
@@ -250,6 +253,158 @@
       if (!termine.length) feld.append(leer("Nichts in den nächsten 14 Tagen."));
     };
   }
+  // ----- Lichtvorhang
+  // Bild je Szene: ein Zeichen, das als Leuchtpunkte erscheint, oder eine Fläche über den ganzen Vorhang
+  const MOTIVE = [
+    [/fire ?place|flame|bonfire/, "🔥", "feuer"], [/fireflies/, "✨", "funken"], [/starry|night sky/, "🌌", "sterne"], [/snowman/, "⛄"], [/snow|winter/, "❄️", "schnee"],
+    [/petals|cherry/, "🌸", "blueten"], [/autumn|leaves/, "🍂", "laub"], [/rainbow/, "🌈", "bogen"], [/waterfall|rain/, "💧", "regen"], [/sunset|sunrise/, "🌇", "abend"],
+    [/moon/, "🌙"], [/spectrum|music/, "🎵", "musik"], [/christmas tree/, "🎄"], [/santa/, "🎅"], [/gift/, "🎁"], [/bell/, "🔔"], [/stocking/, "🧦"], [/wreath/, "🌿"],
+    [/candy cane/, "🍭"], [/lollipop/, "🍭"], [/gingerbread house/, "🏠"], [/gingerbread/, "🍪"], [/elk|reindeer/, "🦌"], [/sled/, "🛷"], [/countdown/, "⏰"], [/drinks/, "🍹"], [/wine/, "🍷"],
+    [/star/, "⭐"], [/flash|lightning/, "⚡"], [/valentine/, "💝"], [/arrow/, "💘"], [/finger heart/, "🫰"], [/heartbeat/, "💓"], [/love|heart/, "❤️"], [/bunny|rabbit/, "🐰"],
+    [/easter egg/, "🥚"], [/hatch/, "🐣"], [/butterfly/, "🦋"], [/sunflower/, "🌻"], [/ice-cream/, "🍦"], [/surf/, "🏄"], [/camping/, "🏕️"], [/balloon/, "🎈"], [/soccer/, "⚽"],
+    [/pumpkin/, "🎃"], [/ghost/, "👻"], [/graveyard/, "🪦"], [/skeleton/, "💀"], [/bat$/, "🦇"], [/spider/, "🕷️"], [/witch/, "🧙"], [/zombie/, "🧟"], [/fox/, "🦊"],
+    [/cake/, "🎂"], [/birthday/, "🥳"], [/carousel/, "🎠"], [/clown/, "🤡"], [/ferris/, "🎡"], [/bubble/, "🫧"],
+  ];
+  const motiv = (effekt) => MOTIVE.find(([wort]) => wort.test(effekt.toLowerCase())) || null;
+  const BREIT = 20, HOCH = 26; // Leuchtpunkte je Vorhang
+  const zufall = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+  const bunt = (h, l = 0.5) => { const f = (n) => { const k = (n + h / 30) % 12; return 255 * (l - Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return [f(0), f(8), f(4)]; };
+  // Fallende Punkte: jede Spalte hat ihre eigene Geschwindigkeit
+  const fallen = (farben, dicht, tempo) => (x, y, t) => {
+    const lauf = (y - t * tempo * (0.6 + zufall(x))) + zufall(x + 7) * 90, n = Math.floor(lauf / dicht);
+    return Math.floor(lauf) - n * dicht === 0 ? farben[Math.floor(zufall(n * 31 + x) * farben.length)] : null;
+  };
+  // x und y zählen über den ganzen Vorhang, w ist seine Breite, t die Zeit in Sekunden
+  const FLAECHEN = {
+    feuer: (x, y, t) => {
+      const h = (Math.sin(x * 0.7 + t * 4) + Math.sin(x * 0.31 - t * 5.3) + Math.sin(x * 1.7 + t * 7)) * 2 + 15, k = 1 - (HOCH - y) / h;
+      return k <= 0 ? null : [255, 40 + 190 * k * k, 60 * k * k * k];
+    },
+    funken: (x, y, t) => { const z = zufall(x * 57 + y); return z > 0.94 ? [180, 255, 60].map((f) => f * Math.max(0, Math.sin(t * 1.5 + z * 900))) : [0, y > 18 ? 26 : 8, 0]; },
+    sterne: (x, y, t) => { const z = zufall(x * 57 + y); return z > 0.88 ? [255, 250, 215].map((f) => f * (0.55 + 0.45 * Math.sin(t * 2 + z * 900))) : [4, 8, 46]; },
+    schnee: fallen([[235, 245, 255], [170, 210, 255]], 9, 4), blueten: fallen([[255, 150, 200], [255, 90, 160], [255, 210, 230]], 8, 3.5),
+    laub: fallen([[255, 120, 0], [220, 60, 0], [255, 190, 30]], 8, 4), regen: (x, y, t) => [20, 90, 230].map((f, i) => f + (i + 1) * 20 * Math.sin(y * 0.8 - t * 9 + zufall(x) * 6)),
+    bogen: (x, y, t) => bunt((x * 9 + y * 6 + t * 60) % 360),
+    abend: (x, y, t, w) => { const d = Math.hypot(x - w / 2, y - 17); return y > 18 ? [30, 40, 110 + 40 * Math.sin(y * 2 + t * 2)] : d < 6 ? [255, 220, 90] : [255 - y, 60 + y * 5, 130 - y * 6]; },
+    musik: (x, y, t) => HOCH - y < 4 + 18 * Math.abs(Math.sin(t * 3 + zufall(x >> 1) * 20) * zufall(x >> 1)) ? bunt(((HOCH - y) * 12 + 100) % 360) : null,
+  };
+  const zeichen = {}; // Zeichen -> Bildpunkte
+  function punkte(z) {
+    if (zeichen[z]) return zeichen[z];
+    const gross = el("canvas", { width: BREIT * 6, height: HOCH * 6 }), klein = el("canvas", { width: BREIT, height: HOCH });
+    const g = gross.getContext("2d"), k = klein.getContext("2d");
+    g.font = "104px sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = "#fff";
+    g.fillText(z, gross.width / 2, gross.height / 2 + 6, gross.width);
+    k.imageSmoothingQuality = "high";
+    k.drawImage(gross, 0, 0, BREIT, HOCH);
+    return zeichen[z] = k.getImageData(0, 0, BREIT, HOCH).data;
+  }
+  function vorschau(bild) {
+    const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, P = 9, c = bild.getContext("2d");
+    let teile = [], hell = 1, letzte = 0;
+    const farbe = (teil, x, y, t, w) => {
+      if (!teil.an) return null;
+      if (!teil.effekt) return teil.farbe;
+      const m = motiv(teil.effekt);
+      if (m?.[2]) return FLAECHEN[m[2]](x, y, t, w);
+      if (!m) return bunt((x * 5 + y * 3 + t * 25) % 360, 0.3); // unbekannte Szene
+      const d = punkte(m[1]), i = ((y + Math.round(Math.sin(t * 1.6))) * BREIT + x % BREIT) * 4;
+      if (d[i + 3] > 90) return [d[i], d[i + 1], d[i + 2]];
+      const z = zufall(x * 57 + y);
+      return z > 0.95 ? [255, 255, 255].map((f) => f * 0.5 * Math.max(0, Math.sin(t * 2 + z * 900))) : null;
+    };
+    const malen = (ms) => {
+      const w = teile.length * BREIT, t = ms / 1000;
+      c.fillStyle = "#07090d";
+      c.fillRect(0, 0, bild.width, bild.height);
+      for (let x = 0; x < w; x++) for (let y = 0; y < HOCH; y++) {
+        const f = farbe(teile[Math.floor(x / BREIT)], x, y, t, w);
+        c.fillStyle = f && f[0] + f[1] + f[2] > 24 ? `rgb(${f.map((v) => Math.max(0, Math.min(255, v * hell)) | 0)})` : "#161c26";
+        c.beginPath();
+        c.arc((x + 0.5) * P, (y + 0.5) * P, P * 0.36, 0, 7);
+        c.fill();
+      }
+    };
+    const lauf = (ms) => {
+      if (!bild.isConnected) return;
+      if (ms - letzte > 80) { letzte = ms; malen(ms); }
+      requestAnimationFrame(lauf);
+    };
+    return (neu, prozent) => {
+      const erst = !teile.length;
+      teile = neu;
+      hell = 0.55 + 0.45 * (prozent ?? 100) / 100; // auch dunkel gestellt soll man noch etwas erkennen
+      if (bild.width !== neu.length * BREIT * P) { bild.width = neu.length * BREIT * P; bild.height = HOCH * P; }
+      if (ruhig) malen(1000);
+      else if (erst) requestAnimationFrame(lauf);
+    };
+  }
+
+  function vorhangBauen(main) {
+    const bild = el("canvas", { className: "vorschau", role: "img" }), zeigen = vorschau(bild);
+    const titel = el("h2"), hinweis = el("p"), feld = el("div", { className: "szenen" });
+    const an = el("button", { type: "button", textContent: "An", onclick: () => los({ an: true }) }), ab = el("button", { type: "button", textContent: "Aus", onclick: () => los({ an: false }) });
+    const wert = el("b"), regler = el("input", { type: "range", min: 1, max: 100, "aria-label": "Helligkeit",
+      oninput: () => { wert.textContent = regler.value + " %"; }, onchange: () => los({ hell: Number(regler.value) }) });
+    const bedienung = el("div", { className: "schalten" }, el("div", { className: "anaus" }, an, ab), el("label", {}, el("span", {}, "Helligkeit ", wert), regler));
+    main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung), feld));
+    let gruppen = "", arbeit = false, danach = null;
+    async function los(befehl, knopf) {
+      if (arbeit) { danach = [befehl, knopf]; return; } // der letzte Wunsch zählt
+      arbeit = true;
+      main.setAttribute("aria-busy", "true");
+      knopf?.classList.add("laeuft");
+      try {
+        const { ok, status, d } = await ruf("vorhang", befehl);
+        if (status === 401) return login("Bitte neu anmelden.");
+        if (status === 403) return gehe("start");
+        sagen(ok ? "" : d.fehler || "Der Lichtvorhang hat nicht reagiert.");
+        if (ok) malen(d);
+        // Der Vorhang meldet seinen neuen Stand erst kurz danach
+        setTimeout(async () => { try { const r = await ruf("vorhang"); if (r.ok && bild.isConnected && !arbeit) malen(r.d); } catch { /* die nächste Runde holt es nach */ } }, 2500);
+      } catch {
+        sagen("Keine Verbindung. Bitte nochmal versuchen.");
+      } finally {
+        arbeit = false;
+        main.removeAttribute("aria-busy");
+        knopf?.classList.remove("laeuft");
+        const naechster = danach;
+        danach = null;
+        if (naechster && bild.isConnected) los(...naechster);
+      }
+    }
+    function malen(d) {
+      const namen = [...new Set(d.teile.map((t) => t.name).filter(Boolean))], fremd = d.teile.some((t) => t.an && t.effekt && !motiv(t.effekt));
+      titel.textContent = !d.da ? "Nicht erreichbar" : !d.an ? "Aus" : namen.join(" & ") || "Eine Farbe";
+      bild.setAttribute("aria-label", "Vorschau: " + titel.textContent);
+      hinweis.textContent = !d.da ? "Der Lichtvorhang meldet sich gerade nicht. Vielleicht ist er ohne Strom oder WLAN."
+        : (d.teile.some((t) => !t.da) ? "Eine Hälfte meldet sich gerade nicht. " : "") + (fremd ? "Für diese Szene gibt es noch kein eigenes Bild." : "Nachgezeichnet, in echt sieht es etwas anders aus. Was in der Govee-App gestartet wurde, fehlt hier manchmal.");
+      zeigen(d.teile, d.hell);
+      an.setAttribute("aria-pressed", d.an);
+      ab.setAttribute("aria-pressed", d.da && !d.an);
+      for (const x of bedienung.querySelectorAll("button, input")) x.disabled = !d.da;
+      if (document.activeElement !== regler || !regler.matches(":active")) { regler.value = d.hell ?? 100; wert.textContent = d.hell == null ? "" : d.hell + " %"; }
+      const stand = JSON.stringify(d.gruppen);
+      if (stand !== gruppen) {
+        gruppen = stand;
+        feld.replaceChildren(...d.gruppen.map((g) => el("section", {}, el("h2", { textContent: g.titel }), el("div", {}, ...g.knoepfe.map((k) => {
+          const b = el("button", { type: "button", className: k.effekte.length > 1 ? "paar" : "", "data-szene": JSON.stringify(k.effekte), onclick: () => los({ knopf: k.id }, b) },
+            k.farbe ? el("i", { style: `background:rgb(${k.farbe.join()})` }) : el("span", { "aria-hidden": "true", textContent: k.effekte.map((e) => motiv(e)?.[1] || "✨").join("") }), k.name);
+          return b;
+        })))));
+      }
+      const laeuft = d.teile.map((t) => t.an ? t.effekt : ""), alle = JSON.stringify(laeuft), eine = laeuft[0] && new Set(laeuft).size === 1 ? JSON.stringify([laeuft[0]]) : "";
+      for (const b of feld.querySelectorAll("button")) {
+        b.setAttribute("aria-pressed", b.dataset.szene !== "[]" && laeuft.every(Boolean) && (b.dataset.szene === alle || b.dataset.szene === eine));
+        b.disabled = !d.da;
+      }
+    }
+    return (d) => { if (!arbeit) malen(d); };
+  }
+
   function listenBauen(main) {
     const feld = el("div", { className: "karten" });
     main.append(feld);

@@ -35,6 +35,7 @@ from .haus import Haus
 from .konten import Konto, aus, stimmt
 from .live_seiten import LiveSeiten
 from .unterseiten import Unterseiten
+from .vorhang import Vorhang
 
 _LOGGER = logging.getLogger(__name__)
 _WEB = Path(__file__).parent / "web"
@@ -90,6 +91,7 @@ class Portal:
         self.hass = hass
         self.daten = Daten(hass)
         self.haus = Haus(hass)
+        self.vorhang = Vorhang(hass)
         self.ha_apps = HaApps(hass)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
         self.unterseiten = Unterseiten(hass)
@@ -196,6 +198,8 @@ class Portal:
             app.router.add_get("/api/geraete", self._geraete)
             for seite in self.haus.seiten:
                 app.router.add_get("/api/" + seite, self._haus)
+            app.router.add_get("/api/vorhang", self._vorhang)
+            app.router.add_post("/api/vorhang", self._vorhang)
             for seite in APPS:
                 app.router.add_get("/api/" + seite, self._ha_app)
             app.router.add_get("/api/{seite:lp-[a-z0-9]+}", self._live_seite)
@@ -528,6 +532,17 @@ class Portal:
         await self._wer(r, seite)
         return web.json_response(await self.haus.seiten[seite](self.einst["quellen"].get(seite, [])))
 
+    async def _vorhang(self, r: web.Request) -> web.Response:
+        await self._wer(r, "vorhang")
+        if r.method == "POST":
+            try:
+                ok = await self.vorhang.schalten(await r.json())
+            except ValueError:
+                ok = None
+            if not ok:
+                return web.json_response({"fehler": "Der Lichtvorhang hat nicht reagiert."}, status=400 if ok is None else 502)
+        return web.json_response(await self.vorhang.stand())
+
     async def _ha_app(self, r: web.Request) -> web.Response:
         seite = r.path.rsplit("/", 1)[-1]
         await self._wer(r, seite)
@@ -550,6 +565,8 @@ class Portal:
         for s in (x["id"] for x in profil["seiten"]):
             if s in self.haus.seiten:
                 kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
+            elif s == "vorhang":
+                kurz[s] = await self.vorhang.kurz()
             elif s.startswith("lp-"):
                 g = self.live_seiten.karte(s)
                 kurz[s] = {"alle": len(g), "zahl": sum(bool(x["ort"]) for x in g), "sos": [x["name"] for x in g if x["sos"] is not None]}
