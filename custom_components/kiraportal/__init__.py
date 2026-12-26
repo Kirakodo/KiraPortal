@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from . import verwaltung
+from .abgleich import SPEICHER as EINKAUF
 from .ablaeufe import SPEICHER as ABLAEUFE
 from .const import DOMAIN
 from .designs import SPEICHER
@@ -90,7 +91,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> boo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> None:
-    for name in (DOMAIN, DOMAIN + "_live", SPEICHER, ABLAEUFE):
+    for name in (DOMAIN, DOMAIN + "_live", SPEICHER, ABLAEUFE, EINKAUF):
         await Store(hass, 1, name).async_remove()
     await hass.async_add_executor_job(Unterseiten(hass).alles_loeschen)
     await hass.async_add_executor_job(Entwuerfe(hass).alles_loeschen)

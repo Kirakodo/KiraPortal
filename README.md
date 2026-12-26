@@ -140,6 +140,14 @@ Dieselbe Seite gibt es als Karte `custom:kiraportal-bestand` für Dashboards in 
 
 Ist die Seite eingeschaltet, gibt es die Einkaufsliste auch als Aufgabenliste `todo.einkaufsliste` in Home Assistant, zum Beispiel für Sprachassistenten. Beides ist dieselbe Liste in Grocy. „2 Milch“ oder „Milch (2)“ setzt bei einem bekannten Produkt die Menge, alles andere wird eine Notiz.
 
+**Mit Google Tasks verknüpfen:** Gibt es in Home Assistant die Integration Google Tasks und darin eine Liste mit dem Namen **Einkaufszettel**, hält KiraPortal sie mit der ersten Einkaufsliste in Grocy gleich, in beide Richtungen. Änderungen aus Grocy sind in etwa einer halben Minute in Google, Änderungen aus Google in etwa einer Minute in Grocy. Andere Listen bleiben unberührt.
+
+- Eintragen, abhaken, wieder öffnen, umbenennen und löschen gelten auf beiden Seiten. Steht etwas schon auf dem Zettel, entsteht kein zweiter Eintrag.
+- Was in Grocy eingeräumt oder aufgeräumt wird, verschwindet auch in Google.
+- Haben beide Seiten denselben Eintrag umbenannt, gilt der Text aus Grocy.
+- Verschwinden in Google auf einmal alle Einträge (mehr als zwei), löscht KiraPortal in Grocy nichts, sondern trägt sie in Google wieder ein.
+- Eine neue Google-Liste sieht Home Assistant erst, wenn die Integration Google Tasks neu geladen wurde.
+
 **Vollständiges Grocy öffnen** unter „Mehr“ führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
 
 - Trage in der App unter **Konfiguration** bei `grocy_ingress_user` einen **vorhandenen** Grocy-Benutzer ein. Dann braucht niemand eine zweite Anmeldung. Einen unbekannten Namen legt Grocy als neuen Benutzer an.

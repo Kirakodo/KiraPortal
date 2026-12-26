@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator, UpdateFailed
 
 from . import KiraPortalEntry
+from .abgleich import Abgleich
 from .bestand import Bestand, _menge
 from .const import DOMAIN, GrocyFehler
 from .konten import Konto
@@ -101,16 +102,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry, async_a
         return
     einkauf = Einkauf(hass, entry, portal.bestand)
     await einkauf.async_refresh()  # läuft Grocy noch nicht, ist die Liste eben erst später da
-    async_add_entities([Einkaufsliste(einkauf)])
+    liste = Einkaufsliste(einkauf)
+    async_add_entities([liste])
+    await Abgleich(hass, liste).starten(entry)
 
 
 class Einkaufsliste(CoordinatorEntity[Einkauf], TodoListEntity):
     _attr_name = "Einkaufsliste"
     _attr_icon = "mdi:cart-outline"
     _attr_unique_id = f"{DOMAIN}_einkaufsliste"
-    _attr_supported_features = (
-        TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM | TodoListEntityFeature.DELETE_TODO_ITEM
-    )
+    _attr_supported_features = TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM | TodoListEntityFeature.DELETE_TODO_ITEM
 
     @property
     def todo_items(self) -> list[TodoItem] | None:
@@ -126,6 +127,18 @@ class Einkaufsliste(CoordinatorEntity[Einkauf], TodoListEntity):
             for uid, e in k.data.items()
         ]
 
+    def gleiche(self, text: str) -> list[str]:
+        """Einträge, die dasselbe meinen: dasselbe Produkt oder dieselbe Notiz. Offene zuerst."""
+        k = self.coordinator
+        text = " ".join(text.split())[:200]
+        produkt, _ = _zerlegen(text, k.produkte)
+        treffer = [
+            uid
+            for uid, e in (k.data or {}).items()
+            if (e.get("product_id") == produkt if produkt else not e.get("product_id") and _norm(e.get("note")) == _norm(text))
+        ]
+        return sorted(treffer, key=lambda uid: int(k.data[uid].get("done") or 0))
+
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Eintragen. Steht es schon da, entsteht kein zweiter Eintrag, ein abgehakter wird wieder offen."""
         k = self.coordinator
@@ -135,13 +148,9 @@ class Einkaufsliste(CoordinatorEntity[Einkauf], TodoListEntity):
         async with k.tor:
             await k.frisch()
             produkt, menge = _zerlegen(text, k.produkte)
-            gleiche = [
-                (uid, e)
-                for uid, e in k.data.items()
-                if (e.get("product_id") == produkt if produkt else not e.get("product_id") and _norm(e.get("note")) == _norm(text))
-            ]
-            if gleiche:
-                uid, alt = min(gleiche, key=lambda g: int(g[1].get("done") or 0))
+            if gleiche := self.gleiche(text):
+                uid = gleiche[0]
+                alt = k.data[uid]
                 neu: dict[str, Any] = {}
                 if int(alt.get("done") or 0):
                     neu = {"done": 0, **({"amount": menge or 1} if produkt else {})}
