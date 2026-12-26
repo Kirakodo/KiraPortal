@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KiraPortal",
+        "description": "**KiraPortal** will appear in the sidebar. Turn the portal on there and choose who can see what. Nothing is reachable from outside until then."
+      }
+    },
+    "abort": {"single_instance_allowed": "KiraPortal is already set up."}
+  }
+}

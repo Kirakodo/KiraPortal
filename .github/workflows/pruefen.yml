@@ -1,0 +1,41 @@
+name: Prüfen
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: pip install pytest-homeassistant-custom-component ruff
+      - name: Bluetooth und Oberfläche passend zu Home Assistant
+        run: |
+          C=$(python -c "import importlib.resources as r; print(r.files('homeassistant') / 'package_constraints.txt')")
+          pip install $(grep -E '^(habluetooth|home-assistant-frontend)==' "$C")
+      - run: ruff check .
+      - run: python -m pytest -q --show-capture=no -p no:logging

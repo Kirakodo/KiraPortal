@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KiraPortal",
+        "description": "Danach steht **KiraPortal** links im Menü. Dort schaltest du das Portal ein und legst fest, wer was sieht. Bis dahin ist nichts von außen erreichbar."
+      }
+    },
+    "abort": {"single_instance_allowed": "KiraPortal ist schon eingerichtet."}
+  }
+}

@@ -1,1 +1,53 @@
-# KiraPortal
+# KiraPortal für Home Assistant
+
+Eine eigene Webseite, auf der sich deine Familie mit dem Home-Assistant-Benutzer anmeldet und nur sieht, was du freigibst. Home Assistant selbst muss dafür nicht aus dem Internet erreichbar sein.
+
+<p align="center">
+<img src="docs/bilder/anmelden.png" alt="Anmelden am Handy" width="24%">
+<img src="docs/bilder/geraete.png" alt="Freigegebene Geräte" width="70%">
+</p>
+
+## Installation
+
+1. In Home Assistant den Marketplace (HACS) öffnen → **Über einen GitHub-Link hinzufügen** → `https://github.com/Kirakodo/KiraPortal`, Typ **Integration**.
+2. **KiraPortal** herunterladen und Home Assistant neu starten.
+3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → KiraPortal**.
+
+Danach steht **KiraPortal** links im Menü (nur für Administratoren). Am Anfang ist alles aus.
+
+## Freigeben
+
+1. Für jede Person unter **Einstellungen → Personen** einen Benutzer anlegen. Tipp: **Kann sich nur aus dem lokalen Netzwerk anmelden** einschalten. Das gilt für Home Assistant, das Portal geht trotzdem auch unterwegs.
+2. **KiraPortal** öffnen, **Portal** einschalten.
+3. Beim Benutzer den Zugang einschalten, dann seine Seiten und Geräte.
+
+| Seite | Zeigt |
+| --- | --- |
+| Live-Karte | Position, Zeit der Meldung, Akku, SOS |
+| Geräte | Verbunden oder nicht, Akku |
+
+Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
+
+## Von außen erreichbar machen
+
+Von außen geht das Portal nur über https, sonst könnte jemand Passwörter mitlesen.
+
+1. Ein Zertifikat für deine Adresse holen, zum Beispiel mit der App **Let's Encrypt**. KiraPortal nimmt `/ssl/fullchain.pem` und `/ssl/privkey.pem` und übernimmt Erneuerungen selbst.
+2. Portal aus- und wieder einschalten. Dort steht dann „Läuft mit https“.
+3. Im Router Port **443** (TCP) an die Adresse von Home Assistant, Port **8290**, weiterleiten. Port 8123 nicht weiterleiten.
+
+Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** ein und leite 443 an den Proxy.
+
+## Sicherheit
+
+- Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
+- Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
+- Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
+- Das Portal kann nur anzeigen, nichts schalten.
+- Die Kartenbilder lädt der Browser von openstreetmap.org.
+
+## Changelog
+
+### 0.1.0
+
+- Erste Fassung: Anmelden mit Home-Assistant-Benutzern, Live-Karte und Geräte, Freigabe je Benutzer
