@@ -28,7 +28,7 @@ _HALTEN = 20  # Sekunden bis zum Trennen. Solange die Verbindung steht, kommt di
 _ABSTAND = 3.0  # Sekunden zwischen zwei Sendungen, sonst quittiert der Vorhang und zeigt trotzdem nichts Neues
 _VERBINDEN, _SENDEN = 20, 18  # höchstens so viele Sekunden
 _FRISCH = 20  # Sekunden vor einer Reihe neu verbinden, denn alte Verbindungen reißen eher ab
-_NEU, _BILD = 8, 2.5  # höchstens so viele Sekunden in einer Reihe: neu verbinden, ein Bild senden
+_NEU, _BILD = 12, 2.5  # höchstens so viele Sekunden in einer Reihe: neu verbinden, ein Bild senden
 _VORAUS = 45
 _MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 

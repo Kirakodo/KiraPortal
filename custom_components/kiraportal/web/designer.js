@@ -411,7 +411,7 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
         const px = grund.slice(), s = malen(t);
         this._stempeln(px, s, Math.floor((B - s.b) / 2), Math.floor((H - s.h) / 2));
         return px;
-      }), 1000);
+      }), 3000);
     }
     _effekt(art) {
       const g = this._px.slice(), n = Math.min(this._grenzen.bilder, art === "blinken" ? 2 : 12);

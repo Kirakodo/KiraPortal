@@ -213,7 +213,7 @@ def text(t: str, farbe: Farbe, hinter: str, einzeln: bool, bilder: int) -> Film:
             if hinter in EFFEKTE:
                 EFFEKTE[hinter][1](b, nr * je + i, len(teile) * je)
             b.schrift(_zeilen(w)[0], farbe, hinter in EFFEKTE)
-            out.append(((1600 if " " in w else 1000) // je, bytes(b.px)))
+            out.append((3000 // je, bytes(b.px)))
     return out
 
 

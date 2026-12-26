@@ -274,6 +274,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.19.1
+
+- Text Wort für Wort steht 3 Sekunden je Bild und lässt sich so besser lesen
+- Mehr Zeit für einen langsamen Verbindungsaufbau beim Countdown
+
 ### 0.19.0
 
 - Der **Countdown** zählt die letzten 60 Sekunden live nach der Uhr, zur Null kommen Jahreszahl und Feuerwerk
