@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA, ConfigNotFound
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
@@ -97,3 +99,40 @@ async def test_ohne_dashboard_und_offline(hass, vorhang, web) -> None:
     hass.states.async_remove(LICHT)
     del hass.data[LOVELACE_DATA]
     assert (await web.ruf("vorhang"))[1]["da"] is False
+
+
+async def test_grosse_szenen(hass, vorhang, web) -> None:
+    muster = {"e": "🎄", "a": "#0b3d1e", "b": "#7a1020"}
+    a, b = {**muster, "k": "00", "id": "Christmas", "name": "Weihnachten"}, {**muster, "k": "0l", "id": "Milky\u00a0Way", "name": "Milchstraße"}
+    schlecht = [{**a, "k": "0"}, {**a, "a": "red;x"}, {**a, "id": 5}, "x"]
+    karte = {"type": "custom:lichtvorhang-szenen-card", "szenen": [a, b, *schlecht]}
+    vorhang.async_load.return_value = {
+        "views": [{"sections": [{"cards": [{"type": "heading", "heading": t}, {**karte, "nur_lieblinge": t == "Lieblinge"}]} for t in ("Lieblinge", "Alle")]}]
+    }
+    gross, text = async_mock_service(hass, "script", "lichtvorhang_gross"), async_mock_service(hass, "input_text", "set_value")
+    await web.rein()
+    d = (await web.ruf("vorhang"))[1]
+    assert d["gross"] is None
+    assert [[k["name"] for k in g["knoepfe"]] for g in d["gruppen"]] == [[], ["Weihnachten", "Milchstraße"]]
+    assert d["gruppen"][1]["knoepfe"][0]["herz"] is None
+    assert (await web.ruf("vorhang", {"herz": {"k": "00", "an": True}}))[0] == 400  # ohne Helfer kein Herz
+
+    hass.states.async_set("input_text.lichtvorhang_lieblinge", "0l")
+    hass.states.async_set("input_text.lichtvorhang_grosse_szene", "Milky\u00a0Way")
+    jetzt = dt_util.utcnow()
+    hass.states.async_set("script.lichtvorhang_gross", "off", {"last_triggered": jetzt})
+    hass.states.async_set("script.lichtvorhang_farbe", "off", {"last_triggered": jetzt - timedelta(minutes=1)})
+    d = (await web.ruf("vorhang"))[1]
+    assert d["gross"]["name"] == "Milchstraße"
+    assert [k["name"] for k in d["gruppen"][0]["knoepfe"]] == ["Milchstraße"]
+    assert (await web.ruf("start"))[1]["kurz"]["vorhang"]["szene"] == "Milchstraße"
+    await web.ruf("vorhang", {"knopf": d["gruppen"][0]["knoepfe"][0]["id"]})
+    assert gross[0].data == {"szene": "Milky\u00a0Way"}
+    for befehl, wert in (({"k": "00", "an": True}, "0l00"), ({"k": "0l", "an": False}, "")):
+        assert (await web.ruf("vorhang", {"herz": befehl}))[0] == 200
+        assert text.pop().data["value"] == wert
+    for falsch in ({"k": "zz", "an": True}, {"k": ["00"], "an": True}, {"k": "00"}, "00"):
+        assert (await web.ruf("vorhang", {"herz": falsch}))[0] == 400
+
+    hass.states.async_set("script.lichtvorhang_farbe", "off", {"last_triggered": jetzt + timedelta(minutes=1)})
+    assert (await web.ruf("vorhang"))[1]["gross"] is None

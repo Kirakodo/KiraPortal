@@ -7,9 +7,11 @@ davon gilt nur, was den Lichtvorhang schaltet.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 import hashlib
 import json
 import logging
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -21,6 +23,11 @@ LICHT = "light.lichtvorhang"
 _DASHBOARD = "licht-vorhang"
 _SKRIPTE = {"script.lichtvorhang_szene": {"effect"}, "script.lichtvorhang_paar": {"links", "rechts"}, "script.lichtvorhang_farbe": {"rgb_color"}}
 _FARBE = "script.lichtvorhang_farbe"
+# Szenen der gekoppelten Vorhänge: ein großes Bild über beide. Sie stehen als Liste in einer eigenen Karte
+_GROSS = "script.lichtvorhang_gross"
+_KARTE = "custom:lichtvorhang-szenen-card"
+_ZULETZT = "input_text.lichtvorhang_grosse_szene"
+_LIEBLINGE = "input_text.lichtvorhang_lieblinge"  # Kürzel mit je zwei Zeichen, ohne Trennzeichen
 # Für Szenen, die im Dashboard nur mit dem Namen des Herstellers stehen
 _DEUTSCH = {
     "Fireplace": "Kaminfeuer",
@@ -59,6 +66,18 @@ def _befehl(karte: Any) -> tuple[str, dict[str, Any]] | None:
     return (dienst, daten) if all(isinstance(daten[k], str) for k in ("effect", "links", "rechts") if k in daten) else None
 
 
+def _szenen(karte: dict[str, Any]) -> list[dict[str, str]]:
+    """Die großen Szenen einer Karte, nur mit gültigen Angaben."""
+    liste = karte.get("szenen") if karte.get("type") == _KARTE else None
+    out = []
+    for s in liste if isinstance(liste, list) else []:
+        if not isinstance(s, dict) or not all(isinstance(s.get(x), str) and s[x] for x in ("k", "id", "name", "e", "a", "b")):
+            continue
+        if re.fullmatch(r"[0-9a-z]{2}", s["k"]) and all(re.fullmatch(r"#[0-9a-fA-F]{6}", s[x]) for x in ("a", "b")):
+            out.append({x: s[x] for x in ("k", "id", "name", "e", "a", "b")})
+    return out
+
+
 class Vorhang:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
@@ -77,14 +96,45 @@ class Vorhang:
             return []
         return [a for v in d.get("views") or [] for a in v.get("sections") or [] if isinstance(a, dict)]
 
-    async def _knoepfe(self) -> list[tuple[str, str, str, dict[str, Any]]]:
-        """Gruppe, Name, Dienst und Daten je Knopf."""
+    def _lieblinge(self) -> list[str] | None:
+        """Kürzel der Lieblingsszenen, None ohne den Helfer in Home Assistant."""
+        z = self.hass.states.get(_LIEBLINGE)
+        if z is None:
+            return None
+        return re.findall("..", z.state) if re.fullmatch(r"([0-9a-z]{2})*", z.state) else []
+
+    async def _grosse(self) -> list[tuple[str, bool, dict[str, str]]]:
+        """Gruppe, ob sie nur Lieblinge zeigt, und Szene."""
+        out = []
+        for titel, karten in await self._abschnitte():
+            out += [(titel, bool(k.get("nur_lieblinge")), s) for k in karten for s in _szenen(k)]
+        return out
+
+    def _grosses_bild(self, grosse: list[tuple[str, bool, dict[str, str]]]) -> dict[str, str] | None:
+        """Die große Szene, wenn sie nach allem anderen gestartet wurde. Der Vorhang selbst meldet sie nicht."""
+
+        def wann(skript: str) -> float:
+            z = self.hass.states.get(skript)
+            t = z.attributes.get("last_triggered") if z else None
+            return t.timestamp() if isinstance(t, datetime) else 0
+
+        z = self.hass.states.get(_ZULETZT)
+        if z is None or not wann(_GROSS) or wann(_GROSS) < max(map(wann, _SKRIPTE)):
+            return None
+        return next((s for _, _, s in grosse if s["id"] == z.state), None)
+
+    async def _abschnitte(self) -> list[tuple[str, list[dict[str, Any]]]]:
+        """Titel und Karten je Abschnitt."""
         out = []
         for abschnitt in await self._dashboard():
             karten = [k for k in abschnitt.get("cards") or [] if isinstance(k, dict)]
             titel = str(next((k.get("heading") for k in karten if k.get("type") == "heading"), "") or "Szenen")
-            out += [(titel, str(k.get("name") or ""), *b) for k in karten if (b := _befehl(k))]
+            out.append((titel, karten))
         return out
+
+    async def _knoepfe(self) -> list[tuple[str, str, str, dict[str, Any]]]:
+        """Gruppe, Name, Dienst und Daten je Knopf."""
+        return [(titel, str(k.get("name") or ""), *b) for titel, karten in await self._abschnitte() for k in karten if (b := _befehl(k))]
 
     @staticmethod
     def _id(dienst: str, daten: dict[str, Any]) -> str:
@@ -113,7 +163,7 @@ class Vorhang:
         return out
 
     async def stand(self) -> dict[str, Any]:
-        z, knoepfe = self.hass.states.get(LICHT), await self._knoepfe()
+        z, knoepfe, grosse, lieb = self.hass.states.get(LICHT), await self._knoepfe(), await self._grosse(), self._lieblinge()
         namen = self._namen(knoepfe)
         gruppen: dict[str, list[dict[str, Any]]] = {}
         for gruppe, name, dienst, daten in knoepfe:
@@ -124,18 +174,32 @@ class Vorhang:
                 "effekte": effekte,
                 "farbe": _rgb(daten.get("rgb_color")),
             })
+        lieblinge = {gruppe for gruppe, nur, _ in grosse if nur}
+        for gruppe, nur, s in grosse:
+            gruppen.setdefault(gruppe, [])
+            if nur and s["k"] not in (lieb or []):
+                continue
+            gruppen[gruppe].append({
+                "id": self._id(_GROSS, {"szene": s["id"]}),
+                "name": s["name"],
+                "effekte": [],
+                "farbe": None,
+                "gross": s,
+                "herz": None if lieb is None else s["k"] in lieb,
+            })
         hell = z.attributes.get("brightness") if z else None
         return {
             "da": bool(z and z.state in ("on", "off")),
             "an": bool(z and z.state == "on"),
             "hell": max(1, round(hell / 2.55)) if isinstance(hell, int | float) else None,
             "teile": self._teile(namen),
-            "gruppen": [{"titel": t, "knoepfe": k} for t, k in gruppen.items()],
+            "gross": self._grosses_bild(grosse),
+            "gruppen": [{"titel": t, "knoepfe": k, "lieblinge": t in lieblinge} for t, k in gruppen.items()],
         }
 
     async def kurz(self) -> dict[str, Any]:
         d = await self.stand()
-        namen = dict.fromkeys(t["name"] for t in d["teile"] if t["name"])
+        namen = [d["gross"]["name"]] if d["gross"] else dict.fromkeys(t["name"] for t in d["teile"] if t["name"])
         return {"da": d["da"], "an": d["an"], "szene": " & ".join(namen)}
 
     async def schalten(self, d: Any) -> bool | None:
@@ -148,10 +212,16 @@ class Vorhang:
         elif art == "hell" and type(wert) is int and 1 <= wert <= 100:
             dienst, daten = "light.turn_on", {"entity_id": LICHT, "brightness_pct": wert}
         elif art == "knopf" and isinstance(wert, str):
-            dienst, daten = next(((s, x) for _, _, s, x in await self._knoepfe() if self._id(s, x) == wert), ("", {}))
+            alle = [(s, x) for _, _, s, x in await self._knoepfe()] + [(_GROSS, {"szene": s["id"]}) for _, _, s in await self._grosse()]
+            dienst, daten = next(((s, x) for s, x in alle if self._id(s, x) == wert), ("", {}))
             # Das Skript beendet vorher einen laufenden Farbverlauf, der die Farbe sonst gleich wieder überschreibt
             if set(daten) == {"entity_id", "rgb_color"} and self.hass.services.has_service(*_FARBE.split(".")):
                 dienst, daten = _FARBE, {"rgb_color": daten["rgb_color"]}
+        elif art == "herz" and isinstance(wert, dict) and isinstance(wert.get("an"), bool):
+            lieb, k = self._lieblinge(), wert.get("k")
+            if lieb is not None and any(s["k"] == k for _, _, s in await self._grosse()):
+                neu = [x for x in lieb if x != k] + ([k] if wert["an"] else [])
+                dienst, daten = "input_text.set_value", {"entity_id": _LIEBLINGE, "value": "".join(neu)}
         if not dienst:
             return None
         try:

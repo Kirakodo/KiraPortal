@@ -46,7 +46,7 @@ Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/T
 
 ## Lichtvorhang
 
-Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge zusammen. Die Szenen- und Farbknöpfe liest KiraPortal aus dem Dashboard `licht-vorhang`: Ein neuer Knopf dort erscheint auch im Portal. Übernommen werden nur Knöpfe, die diesen Vorhang schalten.
+Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge zusammen. Die Szenen- und Farbknöpfe liest KiraPortal aus dem Dashboard `licht-vorhang`: Ein neuer Knopf dort erscheint auch im Portal. Übernommen werden nur Knöpfe, die diesen Vorhang schalten. Große Szenen über beide Vorhänge kommen aus der Karte `lichtvorhang-szenen-card`, das Herz merkt sich Lieblinge für alle, auch im Dashboard.
 
 Die Vorschau ist nachgezeichnet. Sie zeigt, welche Szene Home Assistant kennt. Was in der App des Herstellers gestartet wurde, kommt dort nicht immer an.
 
@@ -221,6 +221,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.8.1
+
+- Lichtvorhang: Szenen als ein großes Bild über beide Vorhänge, nach Themen sortiert, mit passender Vorschau
+- Lieblingsszenen mit dem Herz merken. Sie gelten auch im Dashboard
 
 ### 0.8.0
 

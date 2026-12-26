@@ -159,3 +159,20 @@ input[type=range]:focus { box-shadow: none; }
 .szenen button i { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); }
 .vorhang button:disabled, .vorhang input:disabled { opacity: .5; cursor: default; }
 @media (max-width: 420px) { .szenen section > div { grid-template-columns: 1fr 1fr; } }
+.szenen details { border: 1px solid var(--rand); border-radius: 14px; background: rgba(19,26,36,.5); }
+.szenen summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 0 16px; cursor: pointer; list-style: none; }
+.szenen summary::-webkit-details-marker { display: none; }
+.szenen summary h2 { flex: 1; margin: 0; }
+.szenen summary small { color: var(--leise); }
+.szenen summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0; border: solid var(--tuerkis); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.szenen details[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.szenen details > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; padding: 4px 12px 12px; }
+.szenen p { grid-column: 1 / -1; color: var(--leise); }
+.mitherz { position: relative; display: grid; min-width: 0; }
+.mitherz > button:first-child { padding-right: 44px; }
+.szenen .herz { position: absolute; inset: 0 0 0 auto; width: 44px; justify-content: center; padding: 0; background: none; border: 0; box-shadow: none; color: var(--leise); }
+.szenen .herz svg { width: 20px; height: 20px; }
+.szenen .herz[aria-pressed=true] { color: #f472b6; border: 0; box-shadow: none; }
+.szenen .herz[aria-pressed=true] svg { fill: currentColor; }
+.szenen .farbbild { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; font-size: 1.15rem; }
+@media (max-width: 420px) { .szenen details > div { grid-template-columns: 1fr 1fr; padding: 4px 8px 8px; gap: 8px; } .szenen .mitherz > button:first-child { padding: 8px 34px 8px 8px; gap: 8px; font-size: .88rem; } .szenen .herz { width: 34px; } }
