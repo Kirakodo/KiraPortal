@@ -14,11 +14,13 @@ import ipaddress
 import logging
 from pathlib import Path
 import secrets
+import socket
 import ssl
 import time
 from typing import Any
 
 from aiohttp import web
+from cryptography import x509
 from homeassistant.auth.models import User
 from homeassistant.auth.providers.homeassistant import InvalidAuth
 from homeassistant.core import HomeAssistant
@@ -27,8 +29,10 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
+from .dyndns import eigene_ipv6
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
+from .live_seiten import LiveSeiten
 
 _LOGGER = logging.getLogger(__name__)
 _WEB = Path(__file__).parent / "web"
@@ -44,6 +48,8 @@ _DAUER = 30 * 86400  # so lange bleibt man angemeldet
 _JE_BENUTZER = 10  # gleichzeitige Anmeldungen
 _FENSTER = 15 * 60
 _VERSUCHE_IP, _VERSUCHE_NAME = 5, 20  # Fehlversuche je Fenster
+_PROTOKOLL = 50  # letzte Anmeldungen
+_HOOK = "/hook/"
 
 _KOPF = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
@@ -69,12 +75,23 @@ def _ip(s: str | None) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     return getattr(ip, "ipv4_mapped", None) or ip
 
 
+def _womit(agent: str) -> str:
+    """Grob, mit welchem Gerät jemand kommt."""
+    for wort, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Mac OS", "Mac"), ("Linux", "Linux")):
+        if wort in agent:
+            return name
+    return ""
+
+
 class Portal:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.daten = Daten(hass)
         self.haus = Haus(hass)
         self.ha_apps = HaApps(hass)
+        self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
+        self.protokoll: list[dict[str, Any]] = []
+        self.zertifikat: dict[str, Any] = {}
         self.einst: dict[str, Any] = deepcopy(VORGABE)
         self.sitzungen: dict[str, dict[str, Any]] = {}
         self.fehler = ""
@@ -94,16 +111,19 @@ class Portal:
         alt = d.get("einst", {})
         self.einst |= {k: v for k, v in alt.items() if k in VORGABE}
         self.sitzungen = d.get("sitzungen", {})
+        self.protokoll = d.get("protokoll", [])
+        await self.live_seiten.laden()
         if alt.keys() - VORGABE.keys():  # Reste früherer Fassungen, zum Beispiel ein Passwort, nicht liegen lassen
             await self._store.async_save(self._inhalt())
 
     def _inhalt(self) -> dict[str, Any]:
-        return {"einst": self.einst, "sitzungen": self.sitzungen}
+        return {"einst": self.einst, "sitzungen": self.sitzungen, "protokoll": self.protokoll}
 
     async def aendern(self, neu: dict[str, Any]) -> None:
         """Geprüfte Einstellungen übernehmen. Der Server startet nur neu, wenn sich an ihm etwas ändert."""
         alt = {k: self.einst[k] for k in ("an", "port", "zertifikat", "schluessel")}
         self.einst |= neu
+        self.live_seiten.abgleichen()
         await self._store.async_save(self._inhalt())
         if alt != {k: self.einst[k] for k in alt}:
             await self.stoppen()
@@ -117,9 +137,16 @@ class Portal:
     def _tls_laden(self) -> ssl.SSLContext | None:
         z, s = self.einst["zertifikat"], self.einst["schluessel"]
         if not z or not s or not Path(z).is_file() or not Path(s).is_file():
+            self.zertifikat = {}
             return None
         ctx = self._tls or ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
         ctx.load_cert_chain(z, s)
+        c = x509.load_pem_x509_certificate(Path(z).read_bytes())
+        try:
+            namen = c.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+        except x509.ExtensionNotFound:
+            namen = []
+        self.zertifikat = {"bis": int(c.not_valid_after_utc.timestamp()), "namen": namen}
         return ctx
 
     def _dateien_laden(self) -> dict[str, tuple[bytes, str, str]]:
@@ -137,7 +164,7 @@ class Portal:
             try:
                 self._dateien = await self.hass.async_add_executor_job(self._dateien_laden)
                 self._tls = await self.hass.async_add_executor_job(self._tls_laden)
-            except (OSError, ssl.SSLError) as err:
+            except (OSError, ValueError) as err:
                 self.fehler = f"Das Zertifikat lässt sich nicht laden: {err}"
                 _LOGGER.error(self.fehler)
                 return
@@ -155,6 +182,9 @@ class Portal:
                 app.router.add_get("/api/" + seite, self._haus)
             for seite in APPS:
                 app.router.add_get("/api/" + seite, self._ha_app)
+            app.router.add_get("/api/{seite:lp-[a-z0-9]+}", self._live_seite)
+            app.router.add_route("GET", _HOOK + "{key}", self._hook)
+            app.router.add_route("POST", _HOOK + "{key}", self._hook)
             app.router.add_route("*", PFAD + "{marke}/{rest:.*}", self._ha_app_inhalt)
             runner = web.AppRunner(app, access_log=None, handle_signals=False)
             await runner.setup()
@@ -184,7 +214,7 @@ class Portal:
         if self._tls:
             try:
                 await self.hass.async_add_executor_job(self._tls_laden)
-            except (OSError, ssl.SSLError) as err:
+            except (OSError, ValueError) as err:
                 _LOGGER.warning("Zertifikat nicht erneuert: %s", err)
         jetzt = time.time()
         self.sitzungen = {k: s for k, s in self.sitzungen.items() if s["bis"] > jetzt}
@@ -225,6 +255,10 @@ class Portal:
                     return antwort
                 if antwort.headers.get("X-Frame-Options") == "SAMEORIGIN":
                     return antwort
+            elif ziel := self._umleitung(r):
+                antwort = web.Response(status=302, headers={"Location": ziel})
+            elif r.path.startswith(_HOOK):  # Geräte schicken keine Kopfzeilen des Portals, dafür gilt der geheime Schlüssel
+                antwort = await handler(r)
             elif r.method == "POST" and (r.content_type != "application/json" or r.headers.get("X-Portal") != "1"):
                 antwort = web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
             else:
@@ -239,6 +273,26 @@ class Portal:
         if sicher:
             antwort.headers["Strict-Transport-Security"] = "max-age=31536000"
         return antwort
+
+    def _umleitung(self, r: web.Request) -> str:
+        """Wer nur die Hauptdomain eintippt, landet auf der Adresse des Portals. So gilt eine Anmeldung überall."""
+        adresse, host = self.einst["adresse"], r.host.partition(":")[0].lower()
+        haupt = adresse.partition(".")[2]
+        return f"https://{adresse}/" if r.path == "/" and "." in haupt and host in (haupt, "www." + haupt) else ""
+
+    async def ziel(self) -> str:
+        """Ob die eingetragene Adresse im Internet auf dieses Gerät zeigt: ja, nein oder leer für unbekannt."""
+        if not self.einst["adresse"]:
+            return ""
+        eigene = await self.hass.async_add_executor_job(eigene_ipv6)
+        try:
+            async with asyncio.timeout(3):
+                infos = await self.hass.loop.getaddrinfo(self.einst["adresse"], 443, family=socket.AF_INET6, type=socket.SOCK_STREAM)
+        except (OSError, TimeoutError, UnicodeError):
+            return ""
+        if not eigene or not ipaddress.ip_address(eigene).is_global:
+            return ""
+        return "ja" if eigene in {i[4][0] for i in infos} else "nein"
 
     async def _datei(self, r: web.Request) -> web.Response:
         roh, art, marke = self._dateien[r.path]
@@ -262,7 +316,10 @@ class Portal:
     def offen(self) -> dict[str, dict[str, str]]:
         """Alle eingeschalteten Seiten und Apps. Was hier fehlt, sieht niemand."""
         seiten = {s: {"titel": t} for s, t in SEITEN.items() if s in self.einst["aktiv"]}
-        return seiten | {a["id"]: {"titel": a["titel"], "url": a["url"]} for a in self.einst["apps"] if a["an"]}
+        seiten |= {s["id"]: {"titel": s["titel"]} for s in self.einst["live_seiten"] if s["an"]}
+        seiten |= {a["id"]: {"titel": a["titel"], "url": a["url"]} for a in self.einst["apps"] if a["an"]}
+        platz = {s: i for i, s in enumerate(self.einst["reihenfolge"])}
+        return dict(sorted(seiten.items(), key=lambda x: platz.get(x[0], len(platz))))
 
     def rechte(self, user: User | None) -> dict[str, Any] | None:
         if not user or not user.is_active or user.system_generated:
@@ -279,6 +336,21 @@ class Portal:
         else:
             self._versuche.pop(schluessel, None)
         return len(v) >= grenze
+
+    def ha_namen(self) -> set[str]:
+        """Alle Anmeldenamen aus Home Assistant."""
+        p = self.hass.auth.get_auth_provider("homeassistant", None)
+        return {p.data.normalize_username(u["username"]) for u in p.data.users} if p else set()
+
+    async def _echter_name(self, name: str) -> str:
+        """Aus einem Aliasnamen den Namen in Home Assistant machen. Echte Namen gehen immer vor."""
+        klein = name.strip().casefold()
+        if klein in self.ha_namen():
+            return name
+        for i, b in self.einst["benutzer"].items():
+            if klein in (a.casefold() for a in b.get("alias", [])) and (user := await self.hass.auth.async_get_user(i)):
+                return next((c.data["username"] for c in user.credentials if c.auth_provider_type == "homeassistant"), name)
+        return name
 
     async def _pruefe_login(self, name: str, passwort: str) -> User | None:
         p = self.hass.auth.get_auth_provider("homeassistant", None)
@@ -318,6 +390,7 @@ class Portal:
             return web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
         if not all(isinstance(x, str) and len(x) <= 256 for x in (name, passwort, code)):
             return web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
+        name = await self._echter_name(name)
         ip = r["ip"]
         netz = ip if ip.version == 4 else ipaddress.ip_network(f"{ip}/64", strict=False)
         k_ip, k_name = f"ip {netz}", "name " + _hash(name.strip().casefold())
@@ -335,6 +408,7 @@ class Portal:
         zwei = await self._zweiter_schritt(user, code.strip()) if user else False
         if not user or zwei is False:
             _LOGGER.warning("Falsche Anmeldung am Portal von %s", ip)
+            await self._notieren(r, user, name, "Code falsch" if user else "Name oder Passwort falsch")
             text = "Der Code stimmt nicht." if user else "Name oder Passwort stimmt nicht."
             return web.json_response({"fehler": text}, status=401)
         for k in (k_ip, k_name):
@@ -343,6 +417,7 @@ class Portal:
         if zwei is None:
             return web.json_response({"code": True})
         if not self.rechte(user):
+            await self._notieren(r, user, name, "Nichts freigegeben")
             return web.json_response({"fehler": "Für dich ist noch nichts freigegeben."}, status=403)
 
         eigene = sorted((k for k, s in self.sitzungen.items() if s["user"] == user.id), key=lambda k: self.sitzungen[k]["bis"])
@@ -350,10 +425,20 @@ class Portal:
             del self.sitzungen[k]
         token = secrets.token_urlsafe(32)
         self.sitzungen[_hash(token)] = {"user": user.id, "bis": time.time() + _DAUER, "pw": self._pw_marke(user)}
-        self._store.async_delay_save(self._inhalt, 1)
+        await self._notieren(r, user, name, "")
         antwort = web.json_response(self._profil(user))
         antwort.set_cookie(self._keks(r), token, max_age=_DAUER, path="/", httponly=True, secure=r["sicher"], samesite="Strict")
         return antwort
+
+    async def _notieren(self, r: web.Request, user: User | None, name: str, fehler: str) -> None:
+        """Letzte Anmeldungen für die Verwaltung. Unbekannte Namen nicht aufheben: Oft tippt dort jemand sein Passwort."""
+        if not user:
+            wer = name.strip() if name.strip().casefold() in self.ha_namen() else "Unbekannter Name"
+        else:
+            wer = user.name or "?"
+        eintrag = {"zeit": int(time.time()), "name": wer, "ip": str(r["ip"]), "womit": _womit(r.headers.get("User-Agent", "")), "fehler": fehler}
+        self.protokoll = [eintrag, *self.protokoll][:_PROTOKOLL]
+        self._store.async_delay_save(self._inhalt, 1)
 
     def _keks(self, r: web.Request) -> str:
         return "__Host-kiraportal" if r["sicher"] else "kiraportal"
@@ -385,7 +470,7 @@ class Portal:
     # ----- Seiten
     def _profil(self, user: User) -> dict[str, Any]:
         rechte, offen = self.rechte(user) or {"seiten": []}, self.offen()
-        return {"name": user.name or "", "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]]}
+        return {"name": user.name or "", "nachricht": self.einst["nachricht"], "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]]}
 
     async def _ich(self, r: web.Request) -> web.Response:
         return web.json_response(self._profil(await self._wer(r)))
@@ -421,6 +506,9 @@ class Portal:
         for s in (x["id"] for x in profil["seiten"]):
             if s in self.haus.seiten:
                 kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
+            elif s.startswith("lp-"):
+                g = self.live_seiten.karte(s)
+                kurz[s] = {"alle": len(g), "zahl": sum(bool(x["ort"]) for x in g), "sos": [x["name"] for x in g if x["sos"] is not None]}
             elif s in APPS:
                 kurz[s] = {}
             elif s in SEITEN:
@@ -428,6 +516,14 @@ class Portal:
                 sos = [x["name"] for x in g if isinstance(x.get("sos"), str)] if s == "live" else []
                 kurz[s] = {"alle": len(g), "zahl": sum(bool(x["ort"] if s == "live" else x["online"]) for x in g), "sos": sos}
         return web.json_response({**profil, "kurz": kurz})
+
+    async def _live_seite(self, r: web.Request) -> web.Response:
+        seite = r.match_info["seite"]
+        await self._wer(r, seite)
+        return web.json_response({"jetzt": int(time.time()), "geraete": self.live_seiten.karte(seite)})
+
+    async def _hook(self, r: web.Request) -> web.Response:
+        return await self.live_seiten.anfrage(r.match_info["key"], r)
 
     async def _live(self, r: web.Request) -> web.Response:
         geraete = [

@@ -80,12 +80,13 @@ body.fest #app { height: 100dvh; }
 .balken { height: 6px; margin-top: 10px; background: var(--tief); border-radius: 3px; overflow: hidden; }
 .balken i { display: block; height: 100%; background: var(--tuerkis); }
 .balken i.wenig { background: var(--rot); }
-svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+:where(svg:not(.leaflet-zoom-animated)) { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Startseite */
 .gruss { width: 100%; max-width: 1100px; margin: 0 auto; padding: 28px 16px 4px; }
 .gruss h2 { font-size: 1.6rem; line-height: 1.25; overflow-wrap: anywhere; }
 .gruss p { color: var(--leise); }
+.nachricht { width: calc(100% - 32px); max-width: 1068px; margin: 12px auto 0; padding: 12px 16px; background: var(--panel); border: 1px solid var(--tuerkis); border-radius: 12px; overflow-wrap: anywhere; white-space: pre-line; }
 .kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; width: 100%; max-width: 1100px; margin: 0 auto; }
 .kachel { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; min-width: 0; padding: 18px; text-align: left; white-space: normal; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; }
 .kachel:hover { border-color: var(--blau); }

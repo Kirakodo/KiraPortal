@@ -43,7 +43,7 @@
     const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
     s.setAttribute("viewBox", "0 0 24 24");
     s.setAttribute("aria-hidden", "true");
-    p.setAttribute("d", LINIEN[id] || LINIEN.app);
+    p.setAttribute("d", LINIEN[id.startsWith("lp-") ? "live" : id] || LINIEN.app);
     s.append(p);
     return s;
   }
@@ -96,7 +96,7 @@
     ich = profil;
     const main = el("main");
     const nav = el("nav");
-    menue = () => nav.replaceChildren(...[{ id: "start", titel: "Start" }, ...ich.seiten.filter((s) => SEITEN[s.id])].map((s) =>
+    menue = () => nav.replaceChildren(...[{ id: "start", titel: "Start" }, ...ich.seiten.filter((s) => art(s.id))].map((s) =>
       el("button", { type: "button", "data-seite": s.id, "aria-current": s.id === seite ? "page" : "false", onclick: () => gehe(s.id) }, symbol(s.id), s.titel)));
     gehe = (id) => zeigen(id, main, nav);
     menue();
@@ -107,7 +107,7 @@
         } })),
       meldung, main, nav);
     const wunsch = location.hash.slice(1);
-    gehe(SEITEN[wunsch] && ich.seiten.some((s) => s.id === wunsch) ? wunsch : "start");
+    gehe(art(wunsch) && ich.seiten.some((s) => s.id === wunsch) ? wunsch : "start");
   }
 
   function sagen(text) {
@@ -122,6 +122,8 @@
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
   };
+  // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte
+  const art = (id) => id.startsWith("lp-") ? SEITEN.live : Object.hasOwn(SEITEN, id) ? SEITEN[id] : null;
   function zeigen(id, main, nav) {
     clearInterval(takt);
     const nr = ++aufbau;
@@ -129,9 +131,9 @@
     history.replaceState(null, "", "#" + id);
     for (const b of nav.children) b.dataset.seite === id ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
-    document.body.classList.toggle("fest", ["live", "auto", "grocy"].includes(id));
+    document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocy");
     main.replaceChildren();
-    const malen = SEITEN[id].bauen(main);
+    const malen = art(id).bauen(main);
     const laden = async () => {
       if (document.hidden) return;
       try {
@@ -146,7 +148,7 @@
       }
     };
     laden();
-    takt = setInterval(laden, SEITEN[id].sek * 1000);
+    takt = setInterval(laden, art(id).sek * 1000);
     document.onvisibilitychange = () => { if (!document.hidden && ich) laden(); };
   }
 
@@ -172,7 +174,7 @@
   const uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
   function kurzText(id, k = {}) {
-    if (id === "live") return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
+    if (id === "live" || id.startsWith("lp-")) return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
     if (id === "auto") return `${k.zahl} von ${k.alle} auf der Karte`;
     if (id === "grocy") return "Vorräte und Einkauf in Grocy";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
@@ -184,10 +186,12 @@
   }
   function startBauen(main) {
     const h = new Date().getHours();
-    const feld = el("div", { className: "kacheln" });
+    const feld = el("div", { className: "kacheln" }), nachricht = el("p", { className: "nachricht", hidden: true });
     main.append(el("div", { className: "gruss" }, el("h2", { textContent: `${h < 5 || h >= 18 ? "Guten Abend" : h < 11 ? "Guten Morgen" : "Hallo"}${ich.name ? ", " + ich.name : ""}` }),
-      el("p", { textContent: new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) })), feld);
+      el("p", { textContent: new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) })), nachricht, feld);
     return (d) => {
+      nachricht.textContent = d.nachricht;
+      nachricht.hidden = !d.nachricht;
       if (JSON.stringify(d.seiten) !== JSON.stringify(ich.seiten)) { ich.seiten = d.seiten; menue(); }
       feld.replaceChildren(...d.seiten.map((s) => {
         const innen = [el("span", { className: "bild" }, symbol(s.id)), el("b", { textContent: s.titel })];
@@ -261,6 +265,7 @@
         const sos = typeof g.sos === "string", farbe = sos ? "#dc2626" : FARBEN[i % FARBEN.length];
         if (g.ort) {
           orte.push(g.ort);
+          if (g.weg?.length > 1) L.polyline(g.weg, { color: farbe, weight: 4, opacity: 0.6 }).addTo(ebene);
           L.circleMarker(g.ort, { radius: sos ? 12 : 9, weight: 3, color: "#fff", fillColor: farbe, fillOpacity: 1 }).addTo(ebene)
             .bindTooltip(((sos ? "SOS " : "") + g.name).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]),
               { permanent: true, direction: "top", offset: [0, -10], className: "schild" + (sos ? " sos" : "") });

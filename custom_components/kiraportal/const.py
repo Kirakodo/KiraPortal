@@ -28,6 +28,8 @@ VORGABE: dict[str, Any] = {
     "schluessel": "/ssl/privkey.pem",
     "proxy": "",
     "live": "",
+    "adresse": "",  # Name im Internet, zum Beispiel portal.example.de
+    "nachricht": "",  # steht bei allen auf der Startseite
     "aktiv": ["live", "geraete"],
     # Was eine Seite zeigen darf: Seite -> Entitäten, bei den Räumen Bereiche
     "quellen": {},
@@ -36,5 +38,8 @@ VORGABE: dict[str, Any] = {
         {"id": "app-challengeme", "titel": "ChallengeMe", "url": "https://challengeme.devsven.de", "an": False},
         {"id": "app-regalblick", "titel": "Regalblick", "url": "https://regalblick.devsven.de", "an": False},
     ],
+    # Eigene Live-Seiten: id, titel, an, key (geheim, Teil der Webhook-Adresse)
+    "live_seiten": [],
+    "reihenfolge": [],
     "benutzer": {},
 }

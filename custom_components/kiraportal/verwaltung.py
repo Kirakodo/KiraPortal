@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import secrets
+import time
 from typing import Any
 
 from homeassistant.components import websocket_api
@@ -12,6 +14,7 @@ import voluptuous as vol
 
 from .const import DOMAIN, SEITEN
 from .ha_apps import APPS
+from .live_seiten import neuer_schluessel
 from .server import Portal
 
 
@@ -43,10 +46,20 @@ def _einmalig(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return apps
 
 
+def _adresse(s: str) -> str:
+    s = re.sub(r"^https?://|/.*$", "", s.strip().lower())
+    if s and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", s):
+        raise vol.Invalid("Nur der Name, zum Beispiel portal.example.de")
+    return s
+
+
 _APP_ID = vol.Match(r"^app-[a-z0-9]{1,20}\Z")
+_EIGENE_ID = vol.Match(r"^(app|lp)-[a-z0-9]{1,20}\Z")
+_SEITE = vol.Any(vol.In(SEITEN), vol.All(str, _EIGENE_ID))
+_TITEL = vol.All(str, vol.Strip, vol.Length(min=1, max=40))
 _APP = vol.Schema({
     vol.Required("id"): vol.All(str, _APP_ID),
-    vol.Required("titel"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
+    vol.Required("titel"): _TITEL,
     vol.Required("url"): vol.All(str, vol.Length(max=500), _url),
     vol.Required("an"): bool,
 })
@@ -54,8 +67,9 @@ _APP = vol.Schema({
 
 _BENUTZER = vol.Schema({
     vol.Required("an"): bool,
-    vol.Required("seiten"): [vol.Any(vol.In(SEITEN), vol.All(str, _APP_ID))],
+    vol.Required("seiten"): [_SEITE],
     vol.Required("geraete"): [vol.All(str, vol.Length(max=64))],
+    vol.Optional("alias"): vol.All([_TITEL], vol.Length(max=10)),
 })
 _AENDERUNG = vol.Schema({
     vol.Optional("an"): bool,
@@ -64,6 +78,9 @@ _AENDERUNG = vol.Schema({
     vol.Optional("schluessel"): vol.All(str, vol.Length(max=300)),
     vol.Optional("proxy"): vol.All(str, _proxy),
     vol.Optional("live"): vol.All(str, vol.Length(max=300), _live),
+    vol.Optional("adresse"): vol.All(str, vol.Length(max=200), _adresse),
+    vol.Optional("nachricht"): vol.All(str, vol.Strip, vol.Length(max=300)),
+    vol.Optional("reihenfolge"): vol.All([_SEITE], vol.Length(max=100)),
     vol.Optional("aktiv"): [vol.In(SEITEN)],
     vol.Optional("quellen"): {vol.In(SEITEN): vol.All([vol.All(str, vol.Length(max=255))], vol.Length(max=500))},
     vol.Optional("apps"): vol.All([_APP], vol.Length(max=30), _einmalig),
@@ -72,7 +89,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden):
+    for befehl in (lesen, setzen, benutzer, abmelden, live_seite):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -104,6 +121,7 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
             "an": bool(b.get("an")),
             "seiten": b.get("seiten", []),
             "geraete": b.get("geraete", []),
+            "alias": b.get("alias", []),
             "angemeldet": sum(s["user"] == u.id for s in p.sitzungen.values()),
         })
     # Personen ohne eigenen Benutzer: Sie stehen in Home Assistant unter „Personen“, können sich aber nirgends anmelden
@@ -116,10 +134,22 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
                 "an": False,
                 "seiten": [],
                 "geraete": [],
+                "alias": [],
                 "angemeldet": 0,
             })
     return {
-        "einst": {k: v for k, v in p.einst.items() if k != "benutzer"},
+        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "live_seiten")},
+        "live_seiten": [
+            {k: s[k] for k in ("id", "titel", "an")}
+            | {"adressen": p.live_seiten.adressen(s["key"], p.einst["adresse"]), "geraete": p.live_seiten.stand(s["id"])}
+            for s in p.einst["live_seiten"]
+        ],
+        "ordnung": [{"id": s, "titel": x["titel"]} for s, x in p.offen().items()],
+        "protokoll": p.protokoll,
+        "zertifikat": p.zertifikat if p.https else {},
+        "ziel": await p.ziel(),
+        "dyndns": hass.data[DOMAIN]["dyndns"].stand,
+        "jetzt": int(time.time()),
         "quellen": p.haus.quellen(),
         "app_fehler": {s: (await p.ha_apps.stand(s)).get("fehler", "") for s in APPS if s in p.einst["aktiv"]},
         "laeuft": p.laeuft,
@@ -162,7 +192,14 @@ async def benutzer(hass: HomeAssistant, verbindung: websocket_api.ActiveConnecti
     if not await hass.auth.async_get_user(msg["user"]):
         verbindung.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Benutzer unbekannt")
         return
-    await p.aendern({"benutzer": {**p.einst["benutzer"], msg["user"]: msg["neu"]}})
+    alle, neu = p.einst["benutzer"], msg["neu"]
+    if "alias" in neu:
+        neu["alias"] = list({a.casefold(): a for a in neu["alias"]}.values())
+        vergeben = p.ha_namen() | {a.casefold() for i, b in alle.items() if i != msg["user"] for a in b.get("alias", [])}
+        if doppelt := [a for a in neu["alias"] if a.casefold() in vergeben]:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, f"„{doppelt[0]}“ ist schon vergeben")
+            return
+    await p.aendern({"benutzer": {**alle, msg["user"]: {"alias": alle.get(msg["user"], {}).get("alias", []), **neu}}})
     verbindung.send_result(msg["id"], await _stand(hass, p))
 
 
@@ -173,3 +210,39 @@ async def abmelden(hass: HomeAssistant, verbindung: websocket_api.ActiveConnecti
     if p := _portal(hass, verbindung, msg):
         p.abmelden(msg["user"])
         verbindung.send_result(msg["id"], await _stand(hass, p))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "kiraportal/live_seite",
+    vol.Required("aktion"): vol.In(("neu", "aendern", "schluessel", "leeren", "loeschen")),
+    vol.Optional("seite"): vol.All(str, _EIGENE_ID),
+    vol.Optional("titel"): _TITEL,
+    vol.Optional("an"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def live_seite(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Eigene Live-Seiten anlegen, ändern und löschen. Den geheimen Schlüssel vergibt immer der Server."""
+    if not (p := _portal(hass, verbindung, msg)):
+        return
+    seiten, aktion = [dict(s) for s in p.einst["live_seiten"]], msg["aktion"]
+    if aktion == "neu":
+        if "titel" not in msg or len(seiten) >= 20:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Name fehlt oder schon 20 Live-Seiten")
+            return
+        seiten.append({"id": "lp-" + secrets.token_hex(4), "titel": msg["titel"], "an": True, "key": neuer_schluessel()})
+    else:
+        s = next((s for s in seiten if s["id"] == msg.get("seite")), None)
+        if s is None:
+            verbindung.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Live-Seite unbekannt")
+            return
+        if aktion == "aendern":
+            s |= {k: msg[k] for k in ("titel", "an") if k in msg}
+        elif aktion == "schluessel":
+            s["key"] = neuer_schluessel()
+        elif aktion == "leeren":
+            p.live_seiten.leeren(s["id"])
+        else:
+            seiten.remove(s)
+    await p.aendern({"live_seiten": seiten})
+    verbindung.send_result(msg["id"], await _stand(hass, p))

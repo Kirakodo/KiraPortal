@@ -12,6 +12,21 @@ const el = (tag, werte = {}, ...kinder) => {
 const schalter = (an, titel, onchange, aus = false) =>
   el("input", { type: "checkbox", role: "switch", className: "schalter", checked: an, disabled: aus, "aria-label": titel, onchange });
 
+const datum = (s) => new Date(s * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+const zeit = (s) => new Date(s * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const SEITE = {
+  live: ["mdi:map-marker-radius", "Wo die ThinkKira-Geräte sind"],
+  geraete: ["mdi:cellphone-link", "Verbunden oder nicht, Akku"],
+  auto: ["mdi:car", "Standort und Tempo aus Traccar"],
+  grocy: ["mdi:cart", "Vorräte und Einkauf in Grocy"],
+  wetter: ["mdi:weather-partly-cloudy", "Jetzt und die nächsten Tage"],
+  familie: ["mdi:account-group", "Wer zu Hause ist"],
+  raeume: ["mdi:thermometer", "Temperatur und Luftfeuchte"],
+  kalender: ["mdi:calendar", "Termine der nächsten 14 Tage"],
+  listen: ["mdi:format-list-checks", "Einkauf und Aufgaben"],
+};
+const REITER = { uebersicht: "Übersicht", seiten: "Seiten", live: "Live-Seiten", benutzer: "Benutzer", einstellungen: "Einstellungen" };
+
 class KiraPortalPanel extends HTMLElement {
   set hass(h) {
     this._hass = h;
@@ -47,16 +62,31 @@ class KiraPortalPanel extends HTMLElement {
       .gruppe h3 { font-size: 14px; font-weight: 500; margin: 12px 0 0; color: var(--secondary-text-color); }
       .zeile small { display: block; color: var(--secondary-text-color); }
       .person + .person { border-top: 1px solid var(--divider-color); margin-top: 8px; padding-top: 8px; }
+      .reiter { display: flex; flex-wrap: wrap; gap: 8px; }
+      .reiter button { min-height: 44px; padding: 0 16px; border: 1px solid var(--divider-color); border-radius: 22px; background: var(--ha-card-background, var(--card-background-color)); color: var(--primary-text-color); font: inherit; white-space: nowrap; cursor: pointer; }
+      .reiter button[aria-current=page] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+      .zeile > .wert { flex: 0 1 auto; max-width: 60%; text-align: right; overflow-wrap: anywhere; }
+      a { color: var(--primary-color); }
+      .adresse { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+      .adresse input { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; font: 13px ui-monospace, monospace; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; }
+      .knoepfe { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+      .pfeil { flex: none; width: 44px; height: 44px; border: 1px solid var(--divider-color); border-radius: 8px; background: none; color: inherit; font-size: 18px; cursor: pointer; }
+      .pfeil:disabled { opacity: .35; cursor: default; }
       .fehler { color: var(--error-color); }
       .gut { color: var(--success-color); }
-      /* Eigene Farben und das Wort dazu: In manchen Designs sind Hauptfarbe und Grau kaum zu unterscheiden */
-      .schalter { appearance: none; flex: none; box-sizing: border-box; width: 68px; height: 30px; margin: 0; border: 2px solid #9ca3af; border-radius: 15px; background: #374151; color: #fff; position: relative; cursor: pointer; transition: background .15s, border-color .15s; }
-      .schalter::before { content: "Aus"; position: absolute; top: 0; right: 9px; font: 600 13px/26px Roboto, system-ui, sans-serif; }
-      .schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #d1d5db; transition: transform .15s; }
-      .schalter:checked { background: #15803d; border-color: #4ade80; }
-      .schalter:checked::before { content: "An"; right: auto; left: 11px; }
-      .schalter:checked::after { transform: translateX(38px); background: #fff; }
-      .schalter:disabled { opacity: .5; cursor: default; }
+      /* Eigene Farben, weil Hauptfarbe und Grau in manchen Designs kaum zu unterscheiden sind. Haken und Lage zeigen den Zustand auch ohne Farbe */
+      .schalter { appearance: none; flex: none; width: 50px; height: 28px; margin: 0; border-radius: 14px; background: #4b5563; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); position: relative; cursor: pointer; transition: background .2s, box-shadow .2s; }
+      .schalter::before { content: ""; position: absolute; inset: -8px; } /* größere Fläche für den Finger */
+      .schalter::after { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #cbd5e1 center / 14px no-repeat; transition: transform .2s, background-color .2s; }
+      .schalter:checked { background: #0f9f8f; box-shadow: 0 0 10px rgba(45, 212, 191, .5); }
+      .schalter:checked::after { transform: translateX(22px); background-color: #fff; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f766e' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E"); }
+      .schalter:disabled { opacity: .4; cursor: default; }
+      @media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
+      .seite { display: flex; align-items: center; gap: 14px; min-height: 64px; }
+      .seite > span { flex: 1; min-width: 0; }
+      .seite small { display: block; color: var(--secondary-text-color); line-height: 1.35; }
+      .seite ha-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
+      .seite.an ha-icon { color: #2dd4bf; background: color-mix(in srgb, #2dd4bf 16%, transparent); }
       :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
       label.feld { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--secondary-text-color); }
       label.feld input { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; width: 100%; }
@@ -66,6 +96,7 @@ class KiraPortalPanel extends HTMLElement {
     <header><button type="button" aria-label="Menü"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>KiraPortal</header>
     <main></main>`;
     this.shadowRoot.querySelector("header button").onclick = () => this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
+    this._wo = "uebersicht";
     this._main = this.shadowRoot.querySelector("main");
   }
 
@@ -87,8 +118,93 @@ class KiraPortalPanel extends HTMLElement {
     }
     const oben = this.shadowRoot.activeElement?.getAttribute("aria-label");
     this._main.replaceChildren(...[fehler ? el("section", {}, el("p", { className: "fehler", role: "alert", textContent: fehler })) : null,
-      this._portal(), this._seiten(), this._apps(), this._leute(), this._technik()].filter(Boolean));
+      this._reiter(), ...this._inhalt()].filter(Boolean));
     if (oben) [...this._main.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === oben)?.focus();
+  }
+
+  _reiter() {
+    return el("nav", { className: "reiter" }, ...Object.entries(REITER).map(([id, titel]) =>
+      el("button", { type: "button", textContent: titel, "aria-label": titel, "aria-current": id === this._wo ? "page" : "false", onclick: () => { this._wo = id; this._malen(); } })));
+  }
+
+  _inhalt() {
+    return {
+      uebersicht: () => [this._portal(), this._stand(), this._anmeldungen()],
+      seiten: () => [this._seiten(), this._ordnung(), this._apps()],
+      live: () => [this._live()],
+      benutzer: () => [this._leute()],
+      einstellungen: () => [this._technik()],
+    }[this._wo]();
+  }
+
+  _stand() {
+    const d = this._d, a = d.einst.adresse, z = d.zertifikat, tage = z.bis ? Math.floor((z.bis - d.jetzt) / 86400) : 0;
+    const zeile = (titel, wert, art = "") => el("div", { className: "zeile" }, el("span", { textContent: titel }), el("span", { className: "wert " + art }, wert));
+    const an = d.benutzer.filter((b) => b.an && !b.hinweis).length, geraete = d.benutzer.reduce((n, b) => n + b.angemeldet, 0);
+    return el("section", {}, el("h2", { textContent: "Zustand" }),
+      zeile("Adresse", a ? el("a", { href: `https://${a}`, target: "_blank", rel: "noopener", textContent: a }) : "Unter Einstellungen eintragen"),
+      a && d.ziel ? zeile("Eintrag im Internet", d.ziel === "ja" ? "Zeigt auf dieses Gerät" : "Zeigt nicht auf dieses Gerät", d.ziel === "ja" ? "gut" : "fehler") : null,
+      zeile("Zertifikat", z.bis ? (tage < 0 ? "Abgelaufen" : `Gültig bis ${datum(z.bis)}`) : "Keins", z.bis && tage >= 14 ? "gut" : "fehler"),
+      z.namen?.length ? zeile("Zertifikat gilt für", z.namen.join(", ")) : null,
+      d.dyndns.zeit ? zeile(`DynDNS für ${d.dyndns.domain}`, d.dyndns.fehler || `Gemeldet am ${zeit(d.dyndns.zeit)}`, d.dyndns.fehler ? "fehler" : "gut") : null,
+      zeile("Benutzer mit Zugang", String(an)), zeile("Angemeldete Geräte", String(geraete)));
+  }
+
+  _anmeldungen() {
+    const p = this._d.protokoll;
+    return el("section", {}, el("h2", { textContent: "Letzte Anmeldungen" }),
+      ...(p.length ? p.slice(0, 15).map((x) => el("div", { className: "zeile" },
+        el("span", {}, x.name, el("small", { textContent: [zeit(x.zeit), x.womit, x.ip].filter(Boolean).join(" · ") })),
+        el("span", { className: "wert " + (x.fehler ? "fehler" : "gut"), textContent: x.fehler || "Angemeldet" }))) : [el("p", { textContent: "Noch keine Anmeldung seit Version 0.5.0." })]));
+  }
+
+  _ordnung() {
+    const o = this._d.ordnung, ids = o.map((x) => x.id);
+    const tauschen = (i, j) => { const neu = [...ids]; [neu[i], neu[j]] = [neu[j], neu[i]]; this._ruf("setzen", { neu: { reihenfolge: neu } }); };
+    return el("section", {}, el("h2", { textContent: "Reihenfolge" }), el("p", { textContent: "So stehen die Kacheln und das Menü im Portal." }),
+      ...o.map((x, i) => el("div", { className: "zeile" }, el("span", { textContent: x.titel }),
+        el("button", { type: "button", className: "pfeil", textContent: "↑", "aria-label": `${x.titel} nach oben`, disabled: !i, onclick: () => tauschen(i, i - 1) }),
+        el("button", { type: "button", className: "pfeil", textContent: "↓", "aria-label": `${x.titel} nach unten`, disabled: i === o.length - 1, onclick: () => tauschen(i, i + 1) }))));
+  }
+
+  _live() {
+    const d = this._d, ruf = (aktion, x = {}) => this._ruf("live_seite", { aktion, ...x });
+    const titel = this._liveTitel ||= el("input", { maxLength: 40, autocomplete: "off", placeholder: "Zum Beispiel Wanderung" });
+    const s = el("section", {}, el("h2", { textContent: "Neue Live-Seite" }),
+      el("p", { textContent: "Eine eigene Karte für ThinkKira-Geräte. Die Geräte schicken ihre Position an die Webhook-Adresse der Seite. Danach unter „Benutzer“ freigeben." }),
+      el("form", { noValidate: true, onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (titel.value.trim() && await ruf("neu", { titel: titel.value.trim() })) titel.value = "";
+      } }, el("label", { className: "feld" }, "Name", titel), el("button", { className: "knopf", textContent: "Live-Seite erstellen" })));
+    const adresse = (name, hilfe, url) => {
+      const f = el("input", { value: url, readOnly: true, "aria-label": name, onfocus: () => f.select() });
+      const k = el("button", { type: "button", className: "knopf leicht", textContent: "Kopieren", onclick: async () => {
+        // Ohne https gibt es keine Zwischenablage, dann hilft der alte Weg über die Markierung
+        try { await navigator.clipboard.writeText(url); } catch { f.focus(); f.select(); document.execCommand("copy"); }
+        k.textContent = "Kopiert";
+      } });
+      return [el("h3", { textContent: name }), el("p", { textContent: hilfe }), el("div", { className: "adresse" }, f, k)];
+    };
+    return el("div", { style: "display:grid;gap:16px" }, s, ...d.live_seiten.map((x) => {
+      // Zweimal drücken statt eines Fensters, damit nichts aus Versehen weg ist
+      const sicher = (text, aktion) => {
+        const k = el("button", { type: "button", className: "knopf leicht", textContent: text, onclick: () => {
+          if (k.dataset.sicher) return ruf(aktion, { seite: x.id });
+          k.dataset.sicher = "1"; k.textContent = "Wirklich? Nochmal drücken"; k.classList.add("fehler");
+        } });
+        return k;
+      };
+      const a = x.adressen;
+      return el("section", {}, el("div", { className: "zeile" }, el("h2", { textContent: x.titel }), schalter(x.an, `Live-Seite ${x.titel}`, (ev) => ruf("aendern", { seite: x.id, an: ev.target.checked }))),
+        !x.an ? el("p", { textContent: "Ausgeschaltet. Meldungen der Geräte werden abgelehnt." }) : el("div", { className: "gruppe" },
+          ...(a.cloud ? adresse("Webhook-Adresse", "Geht aus jedem Netz, über die Cloud von Home Assistant.", a.cloud) : []),
+          ...(a.portal ? adresse(a.cloud ? "Webhook-Adresse ohne Cloud" : "Webhook-Adresse", "Führt direkt zum Portal. Hat dein Anschluss nur IPv6, braucht das Gerät auch IPv6.", a.portal) : []),
+          a.cloud || a.portal ? el("p", { textContent: "Im Konfigurator des Geräts unter GPS → Live-Standort eintragen. Wer die Adresse kennt, kann Positionen senden und lesen." })
+            : el("p", { className: "fehler", textContent: "Trage zuerst unter „Einstellungen“ die Adresse des Portals ein." }),
+          el("h3", { textContent: "Geräte" }), ...(x.geraete.length ? x.geraete.map((g) => el("div", { className: "zeile" }, el("span", {}, g.name, el("small", { textContent: g.id })),
+            el("span", { className: "wert", textContent: `${zeit(g.zeit)}${g.ort ? "" : ", ohne Position"}` }))) : [el("p", { textContent: "Noch hat sich kein Gerät gemeldet." })])),
+        el("div", { className: "knoepfe" }, x.an ? sicher("Neue Adresse", "schluessel") : null, sicher("Positionen leeren", "leeren"), sicher("Seite löschen", "loeschen")));
+    }));
   }
 
   _portal() {
@@ -107,9 +223,10 @@ class KiraPortalPanel extends HTMLElement {
     const d = this._d, e = d.einst;
     const worte = { auto: "Autos aus Traccar", wetter: "Orte", familie: "Personen", raeume: "Räume", kalender: "Kalender", listen: "Listen" };
     const s = el("section", {}, el("h2", { textContent: "Seiten" }),
-      el("p", { textContent: "Was es im Portal gibt. Danach unten je Benutzer freigeben." }));
+      el("p", { textContent: "Was es im Portal gibt. Danach unter „Benutzer“ freigeben." }));
     for (const x of d.seiten) {
-      s.append(el("div", { className: "zeile" }, el("span", { textContent: x.titel }), schalter(x.an, `Seite ${x.titel}`, (ev) =>
+      const [bild, text] = SEITE[x.id] || ["mdi:web", ""];
+      s.append(el("div", { className: "seite" + (x.an ? " an" : "") }, el("ha-icon", { icon: bild }), el("span", {}, x.titel, el("small", { textContent: text })), schalter(x.an, `Seite ${x.titel}`, (ev) =>
         this._ruf("setzen", { neu: { aktiv: ev.target.checked ? [...e.aktiv, x.id] : e.aktiv.filter((i) => i !== x.id) } }))));
       if (x.an && x.id in d.app_fehler) {
         const f = d.app_fehler[x.id];
@@ -149,7 +266,7 @@ class KiraPortalPanel extends HTMLElement {
   _leute() {
     const d = this._d, s = el("section", {}, el("h2", { textContent: "Benutzer" }),
       el("p", { textContent: "Alle Benutzer und Personen aus Home Assistant. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
-    const offen = [...d.seiten, ...d.einst.apps].filter((x) => x.an);
+    const offen = d.ordnung;
     for (const b of d.benutzer) {
       const senden = (neu) => this._ruf("benutzer", { user: b.id, neu: { an: b.an, seiten: b.seiten, geraete: b.geraete, ...neu } });
       const wahl = (feld, x) => el("div", { className: "zeile" }, el("span", { textContent: x.titel || x.name }),
@@ -159,7 +276,10 @@ class KiraPortalPanel extends HTMLElement {
         schalter(b.an && !b.hinweis, `${b.name}: Zugang`, (ev) => senden({ an: ev.target.checked }), !!b.hinweis)));
       if (b.hinweis) p.append(el("p", { textContent: b.hinweis }));
       else if (b.an) {
-        const g = el("div", { className: "gruppe" }, el("h3", { textContent: "Seiten" }), ...offen.map((x) => wahl("seiten", x)),
+        const alias = el("input", { value: b.alias.join(", "), autocomplete: "off", spellcheck: false, placeholder: "Zum Beispiel Mama, Oma", "aria-label": `${b.name}: Aliasnamen`,
+          onchange: () => senden({ alias: alias.value.split(",").map((a) => a.trim()).filter(Boolean) }) });
+        const g = el("div", { className: "gruppe" }, el("label", { className: "feld" }, "Aliasnamen", alias,
+          el("span", { textContent: "Damit geht die Anmeldung auch, mit demselben Passwort. Mehrere mit Komma trennen." })), el("h3", { textContent: "Seiten" }), ...offen.map((x) => wahl("seiten", x)),
           el("h3", { textContent: "Geräte" }), ...d.geraete.map((x) => wahl("geraete", x)));
         if (!d.geraete.length) g.append(el("p", { textContent: "Noch keine ThinkKira-Geräte in Home Assistant." }));
         if (!offen.some((x) => b.seiten.includes(x.id))) g.append(el("p", { textContent: "Ohne eine Seite kann sich dieser Benutzer nicht anmelden." }));
@@ -187,7 +307,9 @@ class KiraPortalPanel extends HTMLElement {
       const neu = Object.fromEntries(Object.entries(felder).map(([k, f]) => [k, k === "port" ? Number(f.value) : f.value.trim()]));
       this._ruf("setzen", { neu });
     } },
-      feld("live", "Adresse der Live-Seite", "Für Positionen unterwegs, zum Beispiel https://devsven.de/ThinkKira/Live?k=…"),
+      feld("adresse", "Adresse des Portals", "Nur der Name, zum Beispiel portal.example.de. Wer die Hauptdomain eintippt, landet dann auch hier."),
+      feld("nachricht", "Nachricht an alle", "Steht auf der Startseite im Portal. Leer: keine Nachricht."),
+      feld("live", "Adresse der bisherigen Live-Seite", "Für Positionen unterwegs, zum Beispiel https://devsven.de/ThinkKira/Live?k=…"),
       d.live_fehler ? el("p", { className: "fehler", textContent: d.live_fehler }) : null,
       feld("port", "Port", "Von außen ohne Portnummer erreichbar: 443"), feld("zertifikat", "Zertifikat"), feld("schluessel", "Schlüssel zum Zertifikat"),
       feld("proxy", "Vertrauter Proxy", "Nur ausfüllen, wenn ein Proxy wie Nginx davor steht, zum Beispiel 172.30.33.0/24"),

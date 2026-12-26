@@ -1,14 +1,14 @@
 {
   "domain": "kiraportal",
   "name": "KiraPortal",
-  "after_dependencies": ["hassio", "thinkkira", "traccar_server"],
+  "after_dependencies": ["cloud", "hassio", "thinkkira", "traccar_server"],
   "codeowners": ["@Kirakodo"],
   "config_flow": true,
-  "dependencies": ["auth", "frontend", "http", "panel_custom", "websocket_api"],
+  "dependencies": ["auth", "frontend", "http", "panel_custom", "webhook", "websocket_api"],
   "documentation": "https://github.com/Kirakodo/KiraPortal",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Kirakodo/KiraPortal/issues",
   "single_config_entry": true,
-  "version": "0.4.1"
+  "version": "0.5.0"
 }

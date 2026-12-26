@@ -43,6 +43,18 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
 
+## Eigene Live-Seiten
+
+Unter **Live-Seiten** einen Namen eintragen und **Live-Seite erstellen** drücken. Jede Seite hat eine eigene Webhook-Adresse, an die ThinkKira-Geräte ihre Position schicken, im selben Format wie bisher. Die Adresse im Konfigurator des Geräts unter **GPS → Live-Standort** eintragen und die Seite danach bei den Benutzern freigeben.
+
+- Mit Home Assistant Cloud und Fernzugriff gibt es eine Adresse, die aus jedem Netz geht. Die andere führt direkt zum Portal. Hat dein Anschluss nur IPv6, muss das Gerät auch IPv6 können.
+- Die Karte zeigt den Weg der letzten 24 Stunden. Geräte ohne Meldung verschwinden nach 7 Tagen.
+- Wer die Adresse kennt, kann Positionen senden und lesen. **Neue Adresse** macht die alte ungültig.
+
+## Aliasnamen
+
+Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit geht die Anmeldung im Portal auch, mit dem Passwort aus Home Assistant.
+
 ## Autos aus Traccar
 
 1. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Traccar Server**. Host `localhost`, Port `8082` und die Anmeldung aus Traccar.
@@ -153,7 +165,19 @@ Das Zertifikat gilt 90 Tage.
 3. **Aktion hinzufügen**, nach **App starten** suchen und **Let's Encrypt** auswählen.
 4. **Speichern**. KiraPortal übernimmt das neue Zertifikat von selbst.
 
-### 7. Testen
+### 7. Hauptdomain, wenn sie auch zum Portal führen soll
+
+Wer nur `deine-domain` eintippt, landet damit auch im Portal. Das DynDNS der FRITZ!Box bleibt eingeschaltet, sie meldet aber über KiraPortal. Das hängt die Endung von Home Assistant an und gibt die Meldung an Strato weiter. Das Passwort bleibt in der FRITZ!Box.
+
+Die FRITZ!Box selbst ist danach unter der Hauptdomain nicht mehr erreichbar, zum Beispiel für VPN. Dafür die MyFRITZ!-Adresse nehmen.
+
+1. Home Assistant braucht eine gleichbleibende IPv6-Endung (EUI-64). In der App **Terminal**: `ha network update end0 --ipv6-method auto --ipv6-addr-gen-mode eui64 --ipv6-privacy disabled`. Danach in der FRITZ!Box bei der Freigabe die **IPv6 Interface-ID** prüfen.
+2. In KiraPortal unter **Einstellungen** die **Adresse des Portals** eintragen, zum Beispiel `portal.deine-domain`.
+3. In der FRITZ!Box **Internet → Freigaben → DynDNS**: Anbieter **Benutzerdefiniert**, Domainname, Benutzername und Kennwort wie bei Strato, und als Update-URL, mit der IP-Adresse von Home Assistant:
+   `http://192.168.178.65:8123/api/kiraportal/dyndns?domain=<domain>&user=<username>&ip=<ipaddr>&prefix=<ip6lanprefix>&pass=<pass>`
+4. In der App Let's Encrypt bei **Domains** zusätzlich die Hauptdomain eintragen und die App starten.
+
+### 8. Testen
 
 Am Handy das WLAN ausschalten und `https://portal.deine-domain` öffnen. Es erscheint die Anmeldung von KiraPortal.
 
@@ -173,6 +197,16 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.5.0
+
+- Verwaltung mit Reitern und einer Übersicht: Adresse, Zertifikat, DynDNS und die letzten Anmeldungen
+- Eigene Live-Seiten für ThinkKira-Geräte mit Webhook-Adresse und Weg der letzten 24 Stunden
+- Aliasnamen für die Anmeldung
+- Schalter schlanker, in Türkis mit Haken, dazu Symbol und Beschreibung je Seite
+- Reihenfolge der Seiten und eine Nachricht an alle
+- Die Hauptdomain führt auch zum Portal, das DynDNS der FRITZ!Box bleibt an
+- Behoben: Auf den Karten fehlten die Punkte der Geräte
 
 ### 0.4.1
 

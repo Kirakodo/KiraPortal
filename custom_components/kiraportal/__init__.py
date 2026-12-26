@@ -14,6 +14,7 @@ from homeassistant.loader import async_get_integration
 
 from . import verwaltung
 from .const import DOMAIN
+from .dyndns import DynDnsView
 from .server import Portal
 
 type KiraPortalEntry = ConfigEntry[Portal]
@@ -32,6 +33,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
             StaticPathConfig("/kiraportal_app/panel.js", str(Path(__file__).parent / "panel.js"), False)
         ])
         verwaltung.anmelden(hass)
+        daten["dyndns"] = DynDnsView(hass)
+        hass.http.register_view(daten["dyndns"])
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=DOMAIN,
@@ -44,6 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
 
     async def stopp(_event: Event) -> None:
         await portal.stoppen()
+        await portal.live_seiten.stoppen()
 
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
     await portal.starten()
@@ -53,8 +57,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
 async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool:
     frontend.async_remove_panel(hass, DOMAIN)
     await entry.runtime_data.stoppen()
+    await entry.runtime_data.live_seiten.stoppen()
     return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> None:
-    await Store(hass, 1, DOMAIN).async_remove()
+    for name in (DOMAIN, DOMAIN + "_live"):
+        await Store(hass, 1, name).async_remove()
