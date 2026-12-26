@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import aiohttp
 from homeassistant.auth.const import GROUP_ID_USER
@@ -24,6 +25,13 @@ def eigene_integration(enable_custom_integrations):
 def netz():
     pytest_socket.enable_socket()
     pytest_socket.socket_allow_hosts(["127.0.0.1"])
+
+
+@pytest.fixture(autouse=True)
+def ipv6():
+    """Die Tests hängen nicht davon ab, ob der Rechner IPv6 hat."""
+    with patch("custom_components.kiraportal.dyndns.eigene_ipv6", return_value="2a02:db9::5") as m:
+        yield m
 
 
 @pytest.fixture

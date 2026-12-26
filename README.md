@@ -36,13 +36,31 @@ Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/T
 
 Von außen geht das Portal nur über https, sonst könnte jemand Passwörter mitlesen.
 
-Du brauchst eine öffentliche IPv4-Adresse, auf die deine Domain zeigt (DynDNS). Zeigt der Router eine andere IPv4 als eine Seite wie wieistmeineip.de, geht eine Weiterleitung nicht.
+Viele Anschlüsse haben keine eigene IPv4-Adresse mehr. Zeigt der Router eine Adresse zwischen 100.64 und 100.127, geht eine Weiterleitung über IPv4 nicht. Diese Anleitung nimmt deshalb **IPv6**, mit einer FRITZ!Box und einer Domain bei Strato. Wer unterwegs in einem Netz ohne IPv6 ist, kommt so nicht auf das Portal.
 
-1. Im Router zwei Weiterleitungen (TCP) auf die Adresse von Home Assistant anlegen: außen **80** → innen **80** (für das Zertifikat) und außen **443** → innen **8290** (Portal). Port 8123 nicht weiterleiten.
-2. **Einstellungen → Apps → App installieren → Let's Encrypt**. Unter **Konfiguration** deine Domain und E-Mail-Adresse eintragen, Challenge **http** lassen, speichern und die App starten. Im Protokoll steht, ob es geklappt hat. Die App beendet sich danach von selbst.
-3. **KiraPortal** öffnen, das Portal aus- und wieder einschalten. Dort steht dann „Läuft mit https“.
-4. Das Zertifikat gilt 90 Tage. Damit es sich erneuert, eine Automation anlegen: Auslöser **Zeit** 03:00 Uhr, Aktion **App starten** → **Let's Encrypt**. KiraPortal übernimmt das neue Zertifikat selbst.
-5. Mit dem Handy ohne WLAN `https://deine-domain` öffnen.
+**Strato**
+
+1. **Domains → Domainverwaltung → Zahnrad → DNS → Dynamic DNS**: für die Domain aktivieren.
+2. **Sicherheit → Passwörter festlegen**: ein eigenes Dynamic-DNS-Passwort vergeben.
+
+**KiraPortal**
+
+3. Unter **Einstellungen** die **Domain**, das **DynDNS-Passwort von Strato** und als **Port** 443 eintragen, speichern und das Portal einschalten. Oben steht dann, welche Adresse bei Strato gemeldet ist. Ändert sie sich, meldet KiraPortal sie innerhalb von 5 Minuten neu.
+
+**FRITZ!Box**
+
+4. **Internet → Freigaben → DynDNS**: für diese Domain ausschalten. Sonst trägt die FRITZ!Box ihre eigene Adresse ein.
+5. **Internet → Freigaben → Portfreigaben → Gerät für Freigaben hinzufügen**: Home Assistant auswählen und die vorgeschlagene IPv6 Interface-ID stehen lassen.
+6. Zwei neue Freigaben anlegen, jeweils **TCP** und **IPv6**: Port **80** (für das Zertifikat) und Port **443** (Portal). Port 8123 nicht freigeben, auch nicht das ganze Gerät.
+
+**Zertifikat**
+
+7. **Einstellungen → Apps → App installieren → Let's Encrypt**. Unter **Konfiguration** Domain und E-Mail-Adresse eintragen, Challenge **http** lassen, speichern und die App starten. Im Protokoll steht, ob es geklappt hat. Die App beendet sich danach von selbst.
+8. In KiraPortal das Portal aus- und wieder einschalten. Dort steht dann „Läuft mit https“.
+9. Das Zertifikat gilt 90 Tage. Damit es sich erneuert, eine Automation anlegen: Auslöser **Zeit** 03:00 Uhr, Aktion **App starten** → **Let's Encrypt**. KiraPortal übernimmt das neue Zertifikat selbst.
+10. Mit dem Handy ohne WLAN `https://deine-domain` öffnen.
+
+**Mit öffentlicher IPv4** gehen dieselben Schritte, nur meldet der Router die Adresse per DynDNS und leitet 80 und 443 weiter. Die Domain bleibt in KiraPortal dann leer.
 
 Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** ein und leite 443 an den Proxy.
 
@@ -55,6 +73,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.2.0
+
+- Von außen über IPv6 erreichbar: KiraPortal meldet seine wechselnde Adresse selbst bei Strato
+- Anleitung für FRITZ!Box und Strato
 
 ### 0.1.1
 

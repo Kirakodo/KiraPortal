@@ -95,6 +95,14 @@ class KiraPortalPanel extends HTMLElement {
     else if (!d.laeuft) s.append(el("p", { textContent: "Ausgeschaltet. Niemand kommt auf die Webseite." }));
     else if (d.https) s.append(el("p", { className: "gut", textContent: `Läuft mit https auf Port ${e.port}.` }));
     else s.append(el("p", { textContent: `Läuft ohne Zertifikat auf Port ${e.port}. So geht es nur zu Hause${e.proxy ? " oder über den eingetragenen Proxy" : ""}. Von außen braucht es https.` }));
+    if (d.laeuft && e.domain) {
+      const y = d.dyndns;
+      const [art, text] = !y.adresse ? ["fehler", "Home Assistant hat keine öffentliche IPv6-Adresse. So ist das Portal von außen nicht erreichbar."]
+        : y.fehler ? ["fehler", y.fehler]
+        : !y.passwort ? ["", "Für die Domain fehlt noch das DynDNS-Passwort von Strato."]
+        : y.gemeldet ? ["gut", `${e.domain} ist bei Strato auf ${y.adresse} gemeldet.`] : ["", "Die Adresse wird gleich bei Strato gemeldet."];
+      s.append(el("p", { className: art, textContent: text }));
+    }
     return s;
   }
 
@@ -126,21 +134,27 @@ class KiraPortalPanel extends HTMLElement {
   _technik() {
     const d = this._d, e = d.einst, felder = {};
     // Halb ausgefüllte Felder stehen lassen, wenn nebenan ein Schalter umgelegt wird
-    const stand = JSON.stringify([{ ...e, an: 0 }, d.live_fehler]);
+    const stand = JSON.stringify([{ ...e, an: 0 }, d.live_fehler, d.dyndns.passwort]);
     if (stand === this._technikStand) return this._technikFeld;
     this._technikStand = stand;
     const feld = (name, titel, hilfe = "") => {
       felder[name] = el("input", { value: e[name], spellcheck: false, autocomplete: "off", type: name === "port" ? "number" : "text" });
       return el("label", { className: "feld" }, titel, felder[name], hilfe ? el("span", { textContent: hilfe }) : null);
     };
+    // Das gespeicherte Passwort kommt nie zurück in den Browser
+    const passwort = el("input", { type: "password", autocomplete: "new-password", placeholder: d.dyndns.passwort ? "gespeichert" : "" });
     const form = el("form", { noValidate: true, onsubmit: (ev) => {
       ev.preventDefault();
       const neu = Object.fromEntries(Object.entries(felder).map(([k, f]) => [k, k === "port" ? Number(f.value) : f.value.trim()]));
+      if (passwort.value) neu.dyndns_passwort = passwort.value;
+      passwort.value = "";
       this._ruf("setzen", { neu });
     } },
       feld("live", "Adresse der Live-Seite", "Für Positionen unterwegs, zum Beispiel https://devsven.de/ThinkKira/Live?k=…"),
       d.live_fehler ? el("p", { className: "fehler", textContent: d.live_fehler }) : null,
-      feld("port", "Port"), feld("zertifikat", "Zertifikat"), feld("schluessel", "Schlüssel zum Zertifikat"),
+      feld("domain", "Domain", "KiraPortal meldet dafür seine IPv6-Adresse bei Strato. Leer: nichts melden."),
+      el("label", { className: "feld" }, "DynDNS-Passwort von Strato", passwort),
+      feld("port", "Port", "Von außen ohne Portnummer erreichbar: 443"), feld("zertifikat", "Zertifikat"), feld("schluessel", "Schlüssel zum Zertifikat"),
       feld("proxy", "Vertrauter Proxy", "Nur ausfüllen, wenn ein Proxy wie Nginx davor steht, zum Beispiel 172.30.33.0/24"),
       el("button", { className: "knopf", textContent: "Speichern" }));
     return (this._technikFeld = el("section", {}, el("h2", { textContent: "Einstellungen" }), form));

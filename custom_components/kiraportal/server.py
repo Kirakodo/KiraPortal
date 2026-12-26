@@ -27,6 +27,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
+from .dyndns import DynDns
 
 _LOGGER = logging.getLogger(__name__)
 _WEB = Path(__file__).parent / "web"
@@ -71,6 +72,7 @@ class Portal:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.daten = Daten(hass)
+        self.dyndns = DynDns(hass, lambda: self.einst, self._sichern)
         self.einst: dict[str, Any] = deepcopy(VORGABE)
         self.sitzungen: dict[str, dict[str, Any]] = {}
         self.fehler = ""
@@ -89,18 +91,25 @@ class Portal:
         d = await self._store.async_load() or {}
         self.einst |= d.get("einst", {})
         self.sitzungen = d.get("sitzungen", {})
+        self.dyndns.gemeldet = d.get("dyndns", {})
 
     def _inhalt(self) -> dict[str, Any]:
-        return {"einst": self.einst, "sitzungen": self.sitzungen}
+        return {"einst": self.einst, "sitzungen": self.sitzungen, "dyndns": self.dyndns.gemeldet}
+
+    async def _sichern(self) -> None:
+        await self._store.async_save(self._inhalt())
 
     async def aendern(self, neu: dict[str, Any]) -> None:
         """Geprüfte Einstellungen übernehmen. Der Server startet nur neu, wenn sich an ihm etwas ändert."""
         alt = {k: self.einst[k] for k in ("an", "port", "zertifikat", "schluessel")}
+        dyn = (self.einst["domain"], self.einst["dyndns_passwort"])
         self.einst |= neu
-        await self._store.async_save(self._inhalt())
+        await self._sichern()
         if alt != {k: self.einst[k] for k in alt}:
             await self.stoppen()
             await self.starten()
+        elif self._runner and dyn != (self.einst["domain"], self.einst["dyndns_passwort"]):
+            await self.dyndns.starten()
 
     # ----- Ein und aus
     @property
@@ -154,8 +163,10 @@ class Portal:
                 return
             self._runner = runner
             self._uhr = async_track_time_interval(self.hass, self._erneuern, timedelta(hours=12))
+        await self.dyndns.starten()
 
     async def stoppen(self) -> None:
+        self.dyndns.stoppen()
         async with self._umbau:
             if self._uhr:
                 self._uhr()

@@ -18,5 +18,7 @@ VORGABE: dict[str, Any] = {
     "schluessel": "/ssl/privkey.pem",
     "proxy": "",
     "live": "",
+    "domain": "",
+    "dyndns_passwort": "",
     "benutzer": {},
 }
