@@ -68,28 +68,96 @@ Viele Anschlüsse haben keine eigene IPv4-Adresse mehr. Zeigt der Router eine Ad
 
 Die wechselnde Adresse verwaltet allein die FRITZ!Box über MyFRITZ!. Ihr normales DynDNS reicht dafür nicht: Es meldet die IPv6-Adresse der FRITZ!Box, nicht die von Home Assistant.
 
-**KiraPortal**
+### 1. KiraPortal vorbereiten
 
-1. Unter **Einstellungen** als **Port** 443 eintragen, speichern und das Portal einschalten.
+1. In Home Assistant **Einstellungen → System → Netzwerk** öffnen. Bei **IPv6** muss **Automatisch** stehen.
+2. Links im Menü **KiraPortal** öffnen und nach unten zu **Einstellungen** gehen.
+3. Bei **Port** `443` eintragen und **Speichern** drücken.
+4. Oben den Schalter **Portal** einschalten. Darunter steht „Läuft ohne Zertifikat auf Port 443“. Das ist jetzt noch richtig so.
 
-**FRITZ!Box**
+### 2. MyFRITZ! einschalten
 
-2. **Internet → MyFRITZ!-Konto**: anmelden, falls noch nicht geschehen.
-3. **Internet → Freigaben → Portfreigaben → Gerät für Freigaben hinzufügen**: Home Assistant auswählen und die vorgeschlagene IPv6 Interface-ID stehen lassen.
-4. Zwei neue **MyFRITZ!-Freigaben** anlegen: **HTTP-Server** (Port 80, für das Zertifikat) und **HTTPS-Server** (Port 443, Portal). Port 8123 nicht freigeben, auch nicht das ganze Gerät.
-5. Die FRITZ!Box zeigt danach eine Adresse wie `homeassistant.abc123.myfritz.net`. Diese kopieren, ohne `https://` und ohne Port.
+1. Zu Hause im Browser `http://fritz.box` öffnen und anmelden.
+2. Links **Internet → MyFRITZ!-Konto** anklicken.
+3. Steht dort schon eine Adresse mit `myfritz.net`, weiter mit Teil 3. Sonst die E-Mail-Adresse eintragen, **Übernehmen** drücken und den Link in der E-Mail von MyFRITZ! bestätigen.
 
-**Strato**
+### 3. Zwei Freigaben in der FRITZ!Box
 
-6. Eine Subdomain anlegen, zum Beispiel `portal.deine-domain`. Die Hauptdomain selbst kann bei Strato keinen CNAME bekommen.
-7. **Domains → Domainverwaltung → Subdomains anzeigen → Subdomain → DNS-Verwaltung → CNAME-Record → verwalten**: die Adresse aus Schritt 5 eintragen. Für diese Subdomain darf kein DynDNS an sein.
+Gerät auswählen:
 
-**Zertifikat**
+1. Links **Internet → Freigaben** anklicken, oben den Reiter **Portfreigaben**.
+2. Unten **Gerät für Freigaben hinzufügen** drücken. Steht Home Assistant schon in der Liste, stattdessen dort auf den Stift drücken.
+3. Bei **Gerät** Home Assistant auswählen, meist heißt es `homeassistant`. Die Felder für IP-Adresse und **IPv6 Interface-ID** füllen sich von selbst. Nichts daran ändern.
+4. Diese beiden Häkchen **nicht** setzen: „Selbstständige Portfreigaben … erlauben“ und „Dieses Gerät komplett für den Internetzugriff über IPv6 freigeben (Exposed Host)“.
 
-8. **Einstellungen → Apps → App installieren → Let's Encrypt**. Unter **Konfiguration** die Subdomain und E-Mail-Adresse eintragen, Challenge **http** lassen, speichern und die App starten. Im Protokoll steht, ob es geklappt hat. Die App beendet sich danach von selbst.
-9. In KiraPortal das Portal aus- und wieder einschalten. Dort steht dann „Läuft mit https“.
-10. Das Zertifikat gilt 90 Tage. Damit es sich erneuert, eine Automation anlegen: Auslöser **Zeit** 03:00 Uhr, Aktion **App starten** → **Let's Encrypt**. KiraPortal übernimmt das neue Zertifikat selbst.
-11. Mit dem Handy ohne WLAN `https://portal.deine-domain` öffnen.
+Erste Freigabe, für das Zertifikat:
+
+5. **Neue Freigabe** drücken.
+6. Oben **MyFRITZ!-Freigabe** auswählen, nicht „Portfreigabe“.
+7. Bei **Anwendung** **HTTP-Server** auswählen. Port 80 gehört fest dazu.
+8. **Verzeichnis** leer lassen. Gibt es ein Häkchen **Freigabe aktivieren**, muss es gesetzt sein.
+9. **OK** drücken.
+
+Zweite Freigabe, für das Portal:
+
+10. Noch einmal **Neue Freigabe** drücken und **MyFRITZ!-Freigabe** auswählen.
+11. Bei **Anwendung** **HTTPS-Server** auswählen. Port 443 gehört fest dazu.
+12. Darunter steht die **MyFRITZ!-Adresse**, zum Beispiel `https://homeassistant.abc123.myfritz.net`. Den Teil ohne `https://` und ohne alles hinter `.net` kopieren, also `homeassistant.abc123.myfritz.net`. Der Name deines Geräts muss vorne stehen.
+13. **OK** drücken.
+
+Speichern:
+
+14. Unten **Übernehmen** (oder **OK**) drücken. Fragt die FRITZ!Box nach einer Bestätigung, am Telefon oder per Taste bestätigen.
+15. In der Liste stehen jetzt bei Home Assistant zwei Freigaben. Port 8123 darf nicht dabei sein.
+
+### 4. Subdomain bei Strato
+
+Die Hauptdomain selbst kann bei Strato nicht auf MyFRITZ! zeigen, deshalb eine Subdomain. Im Beispiel heißt sie `portal`.
+
+Anlegen:
+
+1. Im Strato Kunden-Login anmelden und **Domains** anklicken.
+2. Bei der Domain auf das **Zahnrad** drücken.
+3. **Webserver** anklicken, den Namen `portal` eintragen und unten rechts **Subdomain anlegen** drücken.
+
+Auf die FRITZ!Box zeigen lassen:
+
+4. Zurück zu **Domains → Domainverwaltung**.
+5. Unter der Domain den Pfeil neben **Subdomains anzeigen** drücken und `portal` anklicken.
+6. **DNS-Verwaltung** aufklappen.
+7. Bei **CNAME-Record** auf **verwalten** drücken.
+8. Die Adresse aus Teil 3, Schritt 12 eintragen: ohne `https://`, ohne `/`.
+9. Das Häkchen beim Hinweistext setzen und die Einstellung speichern.
+
+Für diese Subdomain darf kein anderer DNS-Eintrag und kein DynDNS eingerichtet sein. Bis der Eintrag überall gilt, können laut Strato bis zu 24 Stunden vergehen, oft geht es schneller.
+
+### 5. Zertifikat holen
+
+1. In Home Assistant **Einstellungen → Apps → App installieren** öffnen, nach `Let's Encrypt` suchen, anklicken und **Installieren** drücken.
+2. Oben den Reiter **Konfiguration** öffnen.
+3. Bei **Domains** `portal.deine-domain` eintragen und mit Enter bestätigen.
+4. Bei **Email** die eigene E-Mail-Adresse eintragen.
+5. **Private Key File** (`privkey.pem`), **Certificate File** (`fullchain.pem`) und **Challenge** (`http`) so lassen und **Speichern** drücken.
+6. Im Reiter **Info** auf **Starten** drücken.
+7. Nach etwa einer Minute den Reiter **Protokoll** öffnen. Steht dort „Successfully received certificate“, hat es geklappt. Die App beendet sich danach von selbst, das ist richtig.
+8. **KiraPortal** öffnen, den Schalter **Portal** aus- und wieder einschalten. Jetzt steht dort „Läuft mit https auf Port 443“.
+
+Meldet das Protokoll einen Fehler, gilt der Eintrag bei Strato meist noch nicht. Später noch einmal starten, aber nicht öfter als ein paar Mal pro Stunde, sonst sperrt Let's Encrypt für eine Weile.
+
+### 6. Zertifikat automatisch erneuern
+
+Das Zertifikat gilt 90 Tage.
+
+1. **Einstellungen → Automationen & Szenen → Automation erstellen → Neue Automation erstellen**.
+2. **Auslöser hinzufügen → Zeit**, `03:00` eintragen.
+3. **Aktion hinzufügen**, nach **App starten** suchen und **Let's Encrypt** auswählen.
+4. **Speichern**. KiraPortal übernimmt das neue Zertifikat von selbst.
+
+### 7. Testen
+
+Am Handy das WLAN ausschalten und `https://portal.deine-domain` öffnen. Es erscheint die Anmeldung von KiraPortal.
+
+### Andere Fälle
 
 **Mit öffentlicher IPv4** gehen dieselben Schritte, nur meldet der Router die Adresse per DynDNS und leitet 80 und 443 weiter.
 
