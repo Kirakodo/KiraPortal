@@ -142,6 +142,8 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       this._echt = await fetch('/local/lichtvorhang-szenen/namen.json').then((a) => (a.ok ? a.json() : {})).catch(() => ({}));
       await this._planHolen();
       this._wege(); this._alt = ''; this._stand(); this._listen();
+      // Kurz nach einem Neustart fehlt noch etwas: von selbst nachladen
+      if ((d.status !== 'fulfilled' || brett.status !== 'fulfilled') && (this._mal = (this._mal || 0) + 1) < 20) setTimeout(() => this.isConnected && this._holen(), 6000);
     }
 
     _bauen() {
