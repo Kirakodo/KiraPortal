@@ -282,6 +282,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.20.0
+
+- Die Liste „Einkaufszettel“ in Google Tasks und die Einkaufsliste in Grocy bleiben in beide Richtungen gleich
+
 ### 0.19.1
 
 - Text Wort für Wort steht 3 Sekunden je Bild und lässt sich so besser lesen
