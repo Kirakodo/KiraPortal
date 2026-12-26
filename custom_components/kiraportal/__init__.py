@@ -8,7 +8,7 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
@@ -24,6 +24,7 @@ from .server import Portal
 from .unterseiten import Unterseiten
 
 _KARTEN = ("symbol.js", "ablaeufe.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js")
+_PLATTFORMEN = (Platform.TODO,)
 
 type KiraPortalEntry = ConfigEntry[Portal]
 
@@ -72,10 +73,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
     await portal.ablaeufe.starten(portal.vorhang.grosse_szenen)
     await portal.starten()
+    await hass.config_entries.async_forward_entry_setups(entry, _PLATTFORMEN)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool:
+    if not await hass.config_entries.async_unload_platforms(entry, _PLATTFORMEN):
+        return False
     frontend.async_remove_panel(hass, DOMAIN)
     await entry.runtime_data.ablaeufe.stoppen()
     await entry.runtime_data.sender.stoppen()

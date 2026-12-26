@@ -133,6 +133,8 @@ Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assist
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-bestand` für Dashboards in Home Assistant. Dort sehen sie Administratoren und alle, denen die Seite im Portal freigegeben ist.
 
+Ist die Seite eingeschaltet, gibt es die Einkaufsliste auch als Aufgabenliste `todo.einkaufsliste` in Home Assistant, zum Beispiel für Sprachassistenten. Beides ist dieselbe Liste in Grocy. „2 Milch“ oder „Milch (2)“ setzt bei einem bekannten Produkt die Menge, alles andere wird eine Notiz.
+
 **Vollständiges Grocy öffnen** unter „Mehr“ führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
 
 - Trage in der App unter **Konfiguration** bei `grocy_ingress_user` einen **vorhandenen** Grocy-Benutzer ein. Dann braucht niemand eine zweite Anmeldung. Einen unbekannten Namen legt Grocy als neuen Benutzer an.
