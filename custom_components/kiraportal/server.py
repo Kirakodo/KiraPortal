@@ -34,6 +34,7 @@ from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
 from .live_seiten import LiveSeiten
+from .unterseiten import Unterseiten
 
 _LOGGER = logging.getLogger(__name__)
 _WEB = Path(__file__).parent / "web"
@@ -91,6 +92,7 @@ class Portal:
         self.haus = Haus(hass)
         self.ha_apps = HaApps(hass)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
+        self.unterseiten = Unterseiten(hass)
         self.protokoll: list[dict[str, Any]] = []
         self.zertifikat: dict[str, Any] = {}
         self.einst: dict[str, Any] = deepcopy(VORGABE)
@@ -184,6 +186,8 @@ class Portal:
             for seite in APPS:
                 app.router.add_get("/api/" + seite, self._ha_app)
             app.router.add_get("/api/{seite:lp-[a-z0-9]+}", self._live_seite)
+            app.router.add_get("/api/{seite:us-[a-z0-9]+}", self._unterseite)
+            app.router.add_get("/api/{seite:us-[a-z0-9]+}/{nr:[0-9]{1,3}}", self._unterseite)
             app.router.add_route("GET", _HOOK + "{key}", self._hook)
             app.router.add_route("POST", _HOOK + "{key}", self._hook)
             app.router.add_route("*", PFAD + "{marke}/{rest:.*}", self._ha_app_inhalt)
@@ -323,6 +327,7 @@ class Portal:
         """Alle eingeschalteten Seiten und Apps. Was hier fehlt, sieht niemand."""
         seiten = {s: {"titel": t} for s, t in SEITEN.items() if s in self.einst["aktiv"]}
         seiten |= {s["id"]: {"titel": s["titel"]} for s in self.einst["live_seiten"] if s["an"]}
+        seiten |= {s["id"]: {"titel": s["titel"], "bild": s["bild"]} for s in self.einst["unterseiten"] if s["an"]}
         seiten |= {a["id"]: {"titel": a["titel"], "url": a["url"]} for a in self.einst["apps"] if a["an"]}
         platz = {s: i for i, s in enumerate(self.einst["reihenfolge"])}
         return dict(sorted(seiten.items(), key=lambda x: platz.get(x[0], len(platz))))
@@ -546,6 +551,14 @@ class Portal:
         seite = r.match_info["seite"]
         await self._wer(r, seite)
         return web.json_response({"jetzt": int(time.time()), "geraete": self.live_seiten.karte(seite)})
+
+    async def _unterseite(self, r: web.Request) -> web.Response:
+        i, nr = r.match_info["seite"], r.match_info.get("nr")
+        await self._wer(r, i)
+        seite = next((s for s in self.einst["unterseiten"] if s["id"] == i), None)
+        if seite is None:
+            raise web.HTTPNotFound
+        return web.json_response(self.unterseiten.inhalt(seite)) if nr is None else await self.unterseiten.datei(seite, int(nr))
 
     async def _hook(self, r: web.Request) -> web.Response:
         return await self.live_seiten.anfrage(r.match_info["key"], r)

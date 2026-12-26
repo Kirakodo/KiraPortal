@@ -40,6 +40,8 @@ VORGABE: dict[str, Any] = {
     ],
     # Eigene Live-Seiten: id, titel, an, key (geheim, Teil der Webhook-Adresse)
     "live_seiten": [],
+    # Eigene Unterseiten: id, titel, bild (Symbol), an, bausteine
+    "unterseiten": [],
     "reihenfolge": [],
     "benutzer": {},  # Freigaben je Benutzer, auch für die eigenen
     # Benutzer nur für das Portal: id -> name, pw (bcrypt). In Home Assistant gibt es sie nicht

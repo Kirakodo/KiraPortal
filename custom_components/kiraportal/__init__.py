@@ -16,6 +16,7 @@ from . import verwaltung
 from .const import DOMAIN
 from .dyndns import DynDnsView
 from .server import Portal
+from .unterseiten import Unterseiten
 
 type KiraPortalEntry = ConfigEntry[Portal]
 
@@ -49,6 +50,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         await portal.stoppen()
         await portal.live_seiten.stoppen()
 
+    await portal.unterseiten.aufraeumen(portal.einst["unterseiten"])
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
     await portal.starten()
     return True
@@ -64,3 +66,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> boo
 async def async_remove_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> None:
     for name in (DOMAIN, DOMAIN + "_live"):
         await Store(hass, 1, name).async_remove()
+    await hass.async_add_executor_job(Unterseiten(hass).alles_loeschen)

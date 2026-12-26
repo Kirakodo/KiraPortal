@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import re
 import secrets
@@ -17,6 +18,7 @@ from .ha_apps import APPS
 from .konten import neue_id, passwort_fehler, verschluesseln
 from .live_seiten import neuer_schluessel
 from .server import Portal
+from .unterseiten import SYMBOLE, baustein, neue_id as neue_unterseite
 
 
 def _proxy(s: str) -> str:
@@ -55,7 +57,7 @@ def _adresse(s: str) -> str:
 
 
 _APP_ID = vol.Match(r"^app-[a-z0-9]{1,20}\Z")
-_EIGENE_ID = vol.Match(r"^(app|lp)-[a-z0-9]{1,20}\Z")
+_EIGENE_ID = vol.Match(r"^(app|lp|us)-[a-z0-9]{1,20}\Z")
 _SEITE = vol.Any(vol.In(SEITEN), vol.All(str, _EIGENE_ID))
 _TITEL = vol.All(str, vol.Strip, vol.Length(min=1, max=40))
 _APP = vol.Schema({
@@ -90,7 +92,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -142,12 +144,13 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
                 **_freigaben(p, ""),
             })
     return {
-        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten")},
+        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten", "unterseiten")},
         "live_seiten": [
             {k: s[k] for k in ("id", "titel", "an")}
             | {"adressen": p.live_seiten.adressen(s["key"], p.einst["adresse"]), "geraete": p.live_seiten.stand(s["id"])}
             for s in p.einst["live_seiten"]
         ],
+        "unterseiten": p.einst["unterseiten"],
         "ordnung": [{"id": s, "titel": x["titel"]} for s, x in p.offen().items()],
         "protokoll": p.protokoll,
         "zertifikat": p.zertifikat if p.https else {},
@@ -304,3 +307,62 @@ async def live_seite(hass: HomeAssistant, verbindung: websocket_api.ActiveConnec
             seiten.remove(s)
     await p.aendern({"live_seiten": seiten})
     verbindung.send_result(msg["id"], await _stand(hass, p))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "kiraportal/unterseite",
+    vol.Required("aktion"): vol.In(("speichern", "schalten", "loeschen")),
+    vol.Optional("seite"): vol.All(str, vol.Match(r"^us-[a-z0-9]{1,20}\Z")),
+    vol.Optional("titel"): _TITEL,
+    vol.Optional("bild"): vol.In(SYMBOLE),
+    vol.Optional("bausteine"): vol.All([baustein], vol.Length(max=50)),
+    vol.Optional("an"): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def unterseite(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Eigene Unterseiten anlegen, ändern, schalten und löschen."""
+    if not (p := _portal(hass, verbindung, msg)):
+        return
+    seiten = [dict(s) for s in p.einst["unterseiten"]]
+    s = next((s for s in seiten if s["id"] == msg.get("seite")), None)
+    if s is None and (msg["aktion"] != "speichern" or "seite" in msg):
+        verbindung.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Unterseite unbekannt")
+        return
+    if msg["aktion"] == "speichern":
+        if not {"titel", "bild", "bausteine"} <= msg.keys() or (s is None and len(seiten) >= 50):
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Name fehlt oder schon 50 Unterseiten")
+            return
+        if s is None:
+            s = {"id": neue_unterseite(), "an": True}
+            seiten.append(s)
+        s |= {k: msg[k] for k in ("titel", "bild", "bausteine")}
+    elif msg["aktion"] == "schalten":
+        s["an"] = msg.get("an", False)
+    else:
+        seiten.remove(s)
+    await p.aendern({"unterseiten": seiten})
+    await p.unterseiten.aufraeumen(seiten)
+    verbindung.send_result(msg["id"], await _stand(hass, p))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/bild", vol.Required("daten"): vol.All(str, vol.Length(max=3_500_000))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def bild(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Ein Bild für eine Unterseite ablegen."""
+    if p := _portal(hass, verbindung, msg):
+        try:
+            verbindung.send_result(msg["id"], {"bild": await p.unterseiten.bild_speichern(msg["daten"])})
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/bild_lesen", vol.Required("bild"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def bild_lesen(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Ein abgelegtes Bild für die Vorschau in der Verwaltung."""
+    if p := _portal(hass, verbindung, msg):
+        roh = await p.unterseiten.bild_lesen(msg["bild"])
+        verbindung.send_result(msg["id"], {"daten": base64.b64encode(roh).decode() if roh else ""})

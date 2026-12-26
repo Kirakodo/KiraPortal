@@ -37,6 +37,12 @@
     raeume: "M14 14.500V5a2.500 2.500 0 0 0-5 0v9.500a4.500 4.500 0 1 0 5 0ZM11.500 9v8M17.500 6h3M17.500 10h3",
     kalender: "M4 6h16v14H4zM4 10.500h16M8 3.500V8M16 3.500V8",
     listen: "M10 6h10M10 12h10M10 18h10M4 6l1.200 1.200L7.500 5M4 12l1.200 1.200L7.500 11M4 18l1.200 1.200L7.500 17",
+    info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.500M12 7.500v.01",
+    notiz: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
+    foto: "M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500v.01",
+    kamera: "M3 7h12v10H3zM15 10.500l6-3v9l-6-3",
+    herz: "M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20Z",
+    stern: "M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8Z",
     app: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   };
   function symbol(id) {
@@ -84,7 +90,7 @@
       },
     },
       el("img", { src: "/logo.svg", alt: "" }), el("h1", { textContent: "KiraPortal" }),
-      el("p", { textContent: "Anmelden wie in Home Assistant" }),
+      el("p", { textContent: "Melde dich mit deinem Namen an" }),
       el("label", {}, "Name", name), el("label", {}, "Passwort", pw), codeZeile, fehler, knopf);
     app.replaceChildren(el("div", { className: "login" }, form));
     name.focus();
@@ -97,7 +103,7 @@
     const main = el("main");
     const nav = el("nav");
     menue = () => nav.replaceChildren(...[{ id: "start", titel: "Start" }, ...ich.seiten.filter((s) => art(s.id))].map((s) =>
-      el("button", { type: "button", "data-seite": s.id, "aria-current": s.id === seite ? "page" : "false", onclick: () => gehe(s.id) }, symbol(s.id), s.titel)));
+      el("button", { type: "button", "data-seite": s.id, "aria-current": s.id === seite ? "page" : "false", onclick: () => gehe(s.id) }, symbol(s.bild || s.id), s.titel)));
     gehe = (id) => zeigen(id, main, nav);
     menue();
     app.replaceChildren(
@@ -122,8 +128,9 @@
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
   };
-  // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte
-  const art = (id) => id.startsWith("lp-") ? SEITEN.live : Object.hasOwn(SEITEN, id) ? SEITEN[id] : null;
+  // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
+  const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
+  const art = (id) => id.startsWith("lp-") ? SEITEN.live : id.startsWith("us-") ? UNTERSEITE : Object.hasOwn(SEITEN, id) ? SEITEN[id] : null;
   function zeigen(id, main, nav) {
     clearInterval(takt);
     const nr = ++aufbau;
@@ -175,6 +182,7 @@
 
   function kurzText(id, k = {}) {
     if (id === "live" || id.startsWith("lp-")) return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
+    if (id.startsWith("us-")) return "Ansehen";
     if (id === "auto") return `${k.zahl} von ${k.alle} auf der Karte`;
     if (id === "grocy") return "Vorräte und Einkauf in Grocy";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
@@ -194,7 +202,7 @@
       nachricht.hidden = !d.nachricht;
       if (JSON.stringify(d.seiten) !== JSON.stringify(ich.seiten)) { ich.seiten = d.seiten; menue(); }
       feld.replaceChildren(...d.seiten.map((s) => {
-        const innen = [el("span", { className: "bild" }, symbol(s.id)), el("b", { textContent: s.titel })];
+        const innen = [el("span", { className: "bild" }, symbol(s.bild || s.id)), el("b", { textContent: s.titel })];
         if (s.url) return el("a", { className: "kachel", href: s.url, target: "_blank", rel: "noopener noreferrer" }, ...innen, el("small", { textContent: "Öffnet einen neuen Tab" }));
         return el("button", { type: "button", className: "kachel" + (d.kurz[s.id]?.sos?.length ? " sos" : ""), onclick: () => gehe(s.id) }, ...innen,
           el("small", { textContent: kurzText(s.id, d.kurz[s.id]) }));
@@ -250,12 +258,69 @@
       l.punkte.length ? el("ul", { className: "punkte" }, ...l.punkte.map((p) => el("li", { textContent: p }))) : el("p", { textContent: "Nichts offen." }))) : [leer("Noch keine Liste ausgewählt.")]));
   }
 
+  // ----- Eigene Unterseiten
+  function unterseiteBauen(main, id) {
+    const feld = el("div", { className: "spalte" });
+    main.append(feld);
+    let stand = "", neu = [];
+    const wert = (w) => w.art === "zahl" ? `${Number(w.wert).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${w.einheit}`
+      : w.art === "zeit" ? `${tagName(datum(w.wert))}, ${uhr(datum(w.wert))}` : `${w.wert} ${w.einheit}`;
+    // Je Baustein: Aufbau und, wenn sich etwas ändern kann, was bei neuen Daten passiert
+    const bauen = {
+      text: (b) => [el("p", { className: "text", textContent: b.text })],
+      bild: (b) => [el("img", { className: "foto", src: `/api/${id}/${b.nr}?v=${b.bild}`, alt: b.titel, loading: "lazy" })],
+      link: (b) => [el("a", { className: "haupt knopf", href: b.url, ...(b.url.startsWith("https:") ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, b.titel || b.url.replace(/^(https:\/\/|tel:|mailto:)/, ""))],
+      werte: () => {
+        const liste = el("ul", { className: "daten" });
+        return [liste, (b) => liste.replaceChildren(...(b.werte.length ? b.werte.map((w) => el("li", {}, el("span", { textContent: w.name }), el("b", { textContent: wert(w).trim() }))) : [leer("Keine Daten.")]))];
+      },
+      karte: () => {
+        const kasten = el("div", { className: "kartenfeld" });
+        let karte, ebene, gepasst = false;
+        return [kasten, (b) => {
+          if (!karte) { karte = karteBauen(kasten); ebene = L.layerGroup().addTo(karte); }
+          ebene.clearLayers();
+          b.orte.forEach((o, i) => marke(ebene, o.ort, o.name, FARBEN[i % FARBEN.length]));
+          if (!gepasst && b.orte.length) { gepasst = true; einpassen(karte, b.orte.map((o) => o.ort)); }
+        }];
+      },
+      kamera: (b) => {
+        const bild = el("img", { className: "foto", alt: b.titel || "Kamera", onerror: () => { bild.hidden = true; weg.hidden = false; }, onload: () => { bild.hidden = false; weg.hidden = true; } });
+        const weg = el("p", { textContent: "Die Kamera liefert gerade kein Bild.", hidden: true });
+        return [el("div", {}, bild, weg), () => { bild.src = `/api/${id}/${b.nr}?t=${Date.now()}`; }];
+      },
+    };
+    return ({ bausteine }) => {
+      const jetzt = JSON.stringify(bausteine.map(({ werte, orte, ...fest }) => fest));
+      if (jetzt !== stand) {
+        stand = jetzt;
+        const teile = bausteine.map((b) => bauen[b.art](b));
+        neu = teile.map((t) => t[1]);
+        feld.replaceChildren(...teile.map((t, i) => el("section", { className: "karte" }, bausteine[i].titel && bausteine[i].art !== "link" ? el("h2", { textContent: bausteine[i].titel }) : null, t[0])));
+        if (!bausteine.length) feld.append(leer("Hier steht noch nichts."));
+      }
+      bausteine.forEach((b, i) => neu[i]?.(b));
+    };
+  }
+
+  // ----- Karten
+  function karteBauen(feld) {
+    const karte = L.map(feld).setView([51.2, 10.4], 6);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(karte);
+    return karte;
+  }
+  function marke(ebene, ort, name, farbe, sos = false) {
+    L.circleMarker(ort, { radius: sos ? 12 : 9, weight: 3, color: "#fff", fillColor: farbe, fillOpacity: 1 }).addTo(ebene)
+      .bindTooltip(((sos ? "SOS " : "") + name).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]),
+        { permanent: true, direction: "top", offset: [0, -10], className: "schild" + (sos ? " sos" : "") });
+  }
+  const einpassen = (karte, orte) => orte.length === 1 ? karte.setView(orte[0], 15) : karte.fitBounds(L.latLngBounds(orte).pad(0.3));
+
   // ----- Live-Karte
   function liveBauen(main) {
     const feld = el("div", { id: "karte" }), liste = el("div", { className: "liste" });
     main.append(el("div", { className: "live" }, feld, liste));
-    const karte = L.map(feld).setView([51.2, 10.4], 6);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(karte);
+    const karte = karteBauen(feld);
     const ebene = L.layerGroup().addTo(karte);
     let gepasst = false;
     return ({ jetzt, geraete }) => {
@@ -266,9 +331,7 @@
         if (g.ort) {
           orte.push(g.ort);
           if (g.weg?.length > 1) L.polyline(g.weg, { color: farbe, weight: 4, opacity: 0.6 }).addTo(ebene);
-          L.circleMarker(g.ort, { radius: sos ? 12 : 9, weight: 3, color: "#fff", fillColor: farbe, fillOpacity: 1 }).addTo(ebene)
-            .bindTooltip(((sos ? "SOS " : "") + g.name).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]),
-              { permanent: true, direction: "top", offset: [0, -10], className: "schild" + (sos ? " sos" : "") });
+          marke(ebene, g.ort, g.name, farbe, sos);
         }
         const punkt = el("span", { className: "punkt" });
         if (g.ort) punkt.style.background = farbe;
@@ -279,7 +342,7 @@
       if (!geraete.length) liste.append(el("p", { className: "leer", textContent: "Hier ist noch nichts freigegeben." }));
       if (!gepasst && orte.length) {
         gepasst = true;
-        orte.length === 1 ? karte.setView(orte[0], 15) : karte.fitBounds(L.latLngBounds(orte).pad(0.3));
+        einpassen(karte, orte);
       }
     };
   }

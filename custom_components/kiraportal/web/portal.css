@@ -115,3 +115,15 @@ ul { list-style: none; margin: 14px 0 0; padding: 0; }
 
 /* App aus Home Assistant */
 iframe.app { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+
+/* Eigene Unterseiten */
+.karte p.text { font-size: 1rem; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.karte h2 + .text, .karte h2 + .foto, .karte h2 + div { margin-top: 10px; }
+.foto { display: block; width: 100%; height: auto; border-radius: 10px; }
+.knopf { display: grid; place-items: center; padding: 10px 16px; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.daten { margin: 6px 0 0; }
+.daten li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid #222a36; }
+.daten li:first-child { border-top: 0; }
+.daten span { min-width: 0; overflow-wrap: anywhere; color: var(--leise); }
+.daten b { font: 500 .95rem var(--mono); text-align: right; overflow-wrap: anywhere; }
+.kartenfeld { height: 320px; border-radius: 10px; background: var(--tief); z-index: 0; }

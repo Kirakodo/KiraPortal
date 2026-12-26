@@ -25,7 +25,18 @@ const SEITE = {
   kalender: ["mdi:calendar", "Termine der nächsten 14 Tage"],
   listen: ["mdi:format-list-checks", "Einkauf und Aufgaben"],
 };
-const REITER = { uebersicht: "Übersicht", seiten: "Seiten", live: "Live-Seiten", benutzer: "Benutzer", einstellungen: "Einstellungen" };
+// Zeichen für eigene Unterseiten, die Namen kennt auch das Portal
+const SYMBOLE = {
+  info: ["mdi:information-outline", "Info"], notiz: ["mdi:note-text-outline", "Notiz"], start: ["mdi:home-outline", "Haus"], live: ["mdi:map-marker-outline", "Ort"],
+  foto: ["mdi:image-outline", "Foto"], kamera: ["mdi:video-outline", "Kamera"], herz: ["mdi:heart-outline", "Herz"], stern: ["mdi:star-outline", "Stern"],
+  auto: ["mdi:car", "Auto"], wetter: ["mdi:weather-cloudy", "Wetter"], familie: ["mdi:account-group-outline", "Familie"], raeume: ["mdi:thermometer", "Temperatur"],
+  kalender: ["mdi:calendar-blank-outline", "Kalender"], listen: ["mdi:format-list-checks", "Liste"], grocy: ["mdi:cart-outline", "Einkauf"], app: ["mdi:open-in-new", "Link"],
+};
+const BAUSTEINE = {
+  text: ["mdi:text", "Text"], bild: ["mdi:image-outline", "Bild"], link: ["mdi:link-variant", "Link"],
+  werte: ["mdi:gauge", "Werte"], karte: ["mdi:map-outline", "Karte"], kamera: ["mdi:video-outline", "Kamera"],
+};
+const REITER = { uebersicht: "Übersicht", seiten: "Seiten", eigene: "Eigene Seiten", live: "Live-Seiten", benutzer: "Benutzer", einstellungen: "Einstellungen" };
 
 class KiraPortalPanel extends HTMLElement {
   set hass(h) {
@@ -98,6 +109,19 @@ class KiraPortalPanel extends HTMLElement {
       .seite small { display: block; color: var(--secondary-text-color); line-height: 1.35; }
       .seite ha-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
       .seite.an ha-icon { color: #2dd4bf; background: color-mix(in srgb, #2dd4bf 16%, transparent); }
+      textarea { width: 100%; min-height: 120px; padding: 10px 12px; font: inherit; font-size: 16px; line-height: 1.45; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; resize: vertical; }
+      .symbole { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+      .symbole button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--divider-color); border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+      .symbole button[aria-pressed=true] { border-color: #2dd4bf; color: #2dd4bf; background: color-mix(in srgb, #2dd4bf 16%, transparent); }
+      .wahl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+      .wahl button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 10px; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+      .treffer { display: grid; margin: 4px 0; border: 1px solid var(--divider-color); border-radius: 8px; overflow: hidden; }
+      .treffer:empty { display: none; }
+      .treffer button { padding: 10px 12px; text-align: left; border: 0; border-bottom: 1px solid var(--divider-color); background: none; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+      .treffer button:last-child { border-bottom: 0; }
+      .treffer small { display: block; color: var(--secondary-text-color); }
+      .vorschau { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; margin: 8px 0; }
+      .vorschau:not([src]) { display: none; }
       :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
       .feld:not(.nah) { font-size: 14px; color: var(--secondary-text-color); }
       label.feld, div.feld:not(.nah) { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--secondary-text-color); }
@@ -146,6 +170,7 @@ class KiraPortalPanel extends HTMLElement {
     return {
       uebersicht: () => [this._portal(), this._stand(), this._anmeldungen()],
       seiten: () => [this._seiten(), this._ordnung(), this._apps()],
+      eigene: () => this._entwurf ? [this._editorFeld] : [this._unterseiten()],
       live: () => [this._live()],
       benutzer: () => [this._neuerBenutzer(), this._leute(true), this._leute(false)].filter(Boolean),
       einstellungen: () => this._technik(),
@@ -269,6 +294,106 @@ class KiraPortalPanel extends HTMLElement {
       } }, el("label", { className: "feld" }, "Name", titel), el("label", { className: "feld" }, "Adresse", url),
         el("button", { className: "knopf", textContent: "App hinzufügen" })));
     return (this._appsFeld = s);
+  }
+
+  _unterseiten() {
+    const d = this._d;
+    const s = el("section", {}, el("h2", { textContent: "Eigene Seiten" }),
+      el("p", { textContent: "Baue dir Seiten aus Texten, Bildern, Links, Werten, Karten und Kameras. Danach unter „Benutzer“ freigeben." }));
+    for (const x of d.unterseiten) s.append(el("div", { className: "seite" + (x.an ? " an" : "") }, el("ha-icon", { icon: SYMBOLE[x.bild][0] }),
+      el("span", {}, x.titel, el("small", { textContent: x.bausteine.length === 1 ? "1 Baustein" : `${x.bausteine.length} Bausteine` })),
+      el("button", { type: "button", className: "knopf leicht", textContent: "Bearbeiten", "aria-label": `${x.titel} bearbeiten`, onclick: () => this._bearbeiten(x) }),
+      schalter(x.an, `Seite ${x.titel}`, (ev) => this._ruf("unterseite", { aktion: "schalten", seite: x.id, an: ev.target.checked }))));
+    s.append(el("div", { style: "margin-top:12px" }, el("button", { type: "button", className: "knopf", textContent: "Neue Seite", onclick: () => this._bearbeiten({ titel: "", bild: "info", bausteine: [] }) })));
+    return s;
+  }
+
+  // Bearbeitet wird eine Kopie. Erst „Speichern“ ändert etwas im Portal
+  _bearbeiten(x) {
+    this._entwurf = x && structuredClone(x);
+    if (x) this._editor();
+    this._malen();
+  }
+
+  _editor() {
+    const x = this._entwurf, b = x.bausteine, neu = () => { this._editor(); this._malen(); };
+    const feld = (name, e, hilfe) => el("label", { className: "feld" }, name, e, hilfe ? el("span", { textContent: hilfe }) : null);
+    const ein = (o, k, mehr = {}) => el("input", { value: o[k] || "", autocomplete: "off", ...mehr, oninput: (ev) => { o[k] = ev.target.value; } });
+    const name = (id) => this._hass.states[id]?.attributes.friendly_name || id;
+    // Entitäten über den Namen suchen, statt ihre Kennung zu tippen
+    const suche = (bereiche, da, dazu) => {
+      const treffer = el("div", { className: "treffer" });
+      const f = el("input", { type: "search", autocomplete: "off", placeholder: "Namen eintippen", oninput: () => {
+        const w = f.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        treffer.replaceChildren(...(w.length ? Object.keys(this._hass.states).filter((i) => (!bereiche || bereiche.includes(i.split(".")[0])) && !da.includes(i)
+          && w.every((t) => (name(i) + " " + i).toLowerCase().includes(t))).slice(0, 12) : []).map((i) =>
+          el("button", { type: "button", onclick: () => { dazu(i); neu(); } }, name(i), el("small", { textContent: i }))));
+      } });
+      return el("div", {}, feld("Hinzufügen", f), treffer);
+    };
+    const gewaehlt = (liste, weg) => liste.map((i) => el("div", { className: "zeile" }, el("span", {}, name(i), el("small", { textContent: i })),
+      el("button", { type: "button", className: "knopf leicht", textContent: "Entfernen", "aria-label": `${name(i)} entfernen`, onclick: () => { weg(i); neu(); } })));
+    const inhalt = {
+      text: (y) => [feld("Text", el("textarea", { value: y.text || "", maxLength: 5000, oninput: (ev) => { y.text = ev.target.value; } }))],
+      bild: (y) => {
+        const bild = el("img", { className: "vorschau", alt: "Vorschau" }), hinweis = el("p", { className: "fehler", hidden: true });
+        if (y.bild) this._hass.callWS({ type: "kiraportal/bild_lesen", bild: y.bild }).then((a) => { if (a.daten) bild.src = "data:image/jpeg;base64," + a.daten; }).catch(() => {});
+        return [bild, hinweis, feld(y.bild ? "Anderes Bild wählen" : "Bild wählen", el("input", { type: "file", accept: "image/*", style: "padding:10px 12px", onchange: async (ev) => {
+          const datei = ev.target.files[0];
+          if (!datei) return;
+          hinweis.hidden = true;
+          try {
+            const daten = await this._verkleinern(datei);
+            y.bild = (await this._hass.callWS({ type: "kiraportal/bild", daten })).bild;
+            bild.src = "data:image/jpeg;base64," + daten;
+          } catch (e) { hinweis.textContent = e.message || "Das Bild lässt sich nicht öffnen."; hinweis.hidden = false; }
+        } }), "Es wird verkleinert. Ort und Kameradaten werden dabei entfernt.")];
+      },
+      link: (y) => [feld("Adresse", ein(y, "url", { spellcheck: false, autocapitalize: "none", placeholder: "https://" }), "Oder tel:+49… zum Anrufen, mailto:… für eine E-Mail")],
+      werte: (y) => [...gewaehlt(y.werte ||= [], (i) => { y.werte = y.werte.filter((w) => w !== i); }), suche(null, y.werte, (i) => y.werte.push(i))],
+      karte: (y) => [...gewaehlt(y.orte ||= [], (i) => { y.orte = y.orte.filter((w) => w !== i); }), suche(["person", "device_tracker", "zone"], y.orte, (i) => y.orte.push(i))],
+      kamera: (y) => [...(y.kamera ? gewaehlt([y.kamera], () => { y.kamera = ""; }) : [suche(["camera"], [], (i) => { y.kamera = i; })]),
+        el("p", { textContent: "Zeigt alle 30 Sekunden ein neues Bild. Jeder mit dieser Seite kann es sehen." })],
+    };
+    const tauschen = (i, j) => { [b[i], b[j]] = [b[j], b[i]]; neu(); };
+    const karten = b.map((y, i) => {
+      const [bild, art] = BAUSTEINE[y.art], nr = `${art} ${i + 1}`;
+      return el("section", {}, el("div", { className: "zeile" }, el("div", { className: "kopf", style: "margin:0" }, el("ha-icon", { icon: bild }), el("h2", { textContent: art })),
+        el("button", { type: "button", className: "pfeil", textContent: "↑", "aria-label": `${nr} nach oben`, disabled: !i, onclick: () => tauschen(i, i - 1) }),
+        el("button", { type: "button", className: "pfeil", textContent: "↓", "aria-label": `${nr} nach unten`, disabled: i === b.length - 1, onclick: () => tauschen(i, i + 1) }),
+        el("button", { type: "button", className: "pfeil", textContent: "✕", "aria-label": `${nr} entfernen`, onclick: () => { b.splice(i, 1); neu(); } })),
+      feld(y.art === "link" ? "Beschriftung" : "Überschrift", ein(y, "titel", { maxLength: 80, placeholder: y.art === "link" ? "" : "Kann leer bleiben" })), ...inhalt[y.art](y));
+    });
+    const meldung = el("p", { className: "fehler", role: "alert", hidden: true });
+    const speichern = async () => {
+      const fehlt = { text: (y) => !y.text?.trim(), bild: (y) => !y.bild, link: (y) => !y.url?.trim(), werte: (y) => !y.werte?.length, karte: (y) => !y.orte?.length, kamera: (y) => !y.kamera };
+      const i = b.findIndex((y) => fehlt[y.art](y)), link = b.find((y) => y.art === "link" && !/^(https:\/\/|tel:|mailto:)/.test(y.url?.trim() || ""));
+      meldung.textContent = !x.titel.trim() ? "Gib der Seite einen Namen." : i >= 0 ? `Baustein ${i + 1} (${BAUSTEINE[b[i].art][1]}) ist noch leer.`
+        : link ? "Die Adresse beim Link muss mit https://, tel: oder mailto: beginnen." : "";
+      meldung.hidden = !meldung.textContent;
+      if (!meldung.hidden) return;
+      if (await this._ruf("unterseite", { aktion: "speichern", ...(x.id ? { seite: x.id } : {}), titel: x.titel.trim(), bild: x.bild, bausteine: b })) this._bearbeiten(null);
+    };
+    this._editorFeld = el("div", { style: "display:grid;gap:16px" },
+      el("section", {}, el("h2", { textContent: x.id ? "Seite bearbeiten" : "Neue Seite" }), feld("Name", ein(x, "titel", { maxLength: 40, placeholder: "Zum Beispiel Notfall-Nummern" })),
+        el("div", { className: "feld" }, "Symbol", el("div", { className: "symbole" }, ...Object.entries(SYMBOLE).map(([k, [icon, titel]]) =>
+          el("button", { type: "button", title: titel, "aria-label": `Symbol ${titel}`, "aria-pressed": String(x.bild === k), onclick: () => { x.bild = k; neu(); } }, el("ha-icon", { icon })))))),
+      ...karten,
+      el("section", {}, el("h2", { textContent: "Baustein hinzufügen" }), el("div", { className: "wahl" }, ...Object.entries(BAUSTEINE).map(([art, [icon, titel]]) =>
+        el("button", { type: "button", "aria-label": `${titel} hinzufügen`, onclick: () => { b.push({ art, titel: "" }); neu(); } }, el("ha-icon", { icon }), titel)))),
+      el("section", {}, meldung, el("div", { className: "knoepfe" }, el("button", { type: "button", className: "knopf", textContent: "Speichern", onclick: speichern }),
+        el("button", { type: "button", className: "knopf leicht", textContent: "Abbrechen", onclick: () => this._bearbeiten(null) }),
+        x.id ? this._sicher("Seite löschen", async () => { if (await this._ruf("unterseite", { aktion: "loeschen", seite: x.id })) this._bearbeiten(null); }) : null)));
+  }
+
+  // Bilder vom Handy sind groß und enthalten oft den Aufnahmeort. Neu gezeichnet bleibt nur das Bild selbst
+  async _verkleinern(datei) {
+    const roh = await createImageBitmap(datei).catch(() => { throw new Error("Das Bild lässt sich nicht öffnen. Nimm ein JPEG oder PNG."); });
+    const f = Math.min(1, 1600 / Math.max(roh.width, roh.height)), c = el("canvas", { width: Math.round(roh.width * f), height: Math.round(roh.height * f) }), g = c.getContext("2d");
+    g.fillStyle = "#131a24";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(roh, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.82).split(",")[1];
   }
 
   // Zweimal drücken statt eines Fensters, damit nichts aus Versehen weg ist

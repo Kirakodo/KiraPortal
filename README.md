@@ -39,9 +39,25 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Räume | Temperatur und Luftfeuchte je Bereich |
 | Kalender | Termine der nächsten 14 Tage |
 | Listen | Offene Punkte aus Einkaufs- und Aufgabenlisten |
+| Eigene Seiten | Was du selbst zusammenstellst: Texte, Bilder, Links, Werte, Karten, Kameras |
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
+
+## Eigene Seiten
+
+Unter **Eigene Seiten → Neue Seite** eine Seite aus Bausteinen zusammenstellen, speichern und danach bei den Benutzern freigeben.
+
+| Baustein | Zeigt |
+| --- | --- |
+| Text | Freier Text mit Absätzen |
+| Bild | Ein Bild vom Gerät. Es wird verkleinert, Ort und Kameradaten werden entfernt |
+| Link | Knopf zu einer Webseite, mit `tel:` zum Anrufen, mit `mailto:` für eine E-Mail |
+| Werte | Beliebige Entitäten aus Home Assistant, nur zum Ansehen |
+| Karte | Personen, Geräte mit Standort und Zonen |
+| Kamera | Das aktuelle Bild einer Kamera, alle 30 Sekunden neu |
+
+Die Bilder liegen im Ordner `kiraportal_bilder` der Konfiguration. Wer eine Seite nicht freigegeben hat, kommt auch nicht an ihre Bilder und Kameras.
 
 ## Eigene Live-Seiten
 
@@ -205,6 +221,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.7.0
+
+- Eigene Seiten aus Bausteinen: Text, Bild, Link, Werte, Karte und Kamera
 
 ### 0.6.0
 
