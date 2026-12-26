@@ -32,6 +32,8 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | --- | --- |
 | Live-Karte | Position, Zeit der Meldung, Akku, SOS |
 | Geräte | Verbunden oder nicht, Akku |
+| Autos | Standort, Tempo, Akku und Adresse aus Traccar |
+| Bestandsliste | Grocy, zum Ansehen und Eintragen |
 | Wetter | Jetzt und die nächsten Tage |
 | Familie | Wer zu Hause ist |
 | Räume | Temperatur und Luftfeuchte je Bereich |
@@ -40,6 +42,23 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
+
+## Autos aus Traccar
+
+1. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Traccar Server**. Host `localhost`, Port `8082` und die Anmeldung aus Traccar.
+2. In KiraPortal die Seite **Autos** einschalten und darunter die Autos auswählen.
+
+Tempo, Adresse und Akku erscheinen, wenn du beim Auto die Entitäten dafür einschaltest. Traccar selbst bleibt zu Hause.
+
+## Bestandsliste mit Grocy
+
+Die Seite öffnet die App Grocy, die in Home Assistant läuft. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
+
+- Wer die Seite sieht, kann in Grocy alles, was sein Grocy-Benutzer darf. Lege in Grocy für jeden einen eigenen Benutzer mit passenden Rechten an.
+- Steht in der App unter **Konfiguration** ein `grocy_ingress_user`, sind alle ohne Anmeldung dieser Benutzer. Leer: Jeder meldet sich einmal bei Grocy an.
+- Ändere vorher das Startpasswort `admin` von Grocy.
+
+<p align="center"><img src="docs/bilder/grocy.png" alt="Grocy im Portal" width="70%"></p>
 
 ## Von außen erreichbar machen
 
@@ -81,10 +100,16 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
 - Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
 - Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
-- Das Portal kann nur anzeigen, nichts schalten.
+- Das Portal zeigt nur an und schaltet nichts. Ausnahme ist die Bestandsliste: In Grocy kann man auch eintragen.
+- Andere Apps wie Terminal oder Datei-Editor lassen sich nicht öffnen.
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.4.0
+
+- Neue Seite Bestandsliste: Grocy direkt im Portal
+- Neue Seite Autos: Karte mit den Autos aus Traccar
 
 ### 0.3.0
 

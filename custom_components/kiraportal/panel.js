@@ -102,19 +102,24 @@ class KiraPortalPanel extends HTMLElement {
   // Was hier aus ist, sieht niemand, egal was bei den Benutzern steht
   _seiten() {
     const d = this._d, e = d.einst;
-    const worte = { wetter: "Orte", familie: "Personen", raeume: "Räume", kalender: "Kalender", listen: "Listen" };
+    const worte = { auto: "Autos aus Traccar", wetter: "Orte", familie: "Personen", raeume: "Räume", kalender: "Kalender", listen: "Listen" };
     const s = el("section", {}, el("h2", { textContent: "Seiten" }),
       el("p", { textContent: "Was es im Portal gibt. Danach unten je Benutzer freigeben." }));
     for (const x of d.seiten) {
       s.append(el("div", { className: "zeile" }, el("span", { textContent: x.titel }), schalter(x.an, `Seite ${x.titel}`, (ev) =>
         this._ruf("setzen", { neu: { aktiv: ev.target.checked ? [...e.aktiv, x.id] : e.aktiv.filter((i) => i !== x.id) } }))));
+      if (x.an && x.id in d.app_fehler) {
+        const f = d.app_fehler[x.id];
+        s.append(el("p", { className: f ? "fehler" : "", textContent: f || "Öffnet Grocy im Portal. Wer die Seite sieht, kann dort alles, was sein Grocy-Benutzer darf." }));
+      }
       const quellen = d.quellen[x.id];
       if (!x.an || !quellen) continue;
       const wahl = e.quellen[x.id] || [];
       s.append(el("div", { className: "gruppe" }, el("h3", { textContent: `${worte[x.id]} auf dieser Seite` }),
         ...quellen.map((q) => el("div", { className: "zeile" }, el("span", { textContent: q.name }), schalter(wahl.includes(q.id), `${x.titel}: ${q.name}`, (ev) =>
           this._ruf("setzen", { neu: { quellen: { ...e.quellen, [x.id]: ev.target.checked ? [...wahl, q.id] : wahl.filter((i) => i !== q.id) } } })))),
-        quellen.length ? null : el("p", { textContent: "Dafür gibt es in Home Assistant noch nichts." })));
+        quellen.length ? null : el("p", { textContent: x.id === "auto"
+          ? "Noch keine Autos. Dafür unter Einstellungen → Geräte & Dienste die Integration „Traccar Server“ einrichten." : "Dafür gibt es in Home Assistant noch nichts." })));
     }
     return s;
   }

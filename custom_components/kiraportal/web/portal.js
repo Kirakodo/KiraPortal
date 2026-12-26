@@ -30,6 +30,8 @@
     start: "M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6",
     live: "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.800 12 21 12 21ZM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z",
     geraete: "M7 3h10v18H7zM10.500 18h3M10 6.500h4",
+    auto: "M4 16v-3.500l2-5.500h12l2 5.500V16M3 16h18v-3H3zM6 16v2.500M18 16v2.500M7 13v.01M17 13v.01",
+    grocy: "M3 4h2.500l2.200 10.500h10.300L20 7.500H6.200M9 19.500a1 1 0 1 0 0-.01M17 19.500a1 1 0 1 0 0-.01",
     wetter: "M8 18.500h9a4 4 0 0 0 .5-7.970 5.500 5.500 0 0 0-10.600-1.200A4.600 4.600 0 0 0 8 18.500Z",
     familie: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6M16 4.400a3.500 3.500 0 0 1 0 6.200M18 14.500c2.200.8 3.500 2.800 3.500 5.500",
     raeume: "M14 14.500V5a2.500 2.500 0 0 0-5 0v9.500a4.500 4.500 0 1 0 5 0ZM11.500 9v8M17.500 6h3M17.500 10h3",
@@ -116,6 +118,7 @@
   let gehe = () => {}, menue = () => {};
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
+    auto: { sek: 30, bauen: liveBauen }, grocy: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
   };
@@ -126,7 +129,7 @@
     history.replaceState(null, "", "#" + id);
     for (const b of nav.children) b.dataset.seite === id ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
-    document.body.classList.toggle("fest", id === "live");
+    document.body.classList.toggle("fest", ["live", "auto", "grocy"].includes(id));
     main.replaceChildren();
     const malen = SEITEN[id].bauen(main);
     const laden = async () => {
@@ -170,6 +173,8 @@
 
   function kurzText(id, k = {}) {
     if (id === "live") return k.sos?.length ? `SOS: ${k.sos.join(", ")}` : `${k.zahl} von ${k.alle} auf der Karte`;
+    if (id === "auto") return `${k.zahl} von ${k.alle} auf der Karte`;
+    if (id === "grocy") return "Vorräte und Einkauf in Grocy";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
     if (id === "familie") return `${k.da} von ${k.alle} zu Hause`;
@@ -262,15 +267,25 @@
         }
         const punkt = el("span", { className: "punkt" });
         if (g.ort) punkt.style.background = farbe;
-        const zeile = [g.ort ? vor(jetzt - g.zeit) : "Noch keine Position", g.akku != null ? `Akku ${g.akku} %` : ""].filter(Boolean).join(" · ");
+        const zeile = [g.ort ? vor(jetzt - g.zeit) : "Noch keine Position", g.tempo, g.akku != null ? `Akku ${g.akku} %` : "", g.adresse].filter(Boolean).join(" · ");
         return el("button", { type: "button", className: sos ? "sos" : "", disabled: !g.ort, onclick: () => karte.setView(g.ort, Math.max(karte.getZoom(), 15)) },
           punkt, el("b", { textContent: g.name }), sos ? el("small", { textContent: "SOS" + (g.sos ? ": " + g.sos : "") }) : null, el("small", { textContent: zeile }));
       }));
-      if (!geraete.length) liste.append(el("p", { className: "leer", textContent: "Für dich ist noch kein Gerät freigegeben." }));
+      if (!geraete.length) liste.append(el("p", { className: "leer", textContent: "Hier ist noch nichts freigegeben." }));
       if (!gepasst && orte.length) {
         gepasst = true;
         orte.length === 1 ? karte.setView(orte[0], 15) : karte.fitBounds(L.latLngBounds(orte).pad(0.3));
       }
+    };
+  }
+
+  // ----- Grocy, die echte App aus Home Assistant
+  function grocyBauen(main) {
+    let da = "";
+    return ({ pfad, fehler }) => {
+      if (pfad && pfad === da) return; // nicht neu laden, während jemand etwas einträgt
+      da = pfad || "";
+      main.replaceChildren(pfad ? el("iframe", { className: "app", src: pfad, title: "Bestandsliste", allow: "camera" }) : leer(fehler));
     };
   }
 

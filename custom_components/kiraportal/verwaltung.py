@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 import voluptuous as vol
 
 from .const import DOMAIN, SEITEN
+from .ha_apps import APPS
 from .server import Portal
 
 
@@ -120,6 +121,7 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
     return {
         "einst": {k: v for k, v in p.einst.items() if k != "benutzer"},
         "quellen": p.haus.quellen(),
+        "app_fehler": {s: (await p.ha_apps.stand(s)).get("fehler", "") for s in APPS if s in p.einst["aktiv"]},
         "laeuft": p.laeuft,
         "https": p.https,
         "fehler": p.fehler,

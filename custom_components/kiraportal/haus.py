@@ -35,6 +35,7 @@ class Haus:
         self.hass = hass
         self._merk: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
         self.seiten: dict[str, Callable[[list[str]], Awaitable[dict[str, Any]]]] = {
+            "auto": self._auto,
             "wetter": self._wetter,
             "familie": self._familie,
             "raeume": self._raeume,
@@ -45,6 +46,7 @@ class Haus:
     # ----- Auswahl für den Menüpunkt in Home Assistant
     def quellen(self) -> dict[str, list[dict[str, str]]]:
         out = {s: [{"id": z.entity_id, "name": z.name} for z in self.hass.states.async_all(b)] for s, b in _BEREICH.items()}
+        out["auto"] = [{"id": e.entity_id, "name": z.name} for e in self._traccar() if (z := self.hass.states.get(e.entity_id))]
         out["raeume"] = [{"id": a.id, "name": a.name} for a in ar.async_get(self.hass).async_list_areas() if any(self._klima(a))]
         return {k: sorted(v, key=lambda x: x["name"].lower()) for k, v in out.items()}
 
@@ -66,6 +68,35 @@ class Haus:
         return d
 
     # ----- Seiten
+    def _traccar(self) -> list[er.RegistryEntry]:
+        return [e for e in er.async_get(self.hass).entities.values() if e.platform == "traccar_server" and e.domain == "device_tracker"]
+
+    async def _auto(self, ids: list[str]) -> dict[str, Any]:
+        """Was Traccar an Home Assistant meldet. Tempo, Adresse und Akku gibt es nur, wenn diese Sensoren dort eingeschaltet sind."""
+        register, out = er.async_get(self.hass), []
+        for e in self._traccar():
+            z = self.hass.states.get(e.entity_id)
+            if e.entity_id not in ids or not z:
+                continue
+            mehr = {}
+            for s in er.async_entries_for_device(register, e.device_id) if e.device_id else []:
+                art = s.unique_id.removeprefix(f"{e.unique_id}_")
+                w = self.hass.states.get(s.entity_id)
+                if s.platform == "traccar_server" and w and w.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                    mehr[art] = w
+            tempo, akku = mehr.get("position_speed"), mehr.get("position_attributes.batteryLevel")
+            lat, lon = z.attributes.get("latitude"), z.attributes.get("longitude")
+            out.append({
+                "name": z.name,
+                "ort": [lat, lon] if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and z.state != STATE_UNAVAILABLE else None,
+                "zeit": int(z.last_updated.timestamp()),
+                "akku": round(a) if akku and (a := _zahl(akku.state)) is not None else None,
+                "sos": None,
+                "tempo": f"{t:.0f} {tempo.attributes.get('unit_of_measurement') or ''}".strip() if tempo and (t := _zahl(tempo.state)) is not None else "",
+                "adresse": mehr["position_address"].state if "position_address" in mehr else "",
+            })
+        return {"jetzt": int(time.time()), "geraete": sorted(out, key=lambda x: x["name"].lower())}
+
     async def _wetter(self, ids: list[str]) -> dict[str, Any]:
         orte = []
         for z in self._da("wetter", ids):
@@ -154,6 +185,8 @@ class Haus:
     # ----- Kurzfassung für die Startseite
     async def kurz(self, seite: str, ids: list[str]) -> dict[str, Any]:
         d = await self.seiten[seite](ids)
+        if seite == "auto":
+            return {"alle": len(d["geraete"]), "zahl": sum(bool(g["ort"]) for g in d["geraete"])}
         if seite == "wetter":
             return {k: d["orte"][0][k] for k in ("lage", "grad")} if d["orte"] else {}
         if seite == "familie":

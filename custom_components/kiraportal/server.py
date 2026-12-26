@@ -27,6 +27,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
+from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,8 +47,8 @@ _VERSUCHE_IP, _VERSUCHE_NAME = 5, 20  # Fehlversuche je Fenster
 
 _KOPF = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
-    "img-src 'self' data: https://tile.openstreetmap.org; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-    "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
+    "img-src 'self' data: https://tile.openstreetmap.org; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "Permissions-Policy": "geolocation=(), camera=(self), microphone=()",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -73,6 +74,7 @@ class Portal:
         self.hass = hass
         self.daten = Daten(hass)
         self.haus = Haus(hass)
+        self.ha_apps = HaApps(hass)
         self.einst: dict[str, Any] = deepcopy(VORGABE)
         self.sitzungen: dict[str, dict[str, Any]] = {}
         self.fehler = ""
@@ -151,6 +153,9 @@ class Portal:
             app.router.add_get("/api/geraete", self._geraete)
             for seite in self.haus.seiten:
                 app.router.add_get("/api/" + seite, self._haus)
+            for seite in APPS:
+                app.router.add_get("/api/" + seite, self._ha_app)
+            app.router.add_route("*", PFAD + "{marke}/{rest:.*}", self._ha_app_inhalt)
             runner = web.AppRunner(app, access_log=None, handle_signals=False)
             await runner.setup()
             try:
@@ -209,6 +214,17 @@ class Portal:
             if not sicher and not (ip.is_private or ip.is_loopback):
                 # Ohne HTTPS könnte unterwegs jeder das Passwort mitlesen
                 antwort: web.StreamResponse = web.Response(status=403, text="Das Portal ist von außen nur über https erreichbar.")
+            elif r.path.startswith(PFAD):
+                # Die App hat eigene Formulare. Fremde Seiten dürfen sie trotzdem nicht abschicken.
+                herkunft = r.headers.get("Origin")
+                if herkunft and herkunft.partition("://")[2] != r.host:
+                    antwort = web.Response(status=403, text="Anfrage abgelehnt")
+                else:
+                    antwort = await handler(r)
+                if antwort.prepared:
+                    return antwort
+                if antwort.headers.get("X-Frame-Options") == "SAMEORIGIN":
+                    return antwort
             elif r.method == "POST" and (r.content_type != "application/json" or r.headers.get("X-Portal") != "1"):
                 antwort = web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
             else:
@@ -383,6 +399,20 @@ class Portal:
         await self._wer(r, seite)
         return web.json_response(await self.haus.seiten[seite](self.einst["quellen"].get(seite, [])))
 
+    async def _ha_app(self, r: web.Request) -> web.Response:
+        seite = r.path.rsplit("/", 1)[-1]
+        await self._wer(r, seite)
+        return web.json_response(await self.ha_apps.stand(seite))
+
+    async def _ha_app_inhalt(self, r: web.Request) -> web.StreamResponse:
+        user = await self._wer(r)
+        rechte = self.rechte(user) or {"seiten": []}
+        for seite in APPS:
+            pfad = (await self.ha_apps.stand(seite)).get("pfad") if seite in rechte["seiten"] else None
+            if pfad == f"{PFAD}{r.match_info['marke']}/":
+                return await self.ha_apps.durchreichen(r, pfad, user, r["sicher"])
+        raise web.HTTPNotFound
+
     async def _start(self, r: web.Request) -> web.Response:
         """Je freigegebener Seite eine Zeile. Auch die Seitenliste, damit neue Freigaben gleich erscheinen."""
         user = await self._wer(r)
@@ -391,6 +421,8 @@ class Portal:
         for s in (x["id"] for x in profil["seiten"]):
             if s in self.haus.seiten:
                 kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
+            elif s in APPS:
+                kurz[s] = {}
             elif s in SEITEN:
                 g = await self._erlaubt(user)
                 sos = [x["name"] for x in g if isinstance(x.get("sos"), str)] if s == "live" else []
