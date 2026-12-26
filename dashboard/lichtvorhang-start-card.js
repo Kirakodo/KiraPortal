@@ -5,7 +5,7 @@
   const BILD = ['gross', 'design', 'entwurf'], ANDERE = ['farbe', 'szene', 'paar'], MEHR = 8;
   const FARBEN = [['Warmweiß', [255, 180, 100]], ['Rot', [255, 0, 0]], ['Orange', [255, 90, 0]], ['Gelb', [255, 200, 0]], ['Grün', [0, 255, 0]],
     ['Türkis', [0, 220, 200]], ['Blau', [0, 60, 255]], ['Lila', [160, 0, 255]], ['Pink', [255, 0, 140]]];
-  const WEGE = [['events', 'mdi:image-multiple', 'Große Bilder', (k) => k._szenen.length], ['fan-designs', 'mdi:star-shooting', 'Fan-Designs', (k) => k._designs.length],
+  const WEGE = [['fan-designs', 'mdi:star-shooting', 'Designs', (k) => k._designs.length], ['events', 'mdi:image-off-outline', 'Szenen ohne Vorschau', (k) => k._szenen.length],
     ['designer', 'mdi:draw', 'Designer', () => 'selbst malen'], ['ablaeufe', 'mdi:playlist-play', 'Abläufe', () => 'mehrere Bilder'], ['farben', 'mdi:palette', 'Farben & Muster', () => 'Verläufe']];
   // Was gerade zur Jahreszeit passt: von, bis (Monat * 100 + Tag), Gruppe, Titel
   const ANLASS = [[1201, 1226, 'weihnachten', 'Weihnachten'], [1227, 1231, 'silvester', 'Silvester'], [101, 106, 'silvester', 'Neujahr'], [207, 214, 'valentin', 'Valentinstag'],
@@ -52,7 +52,6 @@
   };
   const icon = (i) => el('ha-icon', { icon: i });
   const glatt = (t) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ');
-  const verlauf = (s) => `radial-gradient(rgba(255,255,255,.22) .7px,transparent .8px) 0 0/4px 4px,linear-gradient(135deg,${s.a},${s.b})`;
   const CSS = `
 :host{display:block;color:var(--primary-text-color);--flaeche:var(--ha-card-background,var(--card-background-color,#111827));--rand:var(--divider-color,#334);--leise:var(--secondary-text-color,#9aa8c7);--akzent:var(--primary-color,#3b82f6)}
 *{box-sizing:border-box}[hidden]{display:none!important}button,input{font:inherit;color:inherit}button{cursor:pointer}
@@ -63,7 +62,7 @@
 .buehne.aus{opacity:.45;filter:grayscale(1)}
 .buehne>*{position:absolute;inset:0;width:100%;height:100%}
 .buehne img{object-fit:contain;image-rendering:pixelated}
-.buehne .sym{display:grid;place-items:center;font-size:min(9vw,104px);line-height:1}
+.buehne .sym{display:grid;place-items:center;font-size:1.2rem;color:#9fb0d8;line-height:1}
 .buehne::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(5,7,12,.55) 1px,transparent 1px) 0 0/100% calc(100%/26),linear-gradient(90deg,rgba(5,7,12,.55) 1px,transparent 1px) 0 0/calc(100%/40) 100%}
 .steuer{display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0}
 .steuer h2{margin:0;font-size:1.65rem;line-height:1.2;font-weight:600;overflow-wrap:anywhere}.steuer p{margin:0 0 4px;color:var(--leise);font-size:.93rem}
@@ -86,7 +85,9 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
 .h{position:absolute;top:0;right:0;width:44px;height:44px;padding:10px;background:none;border:0}.h svg{display:block;width:24px;height:24px;fill:rgba(0,0,0,.45);stroke:#fff;stroke-width:2}.h[aria-pressed=true] svg{fill:#ff3355}
 .farben{display:flex;flex-wrap:wrap;gap:14px 10px}.farben button{display:grid;justify-items:center;gap:6px;width:72px;padding:0;color:var(--leise);font-size:.82rem;background:none;border:0;border-radius:10px}
 .farben i{display:grid;place-items:center;width:48px;height:48px;border:2px solid rgba(255,255,255,.18);border-radius:50%}
-.tag{position:absolute;z-index:1;left:10px;bottom:10px;padding:4px 10px;width:auto!important;height:auto!important;inset:auto auto 10px 10px!important;font-size:.8rem;color:#fff;background:rgba(5,7,12,.72);border-radius:8px}
+.v.ohne{display:grid;place-items:center;padding:0 6px;box-sizing:border-box;text-align:center;font-size:.8rem!important;color:#9fb0d8;background:#0b1020}
+.nochmal:not([hidden]){display:grid;gap:8px;margin-top:8px;font-size:.85rem;color:var(--secondary-text-color)}
+.nochmal button{justify-self:start;min-height:40px;padding:0 14px;border:1px solid var(--divider-color,#333);border-radius:10px;background:none;color:inherit;font:inherit;white-space:nowrap;cursor:pointer}
 .kurz{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;text-align:left;font-size:.93rem;background:none;border:1px solid var(--rand);border-radius:12px}.kurz ha-icon{color:var(--akzent)}
 .plan{padding:16px 18px;background:var(--flaeche);border:1px solid var(--rand);border-radius:18px}.plan h3{align-items:center;margin-bottom:4px}.plan p{margin:0 0 14px;color:var(--leise);font-size:.93rem}
 .plan h3 .an-aus{position:relative;width:54px;height:44px;padding:0}.an-aus::before{content:"";position:absolute;inset:8px 0;border-radius:14px;background:#475569;transition:background .2s}.an-aus::after{content:"";position:absolute;top:11px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}.an-aus[aria-checked=true]::before{background:var(--akzent)}.an-aus[aria-checked=true]::after{transform:translateX(26px)}
@@ -147,6 +148,7 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       const f = this._f = {};
       f.buehne = el('div', { className: 'buehne', role: 'img' });
       f.name = el('h2'); f.art = el('p');
+      f.nochmal = el('div', { className: 'nochmal', hidden: true }, el('span', { textContent: 'Bilder aus der Govee-App sind hier nicht zu sehen.' }), el('button', { type: 'button', textContent: 'Dieses Bild erneut senden', onclick: (e) => { const b = this._laeuft(); if (b) this._starten(b.nr ? { nr: b.nr, name: b.name } : b.entwurf ? { entwurf: b.entwurf, name: b.name } : { id: b.id, name: b.name }, e.currentTarget); } }));
       f.strom = el('button', { className: 'strom', type: 'button', onclick: () => this._dienst('light', this._an ? 'turn_off' : 'turn_on', { entity_id: 'light.lichtvorhang' }) });
       f.regler = el('input', { type: 'range', min: 1, max: 100, 'aria-label': 'Helligkeit', oninput: () => { f.zahl.textContent = f.regler.value + ' %'; this._zieht = true; },
         onchange: () => { this._zieht = false; this._dienst('light', 'turn_on', { entity_id: 'light.lichtvorhang', brightness_pct: Number(f.regler.value) }); } });
@@ -160,7 +162,7 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
         el('button', { type: 'button', onclick: () => this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: 'light.lichtvorhang' } })) }, el('i', {}, icon('mdi:palette')), 'Mehr')));
       f.meldung = el('div', { className: 'meldung', hidden: true, role: 'status' });
       this.shadowRoot.append(el('style', { textContent: CSS }), el('div', { className: 'alles' },
-        el('div', { className: 'oben' }, f.buehne, el('div', { className: 'steuer' }, el('div', {}, f.art, f.name), f.strom, el('label', { className: 'hell' }, icon('mdi:brightness-6'), f.regler, f.zahl), f.lage, f.kurz)),
+        el('div', { className: 'oben' }, f.buehne, el('div', { className: 'steuer' }, el('div', {}, f.art, f.name, f.nochmal), f.strom, el('label', { className: 'hell' }, icon('mdi:brightness-6'), f.regler, f.zahl), f.lage, f.kurz)),
         f.wege, el('div', {}, f.suche), f.treffer, f.lieb, f.anlass, farben, f.plan), f.meldung);
       this._wege();
     }
@@ -221,20 +223,21 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       const wann = (l) => Math.max(...l.map((s) => Date.parse(this._hass.states['script.lichtvorhang_' + s]?.attributes.last_triggered) || 0));
       const w = this._zustand(ZULETZT), [art, nr] = w.split(':');
       if (!w || wann(ANDERE) > wann(BILD)) return null;
-      if (art === 'design' && nr) return { id: w, nr, name: this._designs.find((d) => d.nr === nr)?.name || 'Fan-Design', art: 'Fan-Design' };
-      if (art === 'entwurf' && nr) return { id: w, entwurf: nr, name: 'Eigenes Bild', art: 'Aus dem Designer' };
+      if (art === 'design' && nr) return { id: w, zeit: wann(BILD), nr, name: this._designs.find((d) => d.nr === nr)?.name || 'Design' };
+      if (art === 'entwurf' && nr) return { id: w, zeit: wann(BILD), entwurf: nr, name: 'Eigenes Bild' };
       const s = this._szenen.find((x) => x.id === w);
-      return { id: w, name: s?.name || w, szene: s, art: 'Große Szene' };
+      return { id: w, zeit: wann(BILD), name: s?.name || w, szene: s };
     }
     _stand() {
       const h = this._hass, f = this._f, l = h.states['light.lichtvorhang'], a = l?.attributes || {}, an = l?.state === 'on', da = l && l.state !== 'unavailable';
       const b = this._laeuft(), rgb = a.rgb_color || [255, 180, 100], hell = a.brightness ? Math.max(1, Math.round(a.brightness / 2.55)) : 0;
       const on = (x) => h.states[`binary_sensor.lichtvorhang_${x}_online`]?.state;
-      const neu = JSON.stringify([an, da, b?.id, b?.name, b ? 0 : rgb, hell, on('links'), on('rechts'), h.states['schedule.govee_vorhang_zeitplan']?.state]);
+      const neu = JSON.stringify([an, da, b?.id, b?.name, b?.zeit, b ? 0 : rgb, hell, on('links'), on('rechts'), h.states['schedule.govee_vorhang_zeitplan']?.state]);
       if (neu === this._alt) return;
       this._alt = neu; this._an = an;
-      f.art.textContent = !da ? 'Nicht erreichbar' : !an ? 'Beide Vorhänge sind aus' : b ? 'Zuletzt hier gestartet: ' + b.art : 'Beide Vorhänge';
+      f.art.textContent = !da ? 'Nicht erreichbar' : !an ? 'Beide Vorhänge sind aus' : b ? `Zuletzt von hier gesendet${b.zeit > 0 ? ', ' + new Date(b.zeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : ''}` : 'Beide Vorhänge';
       f.name.textContent = b ? b.name : 'Einfarbig';
+      f.nochmal.hidden = !(an && b);
       f.strom.setAttribute('aria-pressed', String(an));
       f.strom.disabled = !da;
       f.strom.replaceChildren(icon('mdi:power'), an ? 'Ausschalten' : 'Einschalten');
@@ -243,10 +246,10 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       f.lage.replaceChildren(...['links', 'rechts'].map((x) => el('span', {}, el('i', { className: 'punkt' + (on(x) === 'on' ? '' : ' weg') }), `${x === 'links' ? 'Links' : 'Rechts'} ${on(x) === 'on' ? 'verbunden' : 'nicht verbunden'}`)));
       f.buehne.classList.toggle('aus', !an);
       f.buehne.setAttribute('aria-label', 'Vorschau: ' + f.name.textContent);
-      const zeig = el('div', { className: 'sym', textContent: b?.szene?.e || (b?.entwurf ? '🎨' : '') });
-      zeig.style.background = b?.szene ? verlauf(b.szene) : b ? '#0b1020' : `rgb(${rgb})`;
+      const zeig = el('div', { className: 'sym', textContent: b && !b.nr ? 'Keine Vorschau' : '' });
+      zeig.style.background = b ? '#0b1020' : `rgb(${rgb})`;
       const echt = b?.szene && this._echt?.[b.szene.id];
-      f.buehne.replaceChildren(...(echt ? [el('img', { alt: '', src: '/local/lichtvorhang-szenen/' + echt })] : b?.szene ? [zeig, el('span', { className: 'tag', textContent: 'Symbolbild' })] : [zeig]));
+      f.buehne.replaceChildren(...(echt ? [el('img', { alt: '', src: '/local/lichtvorhang-szenen/' + echt })] : [zeig]));
       if (b?.nr) this._laden([b.nr]).then(() => { if (this._laeuft()?.nr === b.nr && this._bilder[b.nr]) f.buehne.replaceChildren(el('img', { alt: '', src: this._bilder[b.nr] })); });
       this._markieren();
     }
@@ -264,8 +267,8 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
     _kachel(x) {
       const design = 'nr' in x, herz = design ? x.herz : this._fav().includes(x.k);
       const echt = !design && this._echt?.[x.id];
-      const bild = echt ? el('img', { className: 'v', alt: '', src: '/local/lichtvorhang-szenen/' + echt }) : design ? el('img', { className: 'v', alt: '' }) : el('span', { className: 'v', textContent: x.e });
-      if (design) bild.dataset.nr = x.nr; else if (!echt) bild.style.background = verlauf(x);
+      const bild = echt ? el('img', { className: 'v', alt: '', src: '/local/lichtvorhang-szenen/' + echt }) : design ? el('img', { className: 'v', alt: '' }) : el('span', { className: 'v ohne', textContent: 'Ohne Vorschau' });
+      if (design) bild.dataset.nr = x.nr;
       const b = el('button', { className: 'b', type: 'button', title: x.name, onclick: () => this._starten(x, b) }, bild, el('span', { className: 'n', textContent: x.name }));
       b.dataset.id = design ? 'design:' + x.nr : x.id;
       const h = el('button', { className: 'h', type: 'button', 'aria-pressed': String(herz), 'aria-label': `${x.name}: ${herz ? 'Herz entfernen' : 'Herz geben'}`, innerHTML: HERZ, onclick: () => this._herz(x, !herz) });
@@ -300,7 +303,7 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       this._sendet = b.disabled = true;
       this._sagen(`„${x.name}“ wird gesendet …`, false, true);
       try {
-        await ('nr' in x ? this._ws({ aktion: 'starten', nr: x.nr }) : this._hass.callService('script', 'lichtvorhang_gross', { szene: x.id }));
+        await ('nr' in x ? this._ws({ aktion: 'starten', nr: x.nr }) : 'entwurf' in x ? this._ws({ aktion: 'starten', entwurf: x.entwurf }) : this._hass.callService('script', 'lichtvorhang_gross', { szene: x.id }));
         this._sagen(`„${x.name}“ ist gesendet.`);
       } catch (e) { this._sagen(e?.message || 'Der Lichtvorhang hat nicht reagiert.', true); }
       this._sendet = b.disabled = false;

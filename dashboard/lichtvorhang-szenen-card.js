@@ -9,7 +9,7 @@ const CSS = `
 .b{display:block;width:100%;padding:0;border:1px solid var(--divider-color,#333);border-radius:var(--ha-card-border-radius,12px);overflow:hidden;background:#14161c;color:#fff;font:inherit;cursor:pointer}
 .b:active{transform:scale(.97)}
 .b:focus-visible,.h:focus-visible{outline:2px solid var(--primary-color)}
-.p{height:72px;display:flex;align-items:center;justify-content:center;font-size:40px;line-height:1}
+.p{height:72px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#9fb0d8;background:#0b1020}
 .n{padding:4px 6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .h{position:absolute;top:0;right:0;width:40px;height:40px;border:0;background:none;padding:8px;cursor:pointer}
 .h svg{display:block;width:24px;height:24px;fill:rgba(0,0,0,.35);stroke:#fff;stroke-width:2}
@@ -40,7 +40,7 @@ class LichtvorhangSzenenCard extends HTMLElement {
     if (this._c.suche) {
       const i = this._i = document.createElement('input');
       i.className = 's'; i.type = 'search'; i.placeholder = 'Suchen, zum Beispiel Regen';
-      i.setAttribute('aria-label', 'Große Bilder suchen');
+      i.setAttribute('aria-label', 'Szenen suchen');
       i.addEventListener('input', () => this._zeige());
       this.shadowRoot.append(i);
     }
@@ -58,15 +58,14 @@ class LichtvorhangSzenenCard extends HTMLElement {
     }
     if (!liste.length) {
       const l = document.createElement('div'); l.className = 'l';
-      l.textContent = this._c.suche ? 'Nichts gefunden.' : 'Noch keine Lieblinge. Tippe unter „Große Bilder“ bei einem Bild auf das Herz.';
+      l.textContent = this._c.suche ? 'Nichts gefunden.' : 'Noch keine Lieblinge. Tippe bei einer Szene auf das Herz.';
       r.append(l); return;
     }
     const g = document.createElement('div'); g.className = 'g';
     for (const s of liste) {
       const k = document.createElement('div'); k.className = 'k';
       const b = document.createElement('button'); b.className = 'b'; b.title = s.name;
-      const p = document.createElement('div'); p.className = 'p'; p.textContent = s.e;
-      p.style.background = `radial-gradient(rgba(255,255,255,.22) .7px,transparent .8px) 0 0/4px 4px,linear-gradient(135deg,${s.a},${s.b})`;
+      const p = document.createElement('div'); p.className = 'p'; p.textContent = 'Ohne Vorschau';
       const n = document.createElement('div'); n.className = 'n'; n.textContent = s.name;
       b.append(p, n);
       b.addEventListener('click', () => this._hass.callService('script', 'lichtvorhang_gross', { szene: s.id }));
