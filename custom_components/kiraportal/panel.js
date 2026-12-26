@@ -49,11 +49,14 @@ class KiraPortalPanel extends HTMLElement {
       .person + .person { border-top: 1px solid var(--divider-color); margin-top: 8px; padding-top: 8px; }
       .fehler { color: var(--error-color); }
       .gut { color: var(--success-color); }
-      .schalter { appearance: none; flex: none; width: 44px; height: 24px; margin: 0; border-radius: 12px; background: var(--disabled-color, #888); position: relative; cursor: pointer; transition: background .15s; }
-      .schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
-      .schalter:checked { background: var(--primary-color); }
-      .schalter:checked::after { transform: translateX(20px); }
-      .schalter:disabled { opacity: .5; }
+      /* Eigene Farben und das Wort dazu: In manchen Designs sind Hauptfarbe und Grau kaum zu unterscheiden */
+      .schalter { appearance: none; flex: none; box-sizing: border-box; width: 68px; height: 30px; margin: 0; border: 2px solid #9ca3af; border-radius: 15px; background: #374151; color: #fff; position: relative; cursor: pointer; transition: background .15s, border-color .15s; }
+      .schalter::before { content: "Aus"; position: absolute; top: 0; right: 9px; font: 600 13px/26px Roboto, system-ui, sans-serif; }
+      .schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #d1d5db; transition: transform .15s; }
+      .schalter:checked { background: #15803d; border-color: #4ade80; }
+      .schalter:checked::before { content: "An"; right: auto; left: 11px; }
+      .schalter:checked::after { transform: translateX(38px); background: #fff; }
+      .schalter:disabled { opacity: .5; cursor: default; }
       :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
       label.feld { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--secondary-text-color); }
       label.feld input { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; width: 100%; }

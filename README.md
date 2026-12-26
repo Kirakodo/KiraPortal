@@ -174,6 +174,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.4.1
+
+- Schalter zeigen deutlich, was an und aus ist: grün mit „An“, grau mit „Aus“, in jedem Design
+
 ### 0.4.0
 
 - Neue Seite Bestandsliste: Grocy direkt im Portal
