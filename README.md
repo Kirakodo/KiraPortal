@@ -55,7 +55,7 @@ Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge z
 
 ### Eigene Bilder
 
-Unter **Eigene Bilder** lassen sich Bilder und Animationen für zwei Vorhänge nebeneinander malen (40 x 26 Punkte, bis zu 24 Bilder). Im Dashboard geht das mit einer Karte:
+Unter **Eigene Bilder** lassen sich Bilder und Animationen für zwei Vorhänge nebeneinander malen (40 x 26 Punkte, bis zu 5 Bilder, mehr spielt der Vorhang nicht ab). Im Dashboard geht das mit einer Karte:
 
 ```yaml
 type: custom:kiraportal-designer
@@ -79,7 +79,7 @@ Ein Ablauf startet auf Knopfdruck oder von selbst (einmal, an Wochentagen oder j
 type: custom:kiraportal-ablaeufe
 ```
 
-Eine Animation hat höchstens 24 Bilder. Verträgt der Vorhang mehr oder weniger, steht das in `/config/kiraportal_grenzen.json`, zum Beispiel `{"bilder": 4}`. Bei weniger als 12 Bildern zeigt der Countdown je Minute ein stehendes Bild und zählt nur die letzten Sekunden einzeln.
+Der Countdown zeigt je Minute ein stehendes Bild. Die letzten 60 Sekunden zählt er live über eine offene Bluetooth-Verbindung, immer nach der Uhr: Reißt die Verbindung kurz ab, fehlen einzelne Zahlen, danach stimmt die Anzeige wieder. Zur Null steht sofort das Ergebnis da, wenige Sekunden später mit Feuerwerk. Dafür muss das [Senden per Bluetooth](#senden-per-bluetooth) eingerichtet sein.
 
 ### Senden per Bluetooth
 
@@ -273,6 +273,14 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.19.0
+
+- Der **Countdown** zählt die letzten 60 Sekunden live nach der Uhr, zur Null kommen Jahreszahl und Feuerwerk
+- Einzelne Bilder stehen ruhig, statt zu blinken
+- Animationen haben höchstens 5 Bilder, mehr bleiben auf dem Vorhang dunkel. Ältere Bilder mit mehr werden beim Senden gekürzt
+- Eine Animation nach einer anderen beginnt jetzt von vorn
+- Längere Texte kommen Wort für Wort, eine Laufschrift schafft der Vorhang nicht
 
 ### 0.18.3
 

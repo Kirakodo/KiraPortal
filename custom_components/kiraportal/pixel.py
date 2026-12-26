@@ -174,40 +174,38 @@ EFFEKTE: dict[str, tuple[str, Callable[[_Bild, int, int], None]]] = {
 
 def film(maske: Maske, farbe: Farbe, hinter: str, bilder: int) -> Film:
     """Stehende Schrift, auf Wunsch vor einem Effekt."""
-    n = min(bilder, 20) if hinter in EFFEKTE else 1
+    n = bilder if hinter in EFFEKTE else 1
     out = []
     for i in range(n):
         b = _Bild()
         if hinter in EFFEKTE:
             EFFEKTE[hinter][1](b, i, n)
         b.schrift(maske, farbe, hinter in EFFEKTE)
-        out.append((200 if n > 1 else 1000, bytes(b.px)))
+        out.append((300 if n > 1 else 1000, bytes(b.px)))
     return out
 
 
-def text(t: str, farbe: Farbe, hinter: str, lauf: bool, bilder: int) -> Film:
-    """Text so groß wie möglich. Laufschrift nur, wenn sie mit den erlaubten Bildern noch flüssig ist, sonst Wort für Wort."""
+def _teilen(t: str, bilder: int) -> list[str]:
+    """Wort für Wort. Sind es mehr Wörter als Bilder, kommen so viele in ein Bild, wie darauf Platz haben."""
+    worte = [w[i : i + 6] for w in _sauber(t).split() for i in range(0, len(w), 6)] or [""]
+    if len(worte) <= bilder:
+        return worte
+    teile = [""]
+    for w in worte:
+        if _zeilen(probe := f"{teile[-1]} {w}".strip())[1]:
+            teile[-1] = probe
+        else:
+            teile.append(w)
+    return teile[:bilder]
+
+
+def text(t: str, farbe: Farbe, hinter: str, einzeln: bool, bilder: int) -> Film:
+    """Text so groß wie möglich. Für eine Laufschrift sind es zu wenige Bilder, lange Texte kommen deshalb Wort für Wort."""
     maske, passt = _zeilen(t)
-    if passt and not lauf:
+    if passt and not einzeln:
         return film(maske, farbe, hinter, bilder)
-    maske, breit = _maske(t, 10, 14)
-    schritt = math.ceil((breit + BREIT) / bilder)
-    if schritt > 3:
-        maske, breit = _maske(t)
-        schritt = math.ceil((breit + BREIT) / bilder)
-    hoch = 14 if any(y > 6 for _, y in maske) else 7
-    if schritt <= 3:
-        n = math.ceil((breit + BREIT) / schritt)
-        out = []
-        for i in range(n):
-            b = _Bild()
-            if hinter in EFFEKTE:
-                EFFEKTE[hinter][1](b, i, n)
-            b.schrift({(x + BREIT - i * schritt, y + (HOCH - hoch) // 2) for x, y in maske}, farbe, hinter in EFFEKTE)
-            out.append((max(100, 60 * schritt), bytes(b.px)))
-        return out
-    teile = [w[i : i + 6] for w in _sauber(t).split() for i in range(0, len(w), 6)][:bilder]
-    je = max(1, min(5, bilder // len(teile))) if hinter in EFFEKTE else 1
+    teile = _teilen(t, bilder)
+    je = max(1, bilder // len(teile)) if hinter in EFFEKTE else 1
     out = []
     for nr, w in enumerate(teile):
         for i in range(je):
@@ -215,19 +213,12 @@ def text(t: str, farbe: Farbe, hinter: str, lauf: bool, bilder: int) -> Film:
             if hinter in EFFEKTE:
                 EFFEKTE[hinter][1](b, nr * je + i, len(teile) * je)
             b.schrift(_zeilen(w)[0], farbe, hinter in EFFEKTE)
-            out.append((1000 // je, bytes(b.px)))
+            out.append(((1600 if " " in w else 1000) // je, bytes(b.px)))
     return out
 
 
-def rest(sek: int, farbe: Farbe, gross: bool) -> bytes:
-    """Ein Bild des Countdowns: groß die Sekunden, sonst Minuten oder Stunden mit einem Balken für die laufende Minute."""
+def zahl(sek: int, farbe: Farbe) -> bytes:
+    """Ein Bild des Countdowns, die letzten zehn Sekunden in Rot."""
     b = _Bild()
-    if gross:
-        maske, _ = _zeilen(str(sek))
-        b.schrift(maske, (255, 40, 30) if sek <= 10 else farbe, False)
-        return bytes(b.px)
-    s = f"{sek // 3600}:{sek // 60 % 60:02}:{sek % 60:02}" if sek >= 3600 else f"{sek // 60}:{sek % 60:02}"
-    b.schrift(_zeilen(s)[0], farbe, False)
-    for x in range(round((sek % 60 or 60) / 60 * BREIT)):
-        b.punkt(x, HOCH - 1, _dunkler(farbe, 0.5))
+    b.schrift(_zeilen(str(sek))[0], (255, 40, 30) if sek <= 10 else farbe, False)
     return bytes(b.px)

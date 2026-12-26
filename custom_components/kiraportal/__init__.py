@@ -36,6 +36,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
     entry.runtime_data = portal
     portal.sender = Sender(hass)
     portal.sender.anmelden()
+    portal.ablaeufe.sender = portal.sender
 
     daten = hass.data.setdefault(DOMAIN, {})
     if not daten.get("pfad"):  # Pfade und Befehle lassen sich nicht wieder abmelden

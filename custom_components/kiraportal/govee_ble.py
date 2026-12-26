@@ -12,7 +12,7 @@ import zlib
 SCHREIBEN = "00010203-0405-0607-0809-0a0b0c0d2b11"
 MELDUNGEN = "00010203-0405-0607-0809-0a0b0c0d2b10"
 BREITE, HOEHE = 40, 26
-MAX_BILDER = 64
+MAX_BILDER = 5       # am Vorhang gemessen: 11 bleiben trotz Quittung dunkel
 PAKETE_JE_TEIL = 97
 ABSTAND = 0.005      # Sekunden zwischen zwei Paketen
 QUITTUNG = 1.5       # Sekunden Wartezeit auf eine Quittung
@@ -78,9 +78,9 @@ def _block(b, nr, anzahl):
         if len(rgb) != BREITE * HOEHE * 3:
             raise ValueError("falsche Bildgroesse")
         ms = _zahl(b.get("ms", 250), 100, 5000, "Dauer")
-        png, param, dauer = _png(rgb), bytes([0, 50, 100, nr]), ms
+        png, param, dauer = _png(rgb), bytes([0, 0, 100, nr]), ms
         if anzahl == 1:
-            param, dauer = b"\0\1\x64\1", 10000
+            dauer = 65535  # ruhig, kuerzere Zeiten blinken
     else:  # Katalog
         png, param = base64.b64decode(b["png"], validate=True), bytes.fromhex(b["param"])
         dauer = _zahl(b["dauer"], 0, 65535, "Dauer")
@@ -122,6 +122,16 @@ def pakete(daten, zeit_ms=None):
                              + bytes([zeit[5], zeit[1]]) + s[:4].ljust(4, b"\0"))]
                      + [_paket(bytes([0xA3, 0xFF if i == len(rest) else i]) + r) for i, r in enumerate(rest, 1)])
     return teile
+
+
+def standbild(daten):
+    """Das erste Bild einer Animation als Einzelbild, ohne Bild ein dunkles."""
+    b = next((b for b in daten["bilder"] if b.get("rgb") or b.get("png")), None)
+    if b is None:
+        b = {"rgb": base64.b64encode(bytes(BREITE * HOEHE * 3)).decode()}
+    elif "png" in b:
+        b = {"png": b["png"], "param": "006401", "art": 0, "dauer": 65535}
+    return {"bilder": [b]}
 
 
 async def sende(client, pakete, start=None):

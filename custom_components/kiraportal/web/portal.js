@@ -383,7 +383,7 @@
     main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
       suche, fans,
       el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })),
-      el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Laufschrift und mehr" })), feld));
+      el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Text und mehr" })), feld));
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
     async function los(befehl, knopf) {

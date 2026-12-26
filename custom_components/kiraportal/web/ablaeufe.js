@@ -35,7 +35,7 @@
     ["🪩", "Party", "Bunte Animationen im Wechsel", () => ({ name: "Party", wiederholen: true, schritte: [effekt("regenbogen", 120), text("Party", { farbe: WEISS, hinter: "konfetti" }), effekt("feuerwerk", 120), effekt("konfetti", 120)] })],
     ["💌", "Liebesgruß", "Dein Text vor schwebenden Herzen", () => ({ name: "Liebesgruß", schritte: [effekt("herzen", 30), text("Ich ❤ dich", { farbe: "#ff3c64", hinter: "herzen", sek: 600 })] })],
     ["🌙", "Gute Nacht", "Sternenhimmel, danach geht der Vorhang aus", () => ({ name: "Gute Nacht", plan: { ...aus, art: "taeglich", uhr: "22:30" }, schritte: [text("Gute Nacht", { farbe: "#9bbcff", hinter: "sterne" }), effekt("sterne", 1800), { typ: "aus" }] })],
-    ["🔔", "Durchsage", "Laufschrift, zum Beispiel „Essen ist fertig“", () => ({ name: "Essen ist fertig", schritte: [text("Essen ist fertig", { lauf: true, sek: 120 }), { typ: "aus" }] })],
+    ["🔔", "Durchsage", "Wort für Wort, zum Beispiel „Essen ist fertig“", () => ({ name: "Essen ist fertig", schritte: [text("Essen ist fertig", { lauf: true, sek: 120 }), { typ: "aus" }] })],
     ["➕", "Leer beginnen", "Alles selbst zusammenstellen", () => ({ name: "", schritte: [] })],
   ];
   const DAUERN = [30, 60, 120, 300, 600, 1800, 3600, 7200, 14400];
@@ -182,7 +182,7 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
       const hinter = () => this._feld("Hintergrund", this._wahl(s, "hinter", [["", "Keiner"], ...d.effekte.map((e) => [e.id, e.titel])], "Hintergrund"));
       const farbe = () => this._feld("Farbe", this._eingabe(s, "farbe", { type: "color" }));
       if (s.typ === "text") felder.push(this._feld("Text", this._eingabe(s, "text", { type: "text", maxLength: 60 }), true), farbe(), hinter(),
-        el("label", { className: "ja" }, el("input", { type: "checkbox", checked: s.lauf, onchange: (e) => { s.lauf = e.target.checked; this._vorschauBald(); } }), "Durchlaufen"), el("small", { className: "ganz", textContent: "{jahr}, {datum} und {uhr} werden beim Abspielen ersetzt." }));
+        el("label", { className: "ja" }, el("input", { type: "checkbox", checked: s.lauf, onchange: (e) => { s.lauf = e.target.checked; this._vorschauBald(); } }), "Wort für Wort"), el("small", { className: "ganz", textContent: "{jahr}, {datum} und {uhr} werden beim Abspielen ersetzt." }));
       if (s.typ === "countdown") felder.push(this._feld("Bis um", this._eingabe(s, "ziel", { type: "time" })), farbe(), this._feld("Bei null zeigen", this._eingabe(s, "danach", { type: "text", maxLength: 20 }), true), el("small", { className: "ganz", textContent: "Zählt bis zur Uhrzeit, die letzten Sekunden groß. Danach geht es mit dem nächsten Schritt weiter." }));
       if (s.typ === "effekt") felder.push(this._feld("Animation", this._wahl(s, "effekt", d.effekte.map((e) => [e.id, e.titel]), "Animation")));
       if (s.typ === "uhr") felder.push(farbe(), hinter());
@@ -289,5 +289,5 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
     getGridOptions() { return { columns: "full" }; }
   }
   customElements.define("kiraportal-ablaeufe", Karte);
-  (window.customCards = window.customCards || []).push({ type: "kiraportal-ablaeufe", name: "KiraPortal Abläufe", description: "Countdown, Uhr, Laufschrift und Animationen für den Lichtvorhang" });
+  (window.customCards = window.customCards || []).push({ type: "kiraportal-ablaeufe", name: "KiraPortal Abläufe", description: "Countdown, Uhr, Text und Animationen für den Lichtvorhang" });
 })();

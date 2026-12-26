@@ -108,7 +108,7 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
     connectedCallback() {
       if (this._da) return this._neuZeichnen();
       this._da = true;
-      this._grenzen = { bilder: 24, kurz: 100, lang: 5000 };
+      this._grenzen = { bilder: 5, kurz: 100, lang: 5000 };
       this._bilder = [{ ms: 250, px: leer() }];
       this._nr = 0;
       this._id = "";
@@ -202,6 +202,11 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
       this._name = s.name;
       this._bilder = s.bilder.map((b) => ({ ms: b.ms, px: b.px ? b.px.slice() : lesen(b.rgb) })).filter((b) => b.px.length === N);
       if (!this._bilder.length) this._bilder = [{ ms: 250, px: leer() }];
+      const alt = this._bilder, n = this._grenzen.bilder;
+      if (alt.length > n) { // von früher: gleichmäßig kürzen, mehr spielt der Vorhang nicht ab
+        this._bilder = Array.from({ length: n }, (_, i) => alt[Math.floor(i * alt.length / n)]);
+        if (this._f) this._sagen(`Auf ${n} Bilder gekürzt, mehr spielt der Vorhang nicht ab.`);
+      }
       this._nr = klemmen(s.nr ?? 0, 0, this._bilder.length - 1);
       if (this._f) this._f.name.value = this._name;
     }
@@ -394,42 +399,47 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
       this._neuZeichnen();
       if (this._bilder.length > 1) this._spielen();
     }
-    _laufschrift() {
-      const s = schrift(this._f.text.value || "Text", Number(this._f.gross.value), rgb(this._farbe)), weg = s.b + B, n = Math.min(this._grenzen.bilder, Math.ceil(weg / 2));
-      const grund = this._px.slice();
-      this._film(Array.from({ length: n }, (_, i) => {
-        const px = grund.slice();
-        this._stempeln(px, s, B - Math.round(weg * i / n), Math.floor((H - s.h) / 2));
+    // Für eine Laufschrift hat der Vorhang zu wenige Bilder. Jedes Bild zeigt so viele Wörter, wie nebeneinander passen
+    _woerter() {
+      const grund = this._px.slice(), malen = (t) => schrift(t, Number(this._f.gross.value), rgb(this._farbe)), teile = [];
+      for (const w of (this._f.text.value.trim() || "Text").split(/\s+/)) {
+        const mit = teile.length ? `${teile.at(-1)} ${w}` : w;
+        if (teile.length && malen(mit).b <= B) teile[teile.length - 1] = mit; else teile.push(w);
+      }
+      if (teile.length > this._grenzen.bilder) return this._sagen(`Der Text braucht ${teile.length} Bilder, der Vorhang kann ${this._grenzen.bilder}. Nimm eine kleinere Schrift oder weniger Wörter.`, true);
+      this._film(teile.map((t) => {
+        const px = grund.slice(), s = malen(t);
+        this._stempeln(px, s, Math.floor((B - s.b) / 2), Math.floor((H - s.h) / 2));
         return px;
-      }), klemmen(weg / n * 60, 120, 400));
+      }), 1000);
     }
     _effekt(art) {
-      const g = this._px.slice(), n = Math.min(this._grenzen.bilder, art === "blinken" ? 2 : art === "schieben" ? 20 : art === "schnee" ? 13 : 12);
+      const g = this._px.slice(), n = Math.min(this._grenzen.bilder, art === "blinken" ? 2 : 12);
       const alle = (f) => Array.from({ length: n }, (_, i) => { const px = g.slice(); f(px, i); return px; });
       const mal = (px, k) => { for (let j = 0; j < N; j++) px[j] *= k; };
       const frei = (px, j) => px[j] + px[j + 1] + px[j + 2] === 0;
       if (art === "blinken") return this._film([g, leer()], 500);
-      if (art === "pulsieren") return this._film(alle((px, i) => mal(px, 0.62 + 0.38 * Math.cos(i / n * 2 * Math.PI))), 150);
-      if (art === "schieben") return this._film(Array.from({ length: n }, (_, i) => this._verschoben(g, -Math.round(B * i / n), 0)), 150);
+      if (art === "pulsieren") return this._film(alle((px, i) => mal(px, 0.62 + 0.38 * Math.cos(i / n * 2 * Math.PI))), 300);
+      if (art === "schieben") return this._film(Array.from({ length: n }, (_, i) => this._verschoben(g, -Math.round(B * i / n), 0)), 300);
       if (art === "schnee") return this._film(alle((px, i) => {
         for (let k = 0; k < 34; k++) {
           const x = Math.floor(zufall(k) * B), y = (Math.floor(zufall(k + 99) * H) + Math.round(i * H / n) * (k % 2 + 1)) % H, j = (y * B + x) * 3;
           if (frei(px, j)) px.set(k % 2 ? [255, 255, 255] : [150, 185, 230], j);
         }
-      }), 180);
+      }), 300);
       if (art === "funkeln") return this._film(alle((px, i) => {
         for (let k = 0; k < 70; k++) {
           const j = Math.floor(zufall(k * 3 + 1) * B * H) * 3, h = Math.max(0, Math.sin((i / n + zufall(k)) * 2 * Math.PI));
           if (frei(g, j)) px.set([255 * h, 240 * h, 190 * h], j);
         }
-      }), 160);
+      }), 300);
       // Regenbogen: alles, was leuchtet, wechselt durch die Farben
       this._film(alle((px, i) => {
         for (let j = 0; j < N; j += 3) {
           const h = Math.max(px[j], px[j + 1], px[j + 2]), w = ((j / 3 % B) / B + i / n) * 2 * Math.PI;
           if (h) px.set([0, 2, 4].map((o) => h * (0.5 + 0.5 * Math.cos(w - o * Math.PI / 3))), j);
         }
-      }), 150);
+      }), 300);
     }
     async _foto(datei) {
       if (!datei) return;
@@ -535,7 +545,7 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
       const datei = el("input", { type: "file", accept: "image/*", hidden: true, onchange: () => { this._foto(datei.files[0]); datei.value = ""; } });
       const kasten = (n, ...k) => f.kaesten[n] = el("div", { className: "alles", hidden: true }, ...k);
       kasten("text", el("div", { className: "reihe" }, f.text, el("label", { className: "breit" }, "Größe", regler("gross", 8, 24, 12, "Schriftgröße"))), el("p", { textContent: "Tippe auf die Fläche, wo der Text stehen soll. Oder lass ihn durchlaufen:" }),
-        el("div", { className: "reihe" }, el("button", { type: "button", className: "knopf", textContent: "Laufschrift erzeugen", onclick: () => this._laufschrift() })));
+        el("div", { className: "reihe" }, el("button", { type: "button", className: "knopf", textContent: "Wort für Wort zeigen", onclick: () => this._woerter() })));
       kasten("zeichen", zeichen, el("div", { className: "reihe" }, eigenes, el("label", { className: "breit" }, "Größe", regler("zgross", 8, 26, 18, "Größe des Zeichens"))), el("p", { textContent: "Wähle ein Zeichen und tippe auf die Fläche." }));
       kasten("foto", el("p", { textContent: "Am besten klappt ein einfaches Motiv mit kräftigen Farben. Das Foto bleibt auf deinem Gerät, gespeichert werden nur die Punkte." }), el("div", { className: "reihe" }, el("button", { type: "button", className: "knopf", textContent: "Foto auswählen", onclick: () => datei.click() }), datei));
       kasten("effekt", el("p", { textContent: "Macht aus dem aktuellen Bild eine Animation. „Zurück“ holt dein Bild wieder." }), el("div", { className: "reihe" },

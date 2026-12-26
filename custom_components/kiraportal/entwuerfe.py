@@ -19,12 +19,13 @@ from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
 
 from .const import VorhangFehler
+from .govee_ble import MAX_BILDER
 
 _LOGGER = logging.getLogger(__name__)
 ORDNER = "kiraportal_entwuerfe"
 SKRIPT = "lichtvorhang_entwurf"  # bekommt nur die Nummer des Entwurfs
 BREIT, HOCH = 40, 26
-BILDER, MS_KURZ, MS_LANG = 24, 100, 5000
+BILDER, MS_KURZ, MS_LANG = MAX_BILDER, 100, 5000
 _HOECHSTENS = 200
 _ID = re.compile(r"[0-9a-f]{12}")
 

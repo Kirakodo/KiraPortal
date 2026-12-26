@@ -40,38 +40,38 @@ def _um(*a) -> datetime:
     return datetime(*a, tzinfo=dt_util.get_default_time_zone())
 
 
-async def test_countdown_endet_auf_die_sekunde(portal, offen) -> None:
-    """Die Bilder jedes Stücks reichen genau bis zum nächsten, und auf die 1 folgt die neue Jahreszahl."""
+async def test_countdown_wird_zerlegt(portal, offen) -> None:
+    """Je Minute ein Standbild, die letzte Minute live, danach geht es lückenlos weiter."""
     a = _ablauf(TEXT, ZAEHLEN, {**TEXT, "text": "{jahr}"}, AUS)
-    s = list(portal.ablaeufe.stuecke(a, _um(2026, 12, 31, 23, 30)))
+    s = list(portal.ablaeufe.stuecke(a, _um(2026, 12, 31, 23, 55, 30)))
     for x, y in zip(s, s[1:], strict=False):
         assert x.bis == y.ab
-    zaehlen = [x for x in s if x.schritt == 1]
-    for x in zaehlen[:-1]:
-        film = x.machen()
-        assert len(film) <= BILDER
-        assert abs(sum(ms for ms, _ in film) / 1000 - (x.bis - x.ab).total_seconds()) <= 2.5
-    schluss = zaehlen[-1]
-    film = schluss.machen()
-    n = (schluss.bis - schluss.ab).total_seconds()
-    assert schluss.bis == _um(2027, 1, 1)
-    assert len(film) == BILDER
-    assert [ms for ms, _ in film[: int(n)]] == [1000] * int(n)
-    assert film[int(n) - 1][1] == pixel.rest(1, (255, 170, 0), True)
-    assert sum(ms for ms, _ in film[int(n) :]) >= 15000
-    assert all(len(px) == 3120 for _, px in film)
+    assert [(f"{x.ab:%H:%M:%S}", x.live) for x in s if x.schritt == 1] == [("23:56:30", False), ("23:57:00", False), ("23:58:00", False), ("23:59:00", True)]
+    assert all(len(x.machen()) == 1 for x in s if x.schritt == 1 and not x.live)
+    assert s[1].machen() == pixel.text("Noch 4 Min", (255, 170, 0), "", False, 1)
+    assert all(len(x.machen()) <= BILDER for x in s if x.schritt in (0, 2))
     assert (s[-2].bis, s[-1].schritt) == (_um(2027, 1, 1, 0, 1), 3)
-
-
-async def test_countdown_mit_wenigen_bildern(portal, offen) -> None:
-    """Verträgt der Vorhang nur kurze Animationen, steht je Minute ein Bild, und die letzten Sekunden zählen trotzdem."""
-    portal.ablaeufe._bilder = 4
-    s = list(portal.ablaeufe.stuecke(_ablauf(ZAEHLEN, AUS), _um(2026, 12, 31, 23, 57, 30)))
-    assert [f"{x.ab:%H:%M:%S}" for x in s] == ["23:57:30", "23:58:00", "23:59:00", "23:59:58", "00:00:00"]
-    assert [len(x.machen()) for x in s[:-1]] == [1, 1, 1, 4]
-    assert s[-2].machen()[1][1] == pixel.rest(1, (255, 170, 0), True)
     uhr = list(portal.ablaeufe.stuecke(_ablauf({"typ": "uhr", "farbe": "#ffffff", "hinter": "", "sek": 120}, AUS), _um(2026, 12, 31, 12, 0, 40)))
     assert [f"{x.ab:%H:%M:%S}" for x in uhr] == ["12:00:40", "12:01:00", "12:02:00", "12:02:40"]
+
+
+async def test_plan_der_letzten_minute(portal, offen) -> None:
+    ziel = _um(2027, 1, 1)
+    null = ziel.timestamp()
+    plan = portal.ablaeufe._live(ZAEHLEN, _um(2026, 12, 31, 23, 59), ziel)
+    assert [round(soll - null) for soll, _, _ in plan] == [*range(-60, 1), 4]
+    assert [len(d["bilder"]) for _, _, d in plan] == [1] * 61 + [BILDER]
+    assert base64.b64decode(plan[59][2]["bilder"][0]["rgb"]) == pixel.zahl(1, (255, 170, 0))
+    assert base64.b64decode(plan[60][2]["bilder"][0]["rgb"]) == pixel.text("2027", (255, 255, 255), "", False, 1)[0][1]
+    assert len(portal.ablaeufe._live({**ZAEHLEN, "danach": ""}, _um(2026, 12, 31, 23, 59, 50), ziel)) == 12
+
+
+def test_langer_text_geht_nicht_verloren() -> None:
+    assert len(pixel.text("Hallo Welt", (1, 2, 3), "", True, BILDER)) == 2
+    lang = "eins zwei drei vier fünf sechs sieben acht neun zehn"
+    teile = pixel._teilen(lang, BILDER)
+    assert len(teile) <= BILDER
+    assert " ".join(teile) == lang.upper()
 
 
 async def test_termine_und_platzhalter() -> None:
@@ -170,20 +170,26 @@ async def test_zeitplan_startet_einmal_und_ueberlebt_neustart(hass, portal, offe
     await _bis(lambda: bilder)
 
 
-async def test_nach_neustart_zaehlt_der_countdown_richtig(hass, portal, offen) -> None:
-    gesehen = []
+async def test_countdown_laeuft_ueber_den_sender(hass, portal, offen, web) -> None:
+    hass.states.async_set("light.lichtvorhang", "on")
+    plaene, bilder = [], async_mock_service(hass, "script", "lichtvorhang_entwurf")
 
-    async def zeigen(a, x) -> None:
-        gesehen.append((x, x.machen()))
-        raise asyncio.CancelledError
+    async def reihe(plan) -> None:
+        plaene.append(plan)
 
     p = portal.ablaeufe
     ziel = (dt_util.now() + timedelta(minutes=4)).replace(second=0, microsecond=0)
-    a = {**_ablauf({**ZAEHLEN, "ziel": f"{ziel:%H:%M}"}, AUS), "id": "0" * 12}
-    p._alle["0" * 12] = a
-    p._lauf = {"id": "0" * 12, "start": ""}
-    with patch.object(p, "_zeigen", zeigen), pytest.raises(asyncio.CancelledError):
-        await p._spielen(a, ziel - timedelta(minutes=10))
-    _, film = gesehen[0]
-    rest = (ziel - dt_util.now()).total_seconds() - p._vorlauf
-    assert any(film[0][1] == pixel.rest(round(rest) + n, (255, 170, 0), False) for n in (-1, 0, 1))
+    a = {**_ablauf({**ZAEHLEN, "ziel": f"{ziel:%H:%M}"}, {**TEXT, "text": "{jahr}", "sek": 0}), "id": "0" * 12}
+    p._alle["0" * 12], p._lauf = a, {"id": "0" * 12, "start": ""}
+    warten = []
+
+    async def nicht_warten(_bis, frueher) -> None:
+        warten.append(frueher)
+
+    with patch.object(p, "_warten", nicht_warten), patch.object(p.sender, "reihe", reihe):
+        await p._spielen(a, ziel - timedelta(minutes=10))  # nach einem Neustart mittendrin
+    assert len(plaene) == 1
+    assert plaene[0][60][0] == ziel.timestamp()
+    assert warten[-2:] == [mod._VORHER, -mod._NACHKLANG]
+    assert 3 <= len(bilder) <= 5  # zwei bis vier Minuten einzeln, danach der Text
+    assert p.laeuft() is None

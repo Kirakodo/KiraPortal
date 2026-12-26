@@ -11,15 +11,13 @@ import base64
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import json
 import logging
 import math
-from pathlib import Path
 import random
 import re
 import secrets
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -31,19 +29,23 @@ import voluptuous as vol
 from . import pixel
 from .const import DOMAIN
 from .designs import SKRIPT as DESIGN, Designs
-from .entwuerfe import BILDER, MS_LANG, SKRIPT as ENTWURF, Entwuerfe
+from .entwuerfe import BILDER, SKRIPT as ENTWURF, Entwuerfe
+
+if TYPE_CHECKING:
+    from .senden import Sender
 
 _LOGGER = logging.getLogger(__name__)
 SPEICHER = DOMAIN + "_ablaeufe"
-GRENZEN = DOMAIN + "_grenzen.json"  # {"bilder": 24}
 LICHT = "light.lichtvorhang"
 GROSS = "lichtvorhang_gross"
 _FREMD = ("lichtvorhang_szene", "lichtvorhang_paar", "lichtvorhang_farbe", GROSS, DESIGN, ENTWURF)
 _HOECHSTENS, _SCHRITTE = 60, 30
 _ENDLOS = 366 * 86400
 _VORLAUF = 13.0  # Sekunden, bis ein Bild nach dem Start zu sehen ist. Wird mit jedem Senden nachgemessen
-_TAKT_BILD = MS_LANG // 1000
 _TAKT = 5  # Sekunden
+_LIVE = 60  # So viele Sekunden zählt der Countdown einzeln, davor steht je Minute ein Bild
+_VORHER = 45  # Sekunden vor der ersten Zahl alles vorbereiten
+_NACHKLANG = 15  # Sekunden, die das Ergebnis nach der Null mindestens steht
 
 _farbe = vol.All(str, vol.Match(r"^#[0-9a-fA-F]{6}\Z"))
 _sek = vol.All(int, vol.Range(min=0, max=43200))
@@ -104,6 +106,11 @@ class Stueck:
     schritt: int
     ende: datetime  # Ende des ganzen Schritts
     machen: Callable[[], pixel.Film | tuple[str, dict[str, Any]] | None]
+    live: bool = False  # die letzten Sekunden: jede Zahl einzeln nach der Uhr. „machen“ ist dann nur die Vorschau
+
+
+def _paket(film: pixel.Film) -> dict[str, Any]:
+    return {"bilder": [{"ms": ms, "rgb": base64.b64encode(px).decode()} for ms, px in film]}
 
 
 def _rgb(s: str) -> pixel.Farbe:
@@ -165,7 +172,7 @@ class Ablaeufe:
         self._sendet = False
         self._ruhe = 0.0
         self._vorlauf = _VORLAUF
-        self._bilder = BILDER
+        self.sender: Sender | None = None
         self._weg: list[Callable[[], None]] = []
         self._szenen: Callable[[], Any] | None = None  # liefert die großen Szenen aus dem Dashboard
 
@@ -190,14 +197,6 @@ class Ablaeufe:
         if self._auftrag:
             self._auftrag.cancel()
             await asyncio.gather(self._auftrag, return_exceptions=True)
-
-    def _grenze(self) -> None:
-        """Was der Vorhang verträgt, wird erst am Gerät gemessen. Die Datei ändert die Zahl der Bilder ohne neue Version."""
-        try:
-            n = json.loads(Path(self.hass.config.path(GRENZEN)).read_text("utf-8"))["bilder"]
-        except (OSError, ValueError, KeyError, TypeError):
-            n = BILDER
-        self._bilder = max(3, min(64, n)) if isinstance(n, int) else BILDER
 
     async def _merken(self) -> None:
         await self._store.async_save({"ablaeufe": list(self._alle.values()), "lauf": self._lauf, "vorlauf": self._vorlauf})
@@ -247,71 +246,63 @@ class Ablaeufe:
                 return
 
     def _zerlegen(self, s: dict[str, Any], nr: int, ab: datetime, bis: datetime) -> Iterator[Stueck]:
-        typ, n = s["typ"], self._bilder
-        einzeln = n * _TAKT_BILD < 60  # so kurze Animationen lohnen das Senden nicht: dann ein stehendes Bild je Minute
+        typ = s["typ"]
         if typ == "countdown":
-            schluss = self._schluss_sek()
             t = ab
-            while (rest := _sek_bis(t, bis)) > schluss + 1:
-                weit = min(rest - schluss, n * _TAKT_BILD)
-                if einzeln:
-                    weit = rest - schluss if rest <= 60 + schluss else (rest - 0.001) % 60 + 0.001
-                yield Stueck(t, _plus(t, weit), nr, bis, lambda r=rest, w=weit: self._zaehlen(s, r, w))
+            while (rest := _sek_bis(t, bis)) > _LIVE + 0.5:
+                weit = (rest - 0.001) % 60 + 0.001
+                yield Stueck(t, _plus(t, weit), nr, bis, lambda r=rest: self._minuten(s, r))
                 t = _plus(t, weit)
-            yield Stueck(t, bis, nr, bis, lambda r=rest: self._schluss(s, round(r), bis))
+            yield Stueck(t, bis, nr, bis, lambda: self._kostprobe(s, bis), live=True)
         elif typ == "uhr":
             t = ab
             while (rest := _sek_bis(t, bis)) > 0:
-                weit = min(rest, 60 - t.second - t.microsecond / 1e6 if einzeln else n * _TAKT_BILD)
-                yield Stueck(t, _plus(t, weit), nr, bis, lambda t=t, w=weit: self._uhrzeit(s, t, w))
+                weit = min(rest, 60 - t.second - t.microsecond / 1e6)
+                yield Stueck(t, _plus(t, weit), nr, bis, lambda t=t: pixel.text(f"{t:%H:%M}", _rgb(s["farbe"]), s["hinter"], False, BILDER))
                 t = _plus(t, weit)
         else:
             yield Stueck(ab, bis, nr, bis, lambda: self._bild(s, ab))
 
-    def _nachklang(self) -> float:
-        """Wie lange das Ergebnis stehen bleibt, bevor der nächste Schritt gesendet wird. Dabei ist der Vorhang kurz dunkel."""
-        return max(4, (self._bilder - self._schluss_sek() - 1) * _TAKT_BILD - 4)
+    @staticmethod
+    def _minuten(s: dict[str, Any], rest: float) -> pixel.Film:
+        m = math.ceil(round(rest) / 60)
+        return pixel.text(f"{m // 60} Std {m % 60} Min" if m >= 60 else f"Noch {m} Min", _rgb(s["farbe"]), "", False, 1)
 
-    def _schluss_sek(self) -> int:
-        """So viele Sekunden zählt die letzte Animation einzeln. Danach steht in ihr noch das Ergebnis."""
-        return self._bilder - max(1, round(self._bilder / 6)) - 1
-
-    def _zaehlen(self, s: dict[str, Any], rest: float, weit: float) -> pixel.Film:
-        if self._bilder * _TAKT_BILD < 60:
-            m = math.ceil(round(rest) / 60)
-            return pixel.text(f"{m // 60} Std {m % 60} Min" if m >= 60 else f"Noch {m} Min", _rgb(s["farbe"]), "", False, 1)
-        n = max(1, round(weit / _TAKT_BILD))
-        return [(MS_LANG, pixel.rest(max(1, round(rest - i * _TAKT_BILD)), _rgb(s["farbe"]), False)) for i in range(n)]
-
-    def _schluss(self, s: dict[str, Any], rest: int, ziel: datetime) -> pixel.Film:
-        film = [(1000, pixel.rest(i, _rgb(s["farbe"]), True)) for i in range(rest, 0, -1)]
-        frei = self._bilder - len(film)
+    @staticmethod
+    def _ergebnis(s: dict[str, Any], ziel: datetime) -> tuple[pixel.Film, pixel.Film]:
+        """Was zur Null kommt: sofort ein Standbild, gleich danach dasselbe mit Feuerwerk."""
         danach = fuellen(s["danach"], ziel)
-        fertig = pixel.text(danach, (255, 255, 255), "feuerwerk", False, 20) if danach else pixel.film(set(), (0, 0, 0), "feuerwerk", 20)
-        # steht dort, bis der nächste Schritt gesendet ist, damit die Zahlen nicht von vorn beginnen
-        return film + [(MS_LANG, fertig[(i * len(fertig)) // frei][1]) for i in range(frei)]
+        if not danach:
+            film = pixel.film(set(), (0, 0, 0), "feuerwerk", BILDER)
+            return film[:1], film
+        return pixel.text(danach, (255, 255, 255), "", False, 1), pixel.text(danach, (255, 255, 255), "feuerwerk", False, BILDER)
 
-    def _uhrzeit(self, s: dict[str, Any], ab: datetime, weit: float) -> pixel.Film:
-        if self._bilder * _TAKT_BILD < 60:
-            return pixel.text(f"{ab:%H:%M}", _rgb(s["farbe"]), s["hinter"], False, self._bilder)
-        out = []
-        for i in range(max(1, round(weit / _TAKT_BILD))):
-            bild = pixel.text(f"{_plus(ab, i * _TAKT_BILD):%H:%M}", _rgb(s["farbe"]), s["hinter"], False, self._bilder)
-            out.append((MS_LANG, bild[i % len(bild)][1]))
-        return out
+    def _kostprobe(self, s: dict[str, Any], ziel: datetime) -> pixel.Film:
+        return [(1000, pixel.zahl(n, _rgb(s["farbe"]))) for n in range(10, 0, -1)] + self._ergebnis(s, ziel)[1] * 3
+
+    def _live(self, s: dict[str, Any], ab: datetime, ziel: datetime) -> list[tuple[float, float, dict[str, Any]]]:
+        """Der Plan der letzten Sekunden: wann ein Bild kommt, bis wann es noch Sinn hat, und das Bild."""
+        null = dt_util.as_utc(ziel).timestamp()
+        zahlen = range(min(_LIVE, math.floor(_sek_bis(ab, ziel) + 0.01)), 0, -1)
+        steht, film = self._ergebnis(s, ziel)
+        return [
+            *((null - n, null - n + 0.5, _paket([(1000, pixel.zahl(n, _rgb(s["farbe"])))])) for n in zahlen),
+            (null, null + 30, _paket(steht)),
+            (null + 4, null + 60, _paket(film)),
+        ]
 
     def _bild(self, s: dict[str, Any], t: datetime) -> pixel.Film | tuple[str, dict[str, Any]] | None:
         match s["typ"]:
             case "text":
-                return pixel.text(fuellen(s["text"], t), _rgb(s["farbe"]), s["hinter"], s["lauf"], self._bilder)
+                return pixel.text(fuellen(s["text"], t), _rgb(s["farbe"]), s["hinter"], s["lauf"], BILDER)
             case "tage":
                 n = max(0, (datetime.fromisoformat(s["ziel"]).date() - t.date()).days)
                 wort = "Heute" if n == 0 else f"{n} Tag{'' if n == 1 else 'e'}"
-                return pixel.text(f"{wort} {s['text']}".strip(), _rgb(s["farbe"]), s["hinter"], False, self._bilder)
+                return pixel.text(f"{wort} {s['text']}".strip(), _rgb(s["farbe"]), s["hinter"], False, BILDER)
             case "wetter":
                 return self._wetter()
             case "effekt":
-                return pixel.film(set(), (0, 0, 0), s["effekt"], self._bilder)
+                return pixel.film(set(), (0, 0, 0), s["effekt"], BILDER)
             case "design":
                 return DESIGN, {"nr": s["nr"]}
             case "entwurf":
@@ -323,11 +314,11 @@ class Ablaeufe:
     def _wetter(self) -> pixel.Film:
         z = next((x for x in self.hass.states.async_all("weather") if isinstance(x.attributes.get("temperature"), int | float)), None)
         if z is None:
-            return pixel.text("Kein Wetter", (255, 255, 255), "", False, self._bilder)
+            return pixel.text("Kein Wetter", (255, 255, 255), "", False, BILDER)
         grad = z.attributes["temperature"]
         farbe = (120, 180, 255) if grad < 3 else (90, 230, 200) if grad < 14 else (255, 190, 60) if grad < 25 else (255, 80, 40)
         hinter = "schnee" if "snow" in z.state else {"rainy": "regen", "pouring": "regen", "lightning-rainy": "regen", "clear-night": "sterne"}.get(z.state, "")
-        return pixel.text(f"{round(grad)}°", farbe, hinter, False, self._bilder)
+        return pixel.text(f"{round(grad)}°", farbe, hinter, False, BILDER)
 
     async def _zufall(self) -> tuple[str, dict[str, Any]] | None:
         """Ein Liebling aus Fan-Designs und großen Szenen, ohne Lieblinge irgendeines."""
@@ -366,19 +357,19 @@ class Ablaeufe:
     async def _spielen(self, a: dict[str, Any], start: datetime) -> None:
         try:
             await self._merken()
-            await self.hass.async_add_executor_job(self._grenze)
             fehler, davor = 0, ""
             for x in self.stuecke(a, start):
                 s = a["schritte"][x.schritt]
-                if x.bis != x.ab and _sek_bis(dt_util.now(), x.bis) <= self._vorlauf:
+                if x.bis != x.ab and _sek_bis(dt_util.now(), x.bis) <= (0 if x.live else self._vorlauf):
                     davor = s["typ"]
                     continue  # schon vorbei oder zu kurz zum Senden
-                # Nach einem Countdown erst senden, wenn die Null und das Ergebnis zu sehen waren
-                await self._warten(x.ab, -self._nachklang() if davor == "countdown" != s["typ"] else 0 if s["typ"] == "aus" else self._vorlauf)
+                # Nach einem Countdown erst senden, wenn das Ergebnis zu sehen war
+                frueher = -_NACHKLANG if davor == "countdown" != s["typ"] else 0 if s["typ"] == "aus" else _VORHER if x.live else self._vorlauf
+                await self._warten(x.ab, frueher)
                 davor = s["typ"]
                 spaet = _plus(dt_util.now(), self._vorlauf)
-                if s["typ"] in ("countdown", "uhr") and _sek_bis(x.ab, spaet) > 1:  # nach einem Neustart mittendrin: ab jetzt richtig weiterzählen
-                    x.machen = next(self._zerlegen(s, x.schritt, spaet, x.ende)).machen
+                if s["typ"] in ("countdown", "uhr") and not x.live and _sek_bis(x.ab, spaet) > 1:  # nach einem Neustart mittendrin: ab jetzt richtig weiter
+                    x = next(self._zerlegen(s, x.schritt, spaet, x.ende))
                 self._schritt, self._bis = x.schritt, x.bis
                 try:
                     await self._zeigen(a, x)
@@ -409,7 +400,23 @@ class Ablaeufe:
         while (rest := _sek_bis(dt_util.now(), bis) - frueher) > 0:  # noqa: ASYNC110
             await asyncio.sleep(min(rest, 20))
 
+    async def _einschalten(self) -> None:
+        if (z := self.hass.states.get(LICHT)) and z.state == "off":
+            await self.hass.services.async_call("light", "turn_on", {"entity_id": LICHT}, blocking=True)
+
+    async def _zaehlen(self, s: dict[str, Any], x: Stueck) -> None:
+        """Ohne Skript und mit offener Verbindung. Wer den Vorhang dabei bedient, beendet auch das."""
+        if self.sender is None:
+            raise HomeAssistantError("Der Countdown braucht Bluetooth")
+        plan = await self.hass.async_add_executor_job(self._live, s, x.ab, x.bis)
+        async with asyncio.timeout(75):
+            await self._einschalten()
+        await self.sender.reihe(plan)
+
     async def _zeigen(self, a: dict[str, Any], x: Stueck) -> None:
+        if x.live:
+            await self._zaehlen(a["schritte"][x.schritt], x)
+            return
         typ = a["schritte"][x.schritt]["typ"]
         was = await self._zufall() if typ == "zufall" else await self.hass.async_add_executor_job(x.machen) if typ != "wetter" else x.machen()
         self._sendet = True
@@ -421,10 +428,9 @@ class Ablaeufe:
                     return
                 if was is None:
                     raise HomeAssistantError("Es gibt noch keine Designs oder Szenen")
-                if (z := self.hass.states.get(LICHT)) and z.state == "off":
-                    await self.hass.services.async_call("light", "turn_on", {"entity_id": LICHT}, blocking=True)
+                await self._einschalten()
                 if isinstance(was, list):
-                    i = await self.entwuerfe.zwischen(a["name"], [{"ms": ms, "rgb": base64.b64encode(px).decode()} for ms, px in was])
+                    i = await self.entwuerfe.zwischen(a["name"], _paket(was)["bilder"])
                     was = ENTWURF, {"entwurf": i}
                 skript, daten = was
                 if not self.hass.services.has_service("script", skript):
@@ -506,7 +512,6 @@ class Ablaeufe:
 
     async def _vorschau(self, a: dict[str, Any], start: datetime | None) -> list[dict[str, Any]]:
         """Je Schritt ein kurzer Film. Beim Countdown das Ende, denn darauf kommt es an."""
-        await self.hass.async_add_executor_job(self._grenze)
         je: dict[int, Stueck] = {}
         kurz = [{**s, "sek": min(s["sek"] or 60, 60)} if "sek" in s else s for s in a["schritte"]]
         for x in self.stuecke({**a, "wiederholen": False, "schritte": kurz}, start or dt_util.now()):
@@ -517,5 +522,5 @@ class Ablaeufe:
                 out.append({})
                 continue
             was = je[nr].machen() if s["typ"] == "wetter" else await self.hass.async_add_executor_job(je[nr].machen)
-            out.append({"bilder": [{"ms": ms, "rgb": base64.b64encode(px).decode()} for ms, px in was]} if isinstance(was, list) else {})
+            out.append(_paket(was) if isinstance(was, list) else {})
         return out
