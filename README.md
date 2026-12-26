@@ -36,9 +36,13 @@ Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/T
 
 Von außen geht das Portal nur über https, sonst könnte jemand Passwörter mitlesen.
 
-1. Ein Zertifikat für deine Adresse holen, zum Beispiel mit der App **Let's Encrypt**. KiraPortal nimmt `/ssl/fullchain.pem` und `/ssl/privkey.pem` und übernimmt Erneuerungen selbst.
-2. Portal aus- und wieder einschalten. Dort steht dann „Läuft mit https“.
-3. Im Router Port **443** (TCP) an die Adresse von Home Assistant, Port **8290**, weiterleiten. Port 8123 nicht weiterleiten.
+Du brauchst eine öffentliche IPv4-Adresse, auf die deine Domain zeigt (DynDNS). Zeigt der Router eine andere IPv4 als eine Seite wie wieistmeineip.de, geht eine Weiterleitung nicht.
+
+1. Im Router zwei Weiterleitungen (TCP) auf die Adresse von Home Assistant anlegen: außen **80** → innen **80** (für das Zertifikat) und außen **443** → innen **8290** (Portal). Port 8123 nicht weiterleiten.
+2. **Einstellungen → Apps → App installieren → Let's Encrypt**. Unter **Konfiguration** deine Domain und E-Mail-Adresse eintragen, Challenge **http** lassen, speichern und die App starten. Im Protokoll steht, ob es geklappt hat. Die App beendet sich danach von selbst.
+3. **KiraPortal** öffnen, das Portal aus- und wieder einschalten. Dort steht dann „Läuft mit https“.
+4. Das Zertifikat gilt 90 Tage. Damit es sich erneuert, eine Automation anlegen: Auslöser **Zeit** 03:00 Uhr, Aktion **App starten** → **Let's Encrypt**. KiraPortal übernimmt das neue Zertifikat selbst.
+5. Mit dem Handy ohne WLAN `https://deine-domain` öffnen.
 
 Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** ein und leite 443 an den Proxy.
 
