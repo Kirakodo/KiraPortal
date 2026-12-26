@@ -269,6 +269,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.17.0
+
+- Die Einkaufsliste gibt es auch als Aufgabenliste `todo.einkaufsliste` in Home Assistant. Es ist dieselbe Liste wie in Grocy
+
 ### 0.16.0
 
 - Bestandsliste mit den Funktionen von Grocy: **Scannen** (Handscanner, Bluetooth-Scanner, Kamera), zählen, umlagern, einzelne Packungen, Verlauf, mehrere Einkaufslisten, **Rezepte**, **Speiseplan** und **Stammdaten**
