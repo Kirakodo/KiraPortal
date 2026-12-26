@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
@@ -14,10 +15,13 @@ from homeassistant.loader import async_get_integration
 
 from . import verwaltung
 from .const import DOMAIN
+from .designs import SPEICHER
 from .dyndns import DynDnsView
 from .entwuerfe import Entwuerfe
 from .server import Portal
 from .unterseiten import Unterseiten
+
+_KARTEN = ("designer.js", "designs.js")
 
 type KiraPortalEntry = ConfigEntry[Portal]
 
@@ -33,7 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         daten["pfad"] = True
         await hass.http.async_register_static_paths([
             StaticPathConfig("/kiraportal_app/panel.js", str(Path(__file__).parent / "panel.js"), False),
-            StaticPathConfig("/kiraportal_app/designer.js", str(Path(__file__).parent / "web" / "designer.js"), False),
+            *(StaticPathConfig(f"/kiraportal_app/{k}", str(Path(__file__).parent / "web" / k), False) for k in _KARTEN),
         ])
         verwaltung.anmelden(hass)
         daten["dyndns"] = DynDnsView(hass)
@@ -48,10 +52,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         require_admin=True,
     )
 
-    # Der Designer für den Lichtvorhang als Karte in jedem Dashboard: custom:kiraportal-designer
-    karte = f"/kiraportal_app/designer.js?v={version}"
-    frontend.add_extra_js_url(hass, karte)
-    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, karte))
+    # Karten für den Lichtvorhang in jedem Dashboard: custom:kiraportal-designer und custom:kiraportal-designs
+    for datei in _KARTEN:
+        karte = f"/kiraportal_app/{datei}?v={version}"
+        frontend.add_extra_js_url(hass, karte)
+        entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, karte))
 
     async def stopp(_event: Event) -> None:
         await portal.stoppen()
@@ -71,7 +76,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> boo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> None:
-    for name in (DOMAIN, DOMAIN + "_live"):
+    for name in (DOMAIN, DOMAIN + "_live", SPEICHER):
         await Store(hass, 1, name).async_remove()
     await hass.async_add_executor_job(Unterseiten(hass).alles_loeschen)
     await hass.async_add_executor_job(Entwuerfe(hass).alles_loeschen)

@@ -115,7 +115,7 @@
         } })),
       meldung, main, nav);
     const wunsch = location.hash.slice(1);
-    gehe(art(wunsch) && ich.seiten.some((s) => s.id === (wunsch === "designer" ? "vorhang" : wunsch)) ? wunsch : "start");
+    gehe(art(wunsch) && ich.seiten.some((s) => s.id === (UNTER[wunsch] || wunsch)) ? wunsch : "start");
   }
 
   function sagen(text) {
@@ -124,12 +124,13 @@
   }
 
   let gehe = () => {}, menue = () => {};
+  const UNTER = { designer: "vorhang", designs: "vorhang" }; // Unterseite -> Seite, zu der sie gehört
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
     grocy: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen },
+    vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -139,7 +140,7 @@
     const nr = ++aufbau;
     seite = id;
     history.replaceState(null, "", "#" + id);
-    for (const b of nav.children) b.dataset.seite === (id === "designer" ? "vorhang" : id) ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
+    for (const b of nav.children) b.dataset.seite === (UNTER[id] || id) ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
     document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocy");
     main.replaceChildren();
@@ -308,11 +309,30 @@
     k.drawImage(gross, 0, 0, breit, HOCH);
     return zeichen[name] = k.getImageData(0, 0, breit, HOCH).data;
   }
+  // Ein PNG in 40 x 26 Punkte
+  async function punkteAus(b64) {
+    const bild = new Image();
+    bild.src = "data:image/png;base64," + b64;
+    await bild.decode();
+    const c = el("canvas", { width: 40, height: 26 }).getContext("2d");
+    c.imageSmoothingEnabled = bild.width > 40;
+    c.drawImage(bild, 0, 0, 40, 26);
+    const d = c.getImageData(0, 0, 40, 26).data, px = new Uint8ClampedArray(40 * 26 * 3);
+    for (let i = 0; i < 40 * 26; i++) px.set(d.subarray(i * 4, i * 4 + 3), i * 3);
+    return [{ ms: 1000, px }];
+  }
   function vorschau(bild) {
     const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, P = 9, c = bild.getContext("2d");
-    let teile = [], hell = 1, letzte = 0, gross = null;
+    let teile = [], hell = 1, letzte = 0, gross = null, film = null;
     const farbe = (teil, x, y, t, w) => {
       if (!teil.an) return null;
+      if (film) {
+        let rest = (t * 1000) % film.reduce((s, b) => s + b.ms, 0), nr = 0;
+        while (rest >= film[nr].ms && nr < film.length - 1) rest -= film[nr++].ms;
+        const i = (y * 40 + Math.floor(x * 40 / w)) * 3;
+        return film[nr].px.subarray(i, i + 3);
+      }
+      if (gross && !gross.e) return null; // das Bild wird noch geladen
       if (gross) {
         if (GROSSE[gross.e]) return FLAECHEN[GROSSE[gross.e]](x, y, t, w);
         const d = punkte(gross.e, w), i = (Math.max(0, Math.min(HOCH - 1, y + Math.round(Math.sin(t * 1.6)))) * w + x) * 4;
@@ -335,7 +355,7 @@
       c.fillRect(0, 0, bild.width, bild.height);
       for (let x = 0; x < w; x++) for (let y = 0; y < HOCH; y++) {
         const f = farbe(teile[Math.floor(x / BREIT)], x, y, t, w);
-        c.fillStyle = f && f[0] + f[1] + f[2] > 24 ? `rgb(${f.map((v) => Math.max(0, Math.min(255, v * hell)) | 0)})` : "#161c26";
+        c.fillStyle = f && f[0] + f[1] + f[2] > 24 ? `rgb(${[...f].map((v) => Math.max(0, Math.min(255, v * hell)) | 0)})` : "#161c26";
         c.beginPath();
         c.arc((x + 0.5) * P, (y + 0.5) * P, P * 0.36, 0, 7);
         c.fill();
@@ -346,7 +366,8 @@
       if (ms - letzte > 80) { letzte = ms; malen(ms); }
       requestAnimationFrame(lauf);
     };
-    return (neu, prozent, szene) => {
+    return (neu, prozent, szene, bilder) => {
+      film = bilder;
       const erst = !teile.length;
       gross = szene;
       teile = neu;
@@ -364,7 +385,10 @@
     const wert = el("b"), regler = el("input", { type: "range", min: 1, max: 100, "aria-label": "Helligkeit",
       oninput: () => { wert.textContent = regler.value + " %"; }, onchange: () => los({ hell: Number(regler.value) }) });
     const bedienung = el("div", { className: "schalten" }, el("div", { className: "anaus" }, an, ab), el("label", {}, el("span", {}, "Helligkeit ", wert), regler));
+    const zahlFans = el("small");
+    const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Fan-Designs" }), zahlFans);
     main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
+      fans,
       el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })), feld));
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
@@ -392,17 +416,34 @@
         if (naechster && bild.isConnected) los(...naechster);
       }
     }
+    // Fan-Designs und eigene Bilder: ihre echten Punkte einmal holen
+    const geholt = {};
+    function bilderVon(g) {
+      const k = g?.design ? "d" + g.design : g?.entwurf ? "e" + g.entwurf : "";
+      if (!k) return null;
+      if (!(k in geholt)) {
+        geholt[k] = null;
+        (g.design ? ruf("designs", { aktion: "bilder", nrn: [g.design] }).then((r) => punkteAus(r.d.bilder[g.design]))
+          : ruf("designer", { aktion: "lesen", id: g.entwurf }).then((r) => r.d.entwurf.bilder.map((b) => ({ ms: b.ms, px: Uint8ClampedArray.from(atob(b.rgb), (c) => c.charCodeAt(0)) }))))
+          .then((b) => { geholt[k] = b; if (letzter) malen(letzter); }).catch(() => { delete geholt[k]; });
+      }
+      return geholt[k];
+    }
+    let letzter = null;
     function malen(d) {
+      letzter = d;
       const namen = d.gross ? [d.gross.name] : [...new Set(d.teile.map((t) => t.name).filter(Boolean))], fremd = !d.gross && d.teile.some((t) => t.an && t.effekt && !motiv(t.effekt));
       titel.textContent = !d.da ? "Nicht erreichbar" : !d.an ? "Aus" : namen.join(" & ") || "Eine Farbe";
       bild.setAttribute("aria-label", "Vorschau: " + titel.textContent);
       hinweis.textContent = !d.da ? "Der Lichtvorhang meldet sich gerade nicht. Vielleicht ist er ohne Strom oder WLAN."
-        : (d.teile.some((t) => !t.da) ? "Eine Hälfte meldet sich gerade nicht. " : "") + (fremd ? "Für diese Szene gibt es noch kein eigenes Bild." : "Nachgezeichnet, in echt sieht es etwas anders aus. Was in der Govee-App gestartet wurde, fehlt hier manchmal.");
-      zeigen(d.teile, d.hell, d.gross);
+        : (d.teile.some((t) => !t.da) ? "Eine Hälfte meldet sich gerade nicht. " : "") + (fremd ? "Für diese Szene gibt es noch kein eigenes Bild." : `${d.gross?.design || d.gross?.entwurf ? "" : "Nachgezeichnet, in echt sieht es etwas anders aus. "}Was in der Govee-App gestartet wurde, fehlt hier manchmal.`);
+      zeigen(d.teile, d.hell, d.gross, bilderVon(d.gross));
       an.setAttribute("aria-pressed", d.an);
       ab.setAttribute("aria-pressed", d.da && !d.an);
       for (const x of bedienung.querySelectorAll("button, input")) x.disabled = !d.da;
       if (document.activeElement !== regler || !regler.matches(":active")) { regler.value = d.hell ?? 100; wert.textContent = d.hell == null ? "" : d.hell + " %"; }
+      fans.hidden = !d.designs;
+      zahlFans.textContent = `${d.designs} Bilder und Animationen`;
       const stand = JSON.stringify(d.gruppen);
       if (stand !== gruppen) {
         gruppen = stand;
@@ -433,16 +474,18 @@
     return (d) => { if (!arbeit) malen(d); };
   }
 
-  // Unterseite des Lichtvorhangs. Was der Designer kann, steht in designer.js
-  function designerBauen(main) {
-    const feld = el("kira-designer");
+  // Unterseiten des Lichtvorhangs. Was sie können, steht in designer.js und designs.js
+  function designerBauen(main) { return unterBauen(main, "designer", "Eigene Bilder"); }
+  function designsBauen(main) { return unterBauen(main, "designs", "Fan-Designs"); }
+  function unterBauen(main, was, titel) {
+    const feld = el("kira-" + was);
     feld.api = async (befehl) => {
-      const { ok, status, d } = await ruf("designer", befehl);
-      if (status === 401) login("Bitte neu anmelden. Dein Bild ist auf diesem Gerät gemerkt.");
+      const { ok, status, d } = await ruf(was, befehl);
+      if (status === 401) login("Bitte neu anmelden.");
       if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
       return d;
     };
-    main.append(el("div", { className: "designer" }, el("div", { className: "kopfzeile" }, el("h2", { textContent: "Eigene Bilder" }), el("button", { type: "button", className: "leicht", textContent: "Zum Lichtvorhang", onclick: () => gehe("vorhang") })), feld));
+    main.append(el("div", { className: "designer" }, el("div", { className: "kopfzeile" }, el("h2", { textContent: titel }), el("button", { type: "button", className: "leicht", textContent: "Zum Lichtvorhang", onclick: () => gehe("vorhang") })), feld));
     return () => {};
   }
 

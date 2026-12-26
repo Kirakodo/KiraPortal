@@ -30,6 +30,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SEITEN, VORGABE
 from .daten import Daten
+from .designs import Designs
 from .dyndns import eigene_ipv6
 from .entwuerfe import Entwuerfe
 from .ha_apps import APPS, PFAD, HaApps
@@ -45,6 +46,7 @@ _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
+    "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
     "/leaflet/leaflet.js": ("leaflet/leaflet.js", "text/javascript"),
@@ -95,8 +97,9 @@ class Portal:
         self.hass = hass
         self.daten = Daten(hass)
         self.haus = Haus(hass)
-        self.vorhang = Vorhang(hass)
         self.entwuerfe = Entwuerfe(hass)
+        self.designs = Designs(hass)
+        self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.ha_apps = HaApps(hass)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
         self.unterseiten = Unterseiten(hass)
@@ -207,6 +210,8 @@ class Portal:
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
             app.router.add_post("/api/designer", self._designer)
+            app.router.add_post("/api/designs", self._designs)
+            app.router.add_get("/api/designs", self._designs)
             for seite in APPS:
                 app.router.add_get("/api/" + seite, self._ha_app)
             app.router.add_get("/api/{seite:lp-[a-z0-9]+}", self._live_seite)
@@ -566,6 +571,13 @@ class Portal:
             return web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
         except ValueError as err:
             return web.json_response({"fehler": str(err)}, status=400)
+
+    async def _designs(self, r: web.Request) -> web.Response:
+        await self._wer(r, "vorhang")
+        try:
+            return web.json_response(await self.designs.befehl(await r.json() if r.method == "POST" else {"aktion": "liste"}))
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 
     async def _ha_app(self, r: web.Request) -> web.Response:
         seite = r.path.rsplit("/", 1)[-1]

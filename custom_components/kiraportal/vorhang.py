@@ -18,6 +18,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
 
+from .designs import Designs
+from .entwuerfe import Entwuerfe
+
 _LOGGER = logging.getLogger(__name__)
 LICHT = "light.lichtvorhang"
 _DASHBOARD = "licht-vorhang"
@@ -25,6 +28,7 @@ _SKRIPTE = {"script.lichtvorhang_szene": {"effect"}, "script.lichtvorhang_paar":
 _FARBE = "script.lichtvorhang_farbe"
 # Szenen der gekoppelten Vorhänge: ein großes Bild über beide. Sie stehen als Liste in einer eigenen Karte
 _GROSS = "script.lichtvorhang_gross"
+_BILDER = (_GROSS, "script.lichtvorhang_design", "script.lichtvorhang_entwurf")
 _KARTE = "custom:lichtvorhang-szenen-card"
 _ZULETZT = "input_text.lichtvorhang_grosse_szene"
 _LIEBLINGE = "input_text.lichtvorhang_lieblinge"  # Kürzel mit je zwei Zeichen, ohne Trennzeichen
@@ -79,8 +83,8 @@ def _szenen(karte: dict[str, Any]) -> list[dict[str, str]]:
 
 
 class Vorhang:
-    def __init__(self, hass: HomeAssistant) -> None:
-        self.hass = hass
+    def __init__(self, hass: HomeAssistant, designs: Designs, entwuerfe: Entwuerfe) -> None:
+        self.hass, self.designs, self.entwuerfe = hass, designs, entwuerfe
 
     async def _dashboard(self) -> list[dict[str, Any]]:
         """Alle Abschnitte des Dashboards. Ohne Dashboard bleiben An/Aus und Helligkeit."""
@@ -110,8 +114,8 @@ class Vorhang:
             out += [(titel, bool(k.get("nur_lieblinge")), s) for k in karten for s in _szenen(k)]
         return out
 
-    def _grosses_bild(self, grosse: list[tuple[str, bool, dict[str, str]]]) -> dict[str, str] | None:
-        """Die große Szene, wenn sie nach allem anderen gestartet wurde. Der Vorhang selbst meldet sie nicht."""
+    async def _grosses_bild(self, grosse: list[tuple[str, bool, dict[str, str]]]) -> dict[str, str] | None:
+        """Die große Szene, das Fan-Design oder das eigene Bild, wenn sie nach allem anderen gestartet wurde. Der Vorhang selbst meldet sie nicht."""
 
         def wann(skript: str) -> float:
             z = self.hass.states.get(skript)
@@ -119,8 +123,14 @@ class Vorhang:
             return t.timestamp() if isinstance(t, datetime) else 0
 
         z = self.hass.states.get(_ZULETZT)
-        if z is None or not wann(_GROSS) or wann(_GROSS) < max(map(wann, _SKRIPTE)):
+        start = max(map(wann, _BILDER))
+        if z is None or not start or start < max(map(wann, _SKRIPTE)):
             return None
+        art, _, nr = z.state.partition(":")
+        if art == "design" and (e := (await self.designs.liste()).get(nr)):
+            return {"design": nr, "name": e["name"]}
+        if art == "entwurf" and (name := await self.entwuerfe.name(nr)):
+            return {"entwurf": nr, "name": name}
         return next((s for _, _, s in grosse if s["id"] == z.state), None)
 
     async def _abschnitte(self) -> list[tuple[str, list[dict[str, Any]]]]:
@@ -193,7 +203,8 @@ class Vorhang:
             "an": bool(z and z.state == "on"),
             "hell": max(1, round(hell / 2.55)) if isinstance(hell, int | float) else None,
             "teile": self._teile(namen),
-            "gross": self._grosses_bild(grosse),
+            "designs": len(await self.designs.liste()),
+            "gross": await self._grosses_bild(grosse),
             "gruppen": [{"titel": t, "knoepfe": k, "lieblinge": t in lieblinge} for t, k in gruppen.items()],
         }
 

@@ -81,6 +81,13 @@ class Entwuerfe:
     def alles_loeschen(self) -> None:
         shutil.rmtree(self._ordner, ignore_errors=True)
 
+    async def name(self, i: str) -> str | None:
+        """Name eines Entwurfs, None wenn es ihn nicht gibt."""
+        async with self._sperre:
+            if self._liste is None:
+                self._liste = await self.hass.async_add_executor_job(self._einlesen)
+            return self._liste[i]["name"] if i in self._liste else None
+
     async def befehl(self, d: Any, wer: str, name: str, alles: bool) -> dict[str, Any]:
         """Ein Befehl des Designers. Ändern und löschen darf jeder nur seine eigenen Entwürfe, wer alles darf, jeden."""
         if not isinstance(d, dict):

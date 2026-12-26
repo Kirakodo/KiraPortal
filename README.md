@@ -58,6 +58,12 @@ type: custom:kiraportal-designer
 
 Jeder kann alle Bilder öffnen, aber nur seine eigenen ändern und löschen. Administratoren dürfen das in Home Assistant bei allen. Die Bilder liegen als `<Nummer>.json` im Ordner `kiraportal_entwuerfe` der Konfiguration: `bilder` ist eine Liste aus `ms` (Dauer) und `rgb` (Base64, 26 Zeilen zu 40 Pixeln, je 3 Byte). Zum Anzeigen ruft KiraPortal `script.lichtvorhang_entwurf` mit der Nummer im Feld `entwurf` auf. Ohne dieses Skript lässt sich malen und speichern, aber nichts zeigen.
 
+### Fan-Designs
+
+Liegen im Ordner `govee/designs` der Konfiguration fertige Designs, erscheinen sie im Portal unter **Fan-Designs** und im Dashboard mit `type: custom:kiraportal-designs`. Erwartet wird eine `index.json` mit einer Liste aus `nr` (4 bis 6 Ziffern), `name`, `titel`, `anzahl_bilder` und `kategorie`, dazu je Design eine Vorschau `<nr>.png`. Zum Starten ruft KiraPortal `script.lichtvorhang_design` mit der Nummer im Feld `nr` auf. Die Designs selbst gehören nicht zu KiraPortal und werden nicht weitergegeben.
+
+Damit die Vorschau stimmt, schreiben die Skripte nach dem Start `design:<nr>` oder `entwurf:<Nummer>` in `input_text.lichtvorhang_grosse_szene`.
+
 ### Vorschau
 
 Die Vorschau ist nachgezeichnet. Sie zeigt, welche Szene Home Assistant kennt. Was in der App des Herstellers gestartet wurde, kommt dort nicht immer an.
@@ -233,6 +239,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.10.0
+
+- **Fan-Designs** für den Lichtvorhang: echte Vorschaubilder, Suche, Kategorien und Herzen, im Portal und als Karte `custom:kiraportal-designs`
+- Die Vorschau auf der Seite Lichtvorhang zeigt bei Fan-Designs und eigenen Bildern die echten Punkte
 
 ### 0.9.0
 

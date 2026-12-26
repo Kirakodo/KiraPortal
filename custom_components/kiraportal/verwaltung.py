@@ -93,7 +93,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, designer):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, designer, designs):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -390,5 +390,16 @@ async def designer(hass: HomeAssistant, verbindung: websocket_api.ActiveConnecti
         user = verbindung.user
         try:
             verbindung.send_result(msg["id"], await p.entwuerfe.befehl(msg["anfrage"], user.id, user.name or "", user.is_admin))
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/designs", vol.Required("anfrage"): dict})
+@websocket_api.async_response
+async def designs(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Die Fan-Designs im Dashboard."""
+    if p := _portal(hass, verbindung, msg):
+        try:
+            verbindung.send_result(msg["id"], await p.designs.befehl(msg["anfrage"]))
         except ValueError as err:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))

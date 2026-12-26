@@ -1,0 +1,144 @@
+"""Fan-Designs für den Lichtvorhang. Sie liegen nur lokal in Home Assistant, KiraPortal zeigt sie an und startet sie."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+from pathlib import Path
+import re
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.storage import Store
+import voluptuous as vol
+
+from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+ORDNER = ("govee", "designs")
+SKRIPT = "lichtvorhang_design"  # bekommt nur die Nummer
+SPEICHER = DOMAIN + "_vorhang"
+_NR = re.compile(r"[0-9]{4,6}")
+_BILD_MAX = 200_000  # Bytes
+_AUF_EINMAL = 60
+_ARTEN = {
+    "weihnachten": "Weihnachten",
+    "winter": "Winter",
+    "halloween": "Halloween",
+    "silvester": "Silvester",
+    "ostern": "Ostern",
+    "valentin": "Valentinstag",
+    "geburtstag": "Geburtstag",
+    "natur": "Natur",
+    "tiere": "Tiere",
+    "film-spiele": "Film & Spiele",
+    "flaggen-sport": "Flaggen & Sport",
+    "formen-muster": "Formen & Muster",
+    "sonstiges": "Sonstiges",
+}
+
+
+class Designs:
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._ordner = Path(hass.config.path(*ORDNER))
+        self._stand: tuple[int, int] | None = None
+        self._liste: dict[str, dict[str, Any]] = {}
+        self._store: Store[dict[str, Any]] = Store(hass, 1, SPEICHER)
+        self._lieb: list[str] | None = None
+
+    def _einlesen(self) -> None:
+        """Das Verzeichnis nur neu lesen, wenn es sich geändert hat."""
+        datei = self._ordner / "index.json"
+        try:
+            s = datei.stat()
+            if (stand := (s.st_mtime_ns, s.st_size)) == self._stand:
+                return
+            roh = json.loads(datei.read_text("utf-8"))
+        except FileNotFoundError:
+            self._stand, self._liste = None, {}
+            return
+        except (OSError, ValueError) as err:  # wird vielleicht gerade geschrieben
+            _LOGGER.debug("Fan-Designs gerade nicht lesbar: %s", err)
+            return
+        neu = {}
+        for e in roh if isinstance(roh, list) else []:
+            if not isinstance(e, dict) or not isinstance(nr := e.get("nr"), str) or not _NR.fullmatch(nr):
+                continue
+            art = e.get("kategorie")
+            titel = str(e.get("titel") or "")[:80]
+            anzahl = e.get("anzahl_bilder")
+            neu[nr] = {
+                "nr": nr,
+                "name": str(e.get("name") or titel or nr)[:80],
+                "titel": titel,
+                "art": art if isinstance(art, str) and art in _ARTEN else "sonstiges",
+                "anzahl": anzahl if isinstance(anzahl, int) else 1,
+            }
+        self._stand, self._liste = stand, neu
+
+    async def liste(self) -> dict[str, dict[str, Any]]:
+        await self.hass.async_add_executor_job(self._einlesen)
+        return self._liste
+
+    async def lieblinge(self) -> list[str]:
+        if self._lieb is None:
+            d = await self._store.async_load() or {}
+            self._lieb = [x for x in d.get("designs", []) if isinstance(x, str)]
+        return self._lieb
+
+    def _bilder(self, nrn: list[str]) -> dict[str, str]:
+        out = {}
+        for nr in nrn:
+            datei = self._ordner / f"{nr}.png"
+            try:
+                if datei.stat().st_size <= _BILD_MAX and (roh := datei.read_bytes()).startswith(b"\x89PNG"):
+                    out[nr] = base64.b64encode(roh).decode()
+            except OSError:
+                continue
+        return out
+
+    async def bereit(self) -> bool:
+        return self.hass.services.has_service("script", SKRIPT)
+
+    async def befehl(self, d: Any) -> dict[str, Any]:
+        if not isinstance(d, dict):
+            raise ValueError("Anfrage abgelehnt")
+        aktion, nr, liste, lieb = d.get("aktion"), d.get("nr"), await self.liste(), await self.lieblinge()
+        if aktion == "bilder":
+            nrn = d.get("nrn")
+            if not isinstance(nrn, list) or len(nrn) > _AUF_EINMAL or not all(isinstance(x, str) for x in nrn):
+                raise ValueError("Anfrage abgelehnt")
+            return {"bilder": await self.hass.async_add_executor_job(self._bilder, [x for x in nrn if x in liste])}
+        if aktion in ("starten", "herz"):
+            if not isinstance(nr, str) or nr not in liste:
+                raise ValueError("Dieses Design gibt es nicht mehr.")
+            if aktion == "starten":
+                await self._starten(nr)
+                return {"ok": True}
+            if not isinstance(an := d.get("an"), bool):
+                raise ValueError("Anfrage abgelehnt")
+            self._lieb = [x for x in lieb if x != nr] + ([nr] if an else [])
+            await self._store.async_save({"designs": self._lieb})
+            return {"ok": True}
+        if aktion != "liste":
+            raise ValueError("Anfrage abgelehnt")
+        da = {e["art"] for e in liste.values()}
+        return {
+            "senden": await self.bereit(),
+            "arten": [{"id": k, "titel": t} for k, t in _ARTEN.items() if k in da],
+            "designs": [e | {"herz": e["nr"] in lieb} for e in liste.values()],
+        }
+
+    async def _starten(self, nr: str) -> None:
+        if not await self.bereit():
+            raise ValueError("Das Senden an den Vorhang ist noch nicht eingerichtet.")
+        try:
+            async with asyncio.timeout(30):
+                await self.hass.services.async_call("script", SKRIPT, {"nr": nr}, blocking=True)
+        except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
+            _LOGGER.warning("Das Design %s kam nicht am Vorhang an: %s", nr, err)
+            raise ValueError("Der Lichtvorhang hat nicht reagiert.") from err

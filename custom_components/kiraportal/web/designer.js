@@ -100,7 +100,7 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
 .sammlung canvas { display: block; width: 100%; border-radius: 7px; } .sammlung b { display: block; font-weight: 600; overflow-wrap: anywhere; } .sammlung small { color: var(--leise); }
 .sammlung .oeffnen { display: grid; gap: 6px; padding: 0; text-align: left; white-space: normal; background: none; border: 0; }
 .sammlung .knopf { flex: 1; min-height: 40px; padding: 0 8px; font-size: .85rem; }
-.meldung { position: fixed; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
+.meldung { position: fixed; pointer-events: none; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
 @media (min-width: 900px) { .haupt { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } .haupt > div { display: grid; } }
 `;
 
@@ -175,16 +175,19 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
       return true;
     }
     async _zeigen(id) {
-      this._sagen("Wird an den Vorhang geschickt …");
+      if (this._schickt) return;
+      this._schickt = true;
+      this._sagen("Wird an den Vorhang geschickt, das dauert ein paar Sekunden …", false, true);
       if (await this._befehl({ aktion: "zeigen", id })) this._sagen("Das Bild ist unterwegs zum Vorhang.");
+      this._schickt = false;
     }
-    _sagen(text, schlecht = false) {
+    _sagen(text, schlecht = false, bleibt = false) {
       const m = this._f.meldung;
       m.textContent = text;
       m.hidden = !text;
       m.classList.toggle("schlecht", schlecht);
       clearTimeout(this._uhr);
-      if (text) this._uhr = setTimeout(() => { m.hidden = true; }, 6000);
+      if (text && !bleibt) this._uhr = setTimeout(() => { m.hidden = true; }, 6000);
     }
 
     // ----- Stand, Rückgängig
