@@ -10,6 +10,39 @@
   // Was gerade zur Jahreszeit passt: von, bis (Monat * 100 + Tag), Gruppe, Titel
   const ANLASS = [[1201, 1226, 'weihnachten', 'Weihnachten'], [1227, 1231, 'silvester', 'Silvester'], [101, 106, 'silvester', 'Neujahr'], [207, 214, 'valentin', 'Valentinstag'],
     [107, 228, 'winter', 'Winter'], [315, 425, 'ostern', 'Ostern'], [1001, 1031, 'halloween', 'Halloween']];
+  const PLAN = 'schedule.govee_vorhang_zeitplan', AUTO = 'automation.goovee_lichtvorhang';
+  const TAGE = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'], KURZ = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  /** Wochenplan -> je Tag [an, aus] oder null. „aus“ nach Mitternacht steht in Home Assistant als eigener Block am nächsten Tag. */
+  function abende(p) {
+    const je = TAGE.map((t) => (p[t] || []).map((b) => [b.from.slice(0, 5), b.to.slice(0, 5)])), rest = je.map((b) => [...b]);
+    const out = je.map((b, i) => {
+      const ende = b.find((x) => x[1] === '24:00' && x[0] !== '00:00'), n = rest[(i + 1) % 7];
+      if (!ende) return null;
+      const morgen = n.findIndex((x) => x[0] === '00:00' && x[1] !== '24:00');
+      rest[i] = rest[i].filter((x) => x[1] !== '24:00');
+      return [ende[0], morgen < 0 ? '00:00' : n.splice(morgen, 1)[0][1]];
+    });
+    // Mehr als eine Leuchtzeit am Tag kann diese Ansicht nicht ändern
+    for (let i = 0; i < 7; i++) for (const b of rest[i]) { if (out[i]) return null; out[i] = b; }
+    return out.some((x) => x && x[1] === '24:00') ? null : out;
+  }
+  function bloecke(a) {
+    const p = Object.fromEntries(TAGE.map((t) => [t, []]));
+    a.forEach((x, i) => {
+      if (!x) return;
+      const [an, aus] = x, z = (t) => t + ':00';
+      if (aus > an) p[TAGE[i]].push({ from: z(an), to: z(aus) });
+      else {
+        p[TAGE[i]].push({ from: z(an), to: '24:00:00' });
+        if (aus !== '00:00') p[TAGE[(i + 1) % 7]].push({ from: '00:00:00', to: z(aus) });
+      }
+    });
+    for (const t of TAGE) {
+      p[t].sort((x, y) => x.from.localeCompare(y.from));
+      for (let i = 1; i < p[t].length; i++) if (p[t][i].from < p[t][i - 1].to) throw new Error('Die Zeiten von zwei Tagen überschneiden sich.');
+    }
+    return p;
+  }
   const HERZ = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1z"/></svg>';
   const el = (tag, w = {}, ...k) => {
     const e = document.createElement(tag);
@@ -53,6 +86,14 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
 .h{position:absolute;top:0;right:0;width:44px;height:44px;padding:10px;background:none;border:0}.h svg{display:block;width:24px;height:24px;fill:rgba(0,0,0,.45);stroke:#fff;stroke-width:2}.h[aria-pressed=true] svg{fill:#ff3355}
 .farben{display:flex;flex-wrap:wrap;gap:14px 10px}.farben button{display:grid;justify-items:center;gap:6px;width:72px;padding:0;color:var(--leise);font-size:.82rem;background:none;border:0;border-radius:10px}
 .farben i{display:grid;place-items:center;width:48px;height:48px;border:2px solid rgba(255,255,255,.18);border-radius:50%}
+.tag{position:absolute;z-index:1;left:10px;bottom:10px;padding:4px 10px;width:auto!important;height:auto!important;inset:auto auto 10px 10px!important;font-size:.8rem;color:#fff;background:rgba(5,7,12,.72);border-radius:8px}
+.kurz{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;text-align:left;font-size:.93rem;background:none;border:1px solid var(--rand);border-radius:12px}.kurz ha-icon{color:var(--akzent)}
+.plan{padding:16px 18px;background:var(--flaeche);border:1px solid var(--rand);border-radius:18px}.plan h3{align-items:center;margin-bottom:4px}.plan p{margin:0 0 14px;color:var(--leise);font-size:.93rem}
+.plan h3 .an-aus{position:relative;width:54px;height:44px;padding:0}.an-aus::before{content:"";position:absolute;inset:8px 0;border-radius:14px;background:#475569;transition:background .2s}.an-aus::after{content:"";position:absolute;top:11px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}.an-aus[aria-checked=true]::before{background:var(--akzent)}.an-aus[aria-checked=true]::after{transform:translateX(26px)}
+.woche{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.woche>div{display:grid;gap:4px;justify-items:center;padding:10px 4px;border:1px solid var(--rand);border-radius:12px;font-variant-numeric:tabular-nums}.woche>.heute{border-color:var(--akzent);box-shadow:0 0 0 1px var(--akzent)}.woche b{font-weight:600}.woche span{color:var(--leise);font-size:.88rem;white-space:nowrap}
+.woche input[type=time]{width:100%;max-width:112px;height:40px;padding:0 4px;text-align:center;background:transparent;border:1px solid var(--rand);border-radius:8px;color-scheme:dark}.woche label{display:flex;align-items:center;gap:6px;min-height:36px}.woche input[type=checkbox]{width:20px;height:20px;accent-color:var(--akzent)}
+.knoepfe{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.knoepfe button{min-height:44px;padding:0 18px;white-space:nowrap;background:none;border:1px solid var(--rand);border-radius:12px}.knoepfe .haupt{color:#fff;background:var(--akzent);border-color:var(--akzent)}
+@media(max-width:760px){.woche{grid-template-columns:minmax(0,1fr)}.woche>div{grid-template-columns:3.6em 1fr 1fr;align-items:center;justify-items:start;padding:8px 12px}}
 .leer{margin:0;color:var(--leise)}
 .meldung{position:fixed;z-index:9;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));max-width:460px;margin:0 auto;padding:12px 16px;color:#fff;text-align:center;background:#1e3a8a;border-radius:12px;pointer-events:none}.meldung.schlecht{background:#991b1b}
 @media(max-width:1100px){.wege{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -74,6 +115,8 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       if (erst) { this._bauen(); this._holen(); }
       this._stand();
       const f = this._zustand(FAV);
+      const p = this._zustand(PLAN) + this._zustand(AUTO) + this._hass.states[PLAN]?.attributes.next_event;
+      if (p !== this._planAlt) { this._planAlt = p; if (!erst && !this._aendern) this._planZeigen(); }
       if (f !== this._favAlt) { this._favAlt = f; if (!erst) this._listen(); }
     }
     _zustand(id) { const s = this._hass.states[id]; return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : ''; }
@@ -95,6 +138,8 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
         const arten = Object.fromEntries(d.value.arten.map((a) => [a.id, a.titel]));
         this._designs = d.value.designs.map((x) => ({ ...x, such: glatt(`${x.name} ${x.titel} ${arten[x.art] || ''} ${x.suchworte || ''}`) }));
       }
+      this._echt = await fetch('/local/lichtvorhang-szenen/namen.json').then((a) => (a.ok ? a.json() : {})).catch(() => ({}));
+      await this._planHolen();
       this._wege(); this._alt = ''; this._stand(); this._listen();
     }
 
@@ -106,20 +151,69 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       f.regler = el('input', { type: 'range', min: 1, max: 100, 'aria-label': 'Helligkeit', oninput: () => { f.zahl.textContent = f.regler.value + ' %'; this._zieht = true; },
         onchange: () => { this._zieht = false; this._dienst('light', 'turn_on', { entity_id: 'light.lichtvorhang', brightness_pct: Number(f.regler.value) }); } });
       f.zahl = el('b'); f.lage = el('div', { className: 'lage' });
+      f.kurz = el('button', { className: 'kurz', type: 'button', hidden: true, onclick: () => f.plan.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'center' }) });
       f.wege = el('nav', { className: 'wege', 'aria-label': 'Bereiche' });
       f.suche = el('input', { className: 'suche', type: 'search', placeholder: 'Alle Bilder durchsuchen, zum Beispiel Schneemann', 'aria-label': 'Alle Bilder durchsuchen', oninput: () => this._listen() });
-      f.treffer = el('section', { hidden: true }); f.lieb = el('section'); f.anlass = el('section');
+      f.treffer = el('section', { hidden: true }); f.lieb = el('section'); f.plan = el('section', { className: 'plan', hidden: true }); f.anlass = el('section');
       const farben = el('section', {}, el('h3', { textContent: 'Farben' }), el('div', { className: 'farben' },
         ...FARBEN.map(([n, c]) => { const i = el('i'); i.style.background = `rgb(${c})`; return el('button', { type: 'button', onclick: () => this._dienst('script', 'lichtvorhang_farbe', { rgb_color: c }) }, i, n); }),
         el('button', { type: 'button', onclick: () => this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: 'light.lichtvorhang' } })) }, el('i', {}, icon('mdi:palette')), 'Mehr')));
       f.meldung = el('div', { className: 'meldung', hidden: true, role: 'status' });
       this.shadowRoot.append(el('style', { textContent: CSS }), el('div', { className: 'alles' },
-        el('div', { className: 'oben' }, f.buehne, el('div', { className: 'steuer' }, el('div', {}, f.art, f.name), f.strom, el('label', { className: 'hell' }, icon('mdi:brightness-6'), f.regler, f.zahl), f.lage)),
-        f.wege, el('div', {}, f.suche), f.treffer, f.lieb, f.anlass, farben), f.meldung);
+        el('div', { className: 'oben' }, f.buehne, el('div', { className: 'steuer' }, el('div', {}, f.art, f.name), f.strom, el('label', { className: 'hell' }, icon('mdi:brightness-6'), f.regler, f.zahl), f.lage, f.kurz)),
+        f.wege, el('div', {}, f.suche), f.treffer, f.lieb, f.anlass, farben, f.plan), f.meldung);
       this._wege();
     }
     _wege() {
       this._f.wege.replaceChildren(...WEGE.map(([p, i, t, z]) => { const n = z(this); return el('button', { type: 'button', onclick: () => this._geh(p) }, icon(i), el('b', { textContent: t }), el('small', { textContent: typeof n === 'number' ? (n ? n + ' Bilder' : 'ansehen') : n })); }));
+    }
+
+    async _planHolen() {
+      try { this._plan = (await this._hass.callWS({ type: 'schedule/list' })).find((x) => 'schedule.' + x.id === PLAN); } catch { this._plan = null; }
+      this._planZeigen();
+    }
+    _planZeigen() {
+      const f = this._f.plan, s = this._hass.states[PLAN], auto = this._hass.states[AUTO], aktiv = auto?.state === 'on';
+      f.hidden = !s;
+      if (!s) return;
+      const naechst = new Date(s.attributes.next_event), a = this._plan && abende(this._plan), heute = (new Date().getDay() + 6) % 7;
+      // Um Mitternacht wechselt nur der Block, das Licht bleibt an
+      let wann = naechst;
+      if (a && s.state === 'on' && naechst.getHours() + naechst.getMinutes() === 0) {
+        const ab = a[(naechst.getDay() + 5) % 7];
+        if (ab && ab[1] !== '00:00') { wann = new Date(naechst); wann.setHours(...ab[1].split(':').map(Number)); }
+      }
+      const zeit = isNaN(wann) ? '' : `am ${wann.toLocaleDateString('de-DE', { weekday: 'long' })} um ${wann.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+      const schalter = auto ? el('button', { className: 'an-aus', type: 'button', role: 'switch', 'aria-checked': String(aktiv), 'aria-label': 'Zeitplan', onclick: () => this._dienst('automation', aktiv ? 'turn_off' : 'turn_on', { entity_id: AUTO }) }) : null;
+      const text = !aktiv ? 'Der Zeitplan ist ausgeschaltet.' : zeit ? `Geht ${zeit} ${s.state === 'on' ? 'aus' : 'an'}.` : 'Keine Zeiten eingetragen.';
+      this._f.kurz.hidden = false;
+      this._f.kurz.replaceChildren(icon('mdi:clock-outline'), el('span', { textContent: aktiv ? 'Zeitplan: ' + text.toLowerCase().replace(/ am (.)/, (_, b) => ' am ' + b.toUpperCase()).replace('uhr', 'Uhr') : text }));
+      const kopf = [el('h3', {}, 'Zeitplan', schalter), el('p', { textContent: text })];
+      if (!a) {
+        f.replaceChildren(...kopf, el('div', { className: 'knoepfe' }, el('button', { type: 'button', textContent: 'Zeitplan öffnen', onclick: () => this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: PLAN } })) })));
+        return;
+      }
+      if (!this._aendern) {
+        f.replaceChildren(...kopf, el('div', { className: 'woche' }, ...a.map((x, i) => el('div', { className: i === heute ? 'heute' : '' }, el('b', { textContent: KURZ[i] }), el('span', { textContent: x ? 'an ' + x[0] : 'aus' }), el('span', { textContent: x ? 'aus ' + x[1] : '' })))),
+          this._hass.user?.is_admin ? el('div', { className: 'knoepfe' }, el('button', { type: 'button', textContent: 'Zeiten ändern', onclick: () => { this._aendern = true; this._planZeigen(); } })) : null);
+        return;
+      }
+      const felder = a.map((x, i) => {
+        const da = el('input', { type: 'checkbox', checked: Boolean(x) }), an = el('input', { type: 'time', value: x?.[0] || '15:30', 'aria-label': KURZ[i] + ' an' }), aus = el('input', { type: 'time', value: x?.[1] || '23:00', 'aria-label': KURZ[i] + ' aus' });
+        const sperren = () => { an.disabled = aus.disabled = !da.checked; };
+        da.addEventListener('change', sperren); sperren();
+        return { da, an, aus, zelle: el('div', {}, el('label', {}, da, el('b', { textContent: KURZ[i] })), an, aus) };
+      });
+      const fertig = () => { this._aendern = false; this._planZeigen(); };
+      f.replaceChildren(kopf[0], el('p', { textContent: 'Erst an, dann aus. Eine Zeit nach Mitternacht gilt für die Nacht danach.' }), el('div', { className: 'woche' }, ...felder.map((x) => x.zelle)),
+        el('div', { className: 'knoepfe' }, el('button', { className: 'haupt', type: 'button', textContent: 'Speichern', onclick: async () => {
+          try {
+            const neu = felder.map((x) => { if (!x.da.checked) return null; if (!x.an.value || !x.aus.value || x.an.value === x.aus.value) throw new Error('Bitte bei jedem Tag zwei verschiedene Zeiten eintragen.'); return [x.an.value, x.aus.value]; });
+            const { id, name, icon: bild } = this._plan;
+            await this._hass.callWS({ type: 'schedule/update', schedule_id: id, name, ...(bild ? { icon: bild } : {}), ...bloecke(neu) });
+            this._aendern = false; await this._planHolen(); this._sagen('Der Zeitplan ist gespeichert.');
+          } catch (e) { this._sagen(e?.message || 'Der Zeitplan wurde nicht gespeichert.', true); }
+        } }), el('button', { type: 'button', textContent: 'Abbrechen', onclick: fertig })));
     }
 
     /** Was zuletzt von hier gestartet wurde. Der Vorhang selbst meldet sein Bild nicht. */
@@ -151,7 +245,8 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       f.buehne.setAttribute('aria-label', 'Vorschau: ' + f.name.textContent);
       const zeig = el('div', { className: 'sym', textContent: b?.szene?.e || (b?.entwurf ? '🎨' : '') });
       zeig.style.background = b?.szene ? verlauf(b.szene) : b ? '#0b1020' : `rgb(${rgb})`;
-      f.buehne.replaceChildren(zeig);
+      const echt = b?.szene && this._echt?.[b.szene.id];
+      f.buehne.replaceChildren(...(echt ? [el('img', { alt: '', src: '/local/lichtvorhang-szenen/' + echt })] : b?.szene ? [zeig, el('span', { className: 'tag', textContent: 'Symbolbild' })] : [zeig]));
       if (b?.nr) this._laden([b.nr]).then(() => { if (this._laeuft()?.nr === b.nr && this._bilder[b.nr]) f.buehne.replaceChildren(el('img', { alt: '', src: this._bilder[b.nr] })); });
       this._markieren();
     }
@@ -168,8 +263,9 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
 
     _kachel(x) {
       const design = 'nr' in x, herz = design ? x.herz : this._fav().includes(x.k);
-      const bild = design ? el('img', { className: 'v', alt: '' }) : el('span', { className: 'v', textContent: x.e });
-      if (design) bild.dataset.nr = x.nr; else bild.style.background = verlauf(x);
+      const echt = !design && this._echt?.[x.id];
+      const bild = echt ? el('img', { className: 'v', alt: '', src: '/local/lichtvorhang-szenen/' + echt }) : design ? el('img', { className: 'v', alt: '' }) : el('span', { className: 'v', textContent: x.e });
+      if (design) bild.dataset.nr = x.nr; else if (!echt) bild.style.background = verlauf(x);
       const b = el('button', { className: 'b', type: 'button', title: x.name, onclick: () => this._starten(x, b) }, bild, el('span', { className: 'n', textContent: x.name }));
       b.dataset.id = design ? 'design:' + x.nr : x.id;
       const h = el('button', { className: 'h', type: 'button', 'aria-pressed': String(herz), 'aria-label': `${x.name}: ${herz ? 'Herz entfernen' : 'Herz geben'}`, innerHTML: HERZ, onclick: () => this._herz(x, !herz) });
@@ -225,5 +321,6 @@ h3{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;font-size:1.1rem;f
       if (!bleibt) this._uhr = setTimeout(() => { m.hidden = true; }, 5000);
     }
   }
+  Karte.pruefen = { abende, bloecke };
   customElements.get('lichtvorhang-start-card') || customElements.define('lichtvorhang-start-card', Karte);
 })();
