@@ -41,5 +41,7 @@ VORGABE: dict[str, Any] = {
     # Eigene Live-Seiten: id, titel, an, key (geheim, Teil der Webhook-Adresse)
     "live_seiten": [],
     "reihenfolge": [],
-    "benutzer": {},
+    "benutzer": {},  # Freigaben je Benutzer, auch für die eigenen
+    # Benutzer nur für das Portal: id -> name, pw (bcrypt). In Home Assistant gibt es sie nicht
+    "konten": {},
 }

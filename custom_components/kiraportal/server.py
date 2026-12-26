@@ -1,6 +1,6 @@
 """Der Webserver des Portals. Er läuft auf einem eigenen Port, damit Home Assistant selbst nicht ins Internet muss.
 
-Angemeldet wird mit den Benutzern von Home Assistant. Wer nichts freigegeben bekommen hat, kommt nicht hinein.
+Angemeldet wird mit den Benutzern von Home Assistant oder mit eigenen nur für das Portal. Wer nichts freigegeben bekommen hat, kommt nicht hinein.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from .daten import Daten
 from .dyndns import eigene_ipv6
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
+from .konten import Konto, aus, stimmt
 from .live_seiten import LiveSeiten
 
 _LOGGER = logging.getLogger(__name__)
@@ -303,9 +304,14 @@ class Portal:
         antwort.enable_compression()
         return antwort
 
-    # ----- Anmelden mit Home Assistant
-    def _pw_marke(self, user: User) -> str:
-        """Ändert sich mit dem Passwort. So endet eine Anmeldung, sobald es in Home Assistant geändert wird."""
+    # ----- Anmelden
+    async def benutzer(self, i: str) -> User | Konto | None:
+        return aus(self.einst["konten"], i) or await self.hass.auth.async_get_user(i)
+
+    def _pw_marke(self, user: User | Konto) -> str:
+        """Ändert sich mit dem Passwort. So endet eine Anmeldung, sobald es geändert wird."""
+        if isinstance(user, Konto):
+            return _hash(user.pw)
         p = self.hass.auth.get_auth_provider("homeassistant", None)
         daten = getattr(p, "data", None)
         if daten is None:
@@ -321,7 +327,7 @@ class Portal:
         platz = {s: i for i, s in enumerate(self.einst["reihenfolge"])}
         return dict(sorted(seiten.items(), key=lambda x: platz.get(x[0], len(platz))))
 
-    def rechte(self, user: User | None) -> dict[str, Any] | None:
+    def rechte(self, user: User | Konto | None) -> dict[str, Any] | None:
         if not user or not user.is_active or user.system_generated:
             return None
         b = self.einst["benutzer"].get(user.id) or {}
@@ -342,17 +348,34 @@ class Portal:
         p = self.hass.auth.get_auth_provider("homeassistant", None)
         return {p.data.normalize_username(u["username"]) for u in p.data.users} if p else set()
 
-    async def _echter_name(self, name: str) -> str:
-        """Aus einem Aliasnamen den Namen in Home Assistant machen. Echte Namen gehen immer vor."""
+    def namen(self, ohne: str = "") -> set[str]:
+        """Alles, womit man sich anmelden kann, in Kleinbuchstaben. Ein Benutzer lässt sich dabei auslassen."""
+        eigene = {k["name"].casefold() for i, k in self.einst["konten"].items() if i != ohne}
+        return self.ha_namen() | eigene | {a.casefold() for i, b in self.einst["benutzer"].items() if i != ohne for a in b.get("alias", [])}
+
+    def _konto(self, name: str) -> Konto | None:
+        """Eigener Benutzer mit diesem Namen. Benutzer von Home Assistant gehen vor."""
         klein = name.strip().casefold()
         if klein in self.ha_namen():
+            return None
+        return next((aus(self.einst["konten"], i) for i, k in self.einst["konten"].items() if k["name"].casefold() == klein), None)
+
+    async def _echter_name(self, name: str) -> str:
+        """Aus einem Aliasnamen den eigentlichen Namen machen. Echte Namen gehen immer vor."""
+        klein = name.strip().casefold()
+        if klein in self.ha_namen() or self._konto(name):
             return name
         for i, b in self.einst["benutzer"].items():
-            if klein in (a.casefold() for a in b.get("alias", [])) and (user := await self.hass.auth.async_get_user(i)):
+            if klein in (a.casefold() for a in b.get("alias", [])) and (user := await self.benutzer(i)):
+                if isinstance(user, Konto):
+                    return user.name
                 return next((c.data["username"] for c in user.credentials if c.auth_provider_type == "homeassistant"), name)
         return name
 
-    async def _pruefe_login(self, name: str, passwort: str) -> User | None:
+    async def _pruefe_login(self, name: str, passwort: str) -> User | Konto | None:
+        if konto := self._konto(name):
+            async with self._pruefen:
+                return konto if await self.hass.async_add_executor_job(stimmt, passwort, konto.pw) else None
         p = self.hass.auth.get_auth_provider("homeassistant", None)
         if p is None:
             return None
@@ -368,8 +391,10 @@ class Portal:
                     return u if u.is_active and not u.system_generated else None
         return None
 
-    async def _zweiter_schritt(self, user: User, code: str) -> bool | None:
+    async def _zweiter_schritt(self, user: User | Konto, code: str) -> bool | None:
         """Zwei-Faktor-Anmeldung aus Home Assistant. None: Der Code fehlt noch."""
+        if isinstance(user, Konto):
+            return True
         module = await self.hass.auth.async_get_enabled_mfa(user)
         if not module:
             return True
@@ -430,10 +455,10 @@ class Portal:
         antwort.set_cookie(self._keks(r), token, max_age=_DAUER, path="/", httponly=True, secure=r["sicher"], samesite="Strict")
         return antwort
 
-    async def _notieren(self, r: web.Request, user: User | None, name: str, fehler: str) -> None:
+    async def _notieren(self, r: web.Request, user: User | Konto | None, name: str, fehler: str) -> None:
         """Letzte Anmeldungen für die Verwaltung. Unbekannte Namen nicht aufheben: Oft tippt dort jemand sein Passwort."""
         if not user:
-            wer = name.strip() if name.strip().casefold() in self.ha_namen() else "Unbekannter Name"
+            wer = name.strip() if name.strip().casefold() in self.namen() else "Unbekannter Name"
         else:
             wer = user.name or "?"
         eintrag = {"zeit": int(time.time()), "name": wer, "ip": str(r["ip"]), "womit": _womit(r.headers.get("User-Agent", "")), "fehler": fehler}
@@ -443,10 +468,10 @@ class Portal:
     def _keks(self, r: web.Request) -> str:
         return "__Host-kiraportal" if r["sicher"] else "kiraportal"
 
-    async def _wer(self, r: web.Request, seite: str | None = None) -> User:
+    async def _wer(self, r: web.Request, seite: str | None = None) -> User | Konto:
         k = _hash(r.cookies.get(self._keks(r), ""))
         s = self.sitzungen.get(k)
-        user = await self.hass.auth.async_get_user(s["user"]) if s and s["bis"] > time.time() else None
+        user = await self.benutzer(s["user"]) if s and s["bis"] > time.time() else None
         rechte = self.rechte(user)
         if not s or not user or not rechte or not secrets.compare_digest(s["pw"], self._pw_marke(user)):
             if self.sitzungen.pop(k, None):
@@ -468,14 +493,14 @@ class Portal:
         return antwort
 
     # ----- Seiten
-    def _profil(self, user: User) -> dict[str, Any]:
+    def _profil(self, user: User | Konto) -> dict[str, Any]:
         rechte, offen = self.rechte(user) or {"seiten": []}, self.offen()
         return {"name": user.name or "", "nachricht": self.einst["nachricht"], "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]]}
 
     async def _ich(self, r: web.Request) -> web.Response:
         return web.json_response(self._profil(await self._wer(r)))
 
-    async def _erlaubt(self, user: User) -> list[dict[str, Any]]:
+    async def _erlaubt(self, user: User | Konto) -> list[dict[str, Any]]:
         rechte = self.rechte(user) or {"geraete": set()}
         return [g for g in await self.daten.alle(self.einst["live"]) if g["id"] in rechte["geraete"]]
 

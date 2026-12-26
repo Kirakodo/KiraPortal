@@ -96,3 +96,14 @@ async def web(portal):
     b = Besucher(portal.einst["port"])
     yield b
     await b.s.close()
+
+
+@pytest.fixture
+async def ruf(hass, hass_ws_client):
+    ws = await hass_ws_client(hass)
+
+    async def r(befehl, **d):
+        await ws.send_json_auto_id({"type": "kiraportal/" + befehl, **d})
+        return await ws.receive_json()
+
+    return r

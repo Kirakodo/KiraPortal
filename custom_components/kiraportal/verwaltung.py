@@ -14,6 +14,7 @@ import voluptuous as vol
 
 from .const import DOMAIN, SEITEN
 from .ha_apps import APPS
+from .konten import neue_id, passwort_fehler, verschluesseln
 from .live_seiten import neuer_schluessel
 from .server import Portal
 
@@ -89,7 +90,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, live_seite):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -100,6 +101,15 @@ def _portal(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg
     return None
 
 
+def _freigaben(p: Portal, i: str) -> dict[str, Any]:
+    b = p.einst["benutzer"].get(i) or {}
+    return {
+        "an": bool(b.get("an")),
+        **{k: b.get(k, []) for k in ("seiten", "geraete", "alias")},
+        "angemeldet": sum(s["user"] == i for s in p.sitzungen.values()),
+    }
+
+
 async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
     geraete = await p.daten.alle(p.einst["live"])
     leute, mit_login = [], set()
@@ -107,7 +117,6 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         if u.system_generated:
             continue
         mit_login.add(u.id)
-        b = p.einst["benutzer"].get(u.id) or {}
         if not u.is_active:
             hinweis = "In Home Assistant abgeschaltet."
         elif not any(c.auth_provider_type == "homeassistant" for c in u.credentials):
@@ -117,28 +126,23 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         leute.append({
             "id": u.id,
             "name": u.name or "?",
+            "eigen": False,
             "hinweis": hinweis,
-            "an": bool(b.get("an")),
-            "seiten": b.get("seiten", []),
-            "geraete": b.get("geraete", []),
-            "alias": b.get("alias", []),
-            "angemeldet": sum(s["user"] == u.id for s in p.sitzungen.values()),
+            **_freigaben(p, u.id),
         })
+    leute += [{"id": i, "name": k["name"], "eigen": True, "hinweis": "", **_freigaben(p, i)} for i, k in p.einst["konten"].items()]
     # Personen ohne eigenen Benutzer: Sie stehen in Home Assistant unter „Personen“, können sich aber nirgends anmelden
     for z in hass.states.async_all("person"):
         if z.attributes.get("user_id") not in mit_login:
             leute.append({
                 "id": "",
                 "name": z.name,
+                "eigen": False,
                 "hinweis": "Nur eine Person, noch kein Benutzer. Unter Einstellungen → Personen „Anmeldung erlauben“ einschalten.",
-                "an": False,
-                "seiten": [],
-                "geraete": [],
-                "alias": [],
-                "angemeldet": 0,
+                **_freigaben(p, ""),
             })
     return {
-        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "live_seiten")},
+        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten")},
         "live_seiten": [
             {k: s[k] for k in ("id", "titel", "an")}
             | {"adressen": p.live_seiten.adressen(s["key"], p.einst["adresse"]), "geraete": p.live_seiten.stand(s["id"])}
@@ -189,13 +193,13 @@ async def setzen(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection
 async def benutzer(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     if not (p := _portal(hass, verbindung, msg)):
         return
-    if not await hass.auth.async_get_user(msg["user"]):
+    if not await p.benutzer(msg["user"]):
         verbindung.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Benutzer unbekannt")
         return
     alle, neu = p.einst["benutzer"], msg["neu"]
     if "alias" in neu:
         neu["alias"] = list({a.casefold(): a for a in neu["alias"]}.values())
-        vergeben = p.ha_namen() | {a.casefold() for i, b in alle.items() if i != msg["user"] for a in b.get("alias", [])}
+        vergeben = p.namen(msg["user"]) | {k["name"].casefold() for i, k in p.einst["konten"].items() if i == msg["user"]}
         if doppelt := [a for a in neu["alias"] if a.casefold() in vergeben]:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, f"„{doppelt[0]}“ ist schon vergeben")
             return
@@ -210,6 +214,60 @@ async def abmelden(hass: HomeAssistant, verbindung: websocket_api.ActiveConnecti
     if p := _portal(hass, verbindung, msg):
         p.abmelden(msg["user"])
         verbindung.send_result(msg["id"], await _stand(hass, p))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "kiraportal/konto",
+    vol.Required("aktion"): vol.In(("neu", "aendern", "loeschen")),
+    vol.Optional("user"): str,
+    vol.Optional("name"): _TITEL,
+    vol.Optional("passwort"): vol.All(str, vol.Length(max=256)),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def konto(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Benutzer nur für das Portal anlegen, ändern und löschen. Das Passwort wird nur verschlüsselt gespeichert."""
+    if not (p := _portal(hass, verbindung, msg)):
+        return
+
+    def nein(text: str) -> None:
+        verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, text)
+
+    aktion, i, name, passwort = msg["aktion"], msg.get("user", ""), msg.get("name"), msg.get("passwort")
+    if aktion == "neu":
+        if not name or passwort is None:
+            return nein("Name oder Passwort fehlt")
+        if len(p.einst["konten"]) >= 50:
+            return nein("Es gibt schon 50 eigene Benutzer")
+        i = neue_id()
+    elif i not in p.einst["konten"]:
+        return nein("Benutzer unbekannt")
+    if aktion != "loeschen":
+        if name and name.casefold() in p.namen(i) | {a.casefold() for a in p.einst["benutzer"].get(i, {}).get("alias", [])}:
+            return nein(f"„{name}“ ist schon vergeben")
+        if passwort is not None and (fehler := passwort_fehler(passwort)):
+            return nein(fehler)
+        neu = {"name": name} if name else {}
+        if passwort is not None:
+            neu["pw"] = await hass.async_add_executor_job(verschluesseln, passwort)
+    # Erst jetzt lesen: Während des Verschlüsselns kann sich etwas geändert haben
+    konten, leute = dict(p.einst["konten"]), dict(p.einst["benutzer"])
+    if aktion == "loeschen":
+        konten.pop(i, None)
+        leute.pop(i, None)
+        p.abmelden(i)
+    elif aktion == "neu" and name.casefold() in p.namen():
+        return nein(f"„{name}“ ist schon vergeben")
+    elif aktion == "aendern" and i not in konten:
+        return nein("Benutzer unbekannt")
+    else:
+        konten[i] = {**konten.get(i, {}), **neu}
+        if aktion == "neu":
+            leute[i] = {"an": True, "seiten": [], "geraete": [], "alias": []}
+        elif "pw" in neu:
+            p.abmelden(i)
+    await p.aendern({"konten": konten, "benutzer": leute})
+    verbindung.send_result(msg["id"], await _stand(hass, p))
 
 
 @websocket_api.websocket_command({

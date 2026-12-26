@@ -21,6 +21,8 @@ from homeassistant.helpers.hassio import is_hassio
 from multidict import CIMultiDict
 from yarl import URL
 
+from .konten import Konto
+
 _LOGGER = logging.getLogger(__name__)
 # Seite im Portal -> Kurzname der App. Davor steht in Home Assistant noch die Quelle, etwa „a0d7b954_grocy“
 APPS = {"grocy": "grocy"}
@@ -80,16 +82,16 @@ class HaApps:
             return {"fehler": f"Die App {titel} lässt sich so nicht öffnen."}
         return {"pfad": info.ingress_entry.rstrip("/") + "/"}
 
-    async def _sitzung(self, user: User) -> str:
+    async def _sitzung(self, user: User | Konto) -> str:
         t, sitzung = self._sitzungen.get(user.id, (0.0, ""))
         if not sitzung or time.monotonic() - t > _SITZUNG:
             from aiohasupervisor.models import CreateSessionOptions  # noqa: PLC0415
 
-            sitzung = await _supervisor(self.hass).ingress.create_session(CreateSessionOptions(user_id=user.id))
+            sitzung = await _supervisor(self.hass).ingress.create_session(None if isinstance(user, Konto) else CreateSessionOptions(user_id=user.id))
         self._sitzungen[user.id] = (time.monotonic(), sitzung)
         return sitzung
 
-    async def durchreichen(self, r: web.Request, pfad: str, user: User, sicher: bool) -> web.StreamResponse:
+    async def durchreichen(self, r: web.Request, pfad: str, user: User | Konto, sicher: bool) -> web.StreamResponse:
         """Eine Anfrage an die App geben. „pfad“ kommt aus stand(), nicht vom Besucher."""
         from aiohasupervisor import SupervisorError  # noqa: PLC0415
         from homeassistant.components.hassio.const import DATA_HASSIO_HOST  # noqa: PLC0415

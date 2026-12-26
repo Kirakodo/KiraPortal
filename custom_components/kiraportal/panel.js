@@ -52,6 +52,17 @@ class KiraPortalPanel extends HTMLElement {
       header { display: flex; align-items: center; gap: 8px; height: var(--header-height, 56px); padding: 0 16px; font-size: 20px; background: var(--app-header-background-color); color: var(--app-header-text-color); border-bottom: var(--app-header-border-bottom, none); }
       header button { display: none; width: 44px; height: 44px; margin-left: -10px; border: 0; background: none; color: inherit; cursor: pointer; }
       :host([schmal]) header button { display: block; }
+      header span { flex: 1; min-width: 0; }
+      .aufrufen { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 20px; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; --mdc-icon-size: 18px; }
+      .aufrufen[hidden] { display: none; }
+      .kopf { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+      .kopf h2 { margin: 0; }
+      .kopf ha-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #2dd4bf; background: color-mix(in srgb, #2dd4bf 16%, transparent); }
+      .nah { display: flex; gap: 8px; }
+      .nah input { flex: 1; min-width: 0; }
+      summary { min-height: 44px; display: flex; align-items: center; gap: 8px; color: var(--primary-color); font-weight: 500; cursor: pointer; }
+      summary::before { content: "›"; font-size: 20px; transition: transform .2s; }
+      details[open] > summary::before { transform: rotate(90deg); }
       main { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
       section { background: var(--ha-card-background, var(--card-background-color)); border: 1px solid var(--ha-card-border-color, var(--divider-color)); border-radius: var(--ha-card-border-radius, 12px); padding: 16px; }
       h2 { font-size: 18px; font-weight: 500; margin: 0 0 8px; }
@@ -88,12 +99,13 @@ class KiraPortalPanel extends HTMLElement {
       .seite ha-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--secondary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent); }
       .seite.an ha-icon { color: #2dd4bf; background: color-mix(in srgb, #2dd4bf 16%, transparent); }
       :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-      label.feld { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--secondary-text-color); }
-      label.feld input { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; width: 100%; }
+      .feld:not(.nah) { font-size: 14px; color: var(--secondary-text-color); }
+      label.feld, div.feld:not(.nah) { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--secondary-text-color); }
+      .feld input { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; width: 100%; }
       .knopf { min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
       .knopf.leicht { background: none; color: var(--primary-color); padding: 0 8px; }
     </style>
-    <header><button type="button" aria-label="Menü"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>KiraPortal</header>
+    <header><button type="button" aria-label="Menü"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button><span>KiraPortal</span><a class="aufrufen" target="_blank" rel="noopener" hidden><ha-icon icon="mdi:open-in-new"></ha-icon>Seite aufrufen</a></header>
     <main></main>`;
     this.shadowRoot.querySelector("header button").onclick = () => this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
     this._wo = "uebersicht";
@@ -116,6 +128,9 @@ class KiraPortalPanel extends HTMLElement {
       this._main.replaceChildren(el("section", {}, el("p", { className: "fehler", textContent: fehler || "Lädt …" })));
       return;
     }
+    const d = this._d, auf = this.shadowRoot.querySelector(".aufrufen"), e = d.einst;
+    auf.hidden = !d.laeuft;
+    auf.href = e.adresse ? `https://${e.adresse}/` : `${d.https ? "https" : "http"}://${location.hostname}:${e.port}/`;
     const oben = this.shadowRoot.activeElement?.getAttribute("aria-label");
     this._main.replaceChildren(...[fehler ? el("section", {}, el("p", { className: "fehler", role: "alert", textContent: fehler })) : null,
       this._reiter(), ...this._inhalt()].filter(Boolean));
@@ -132,8 +147,8 @@ class KiraPortalPanel extends HTMLElement {
       uebersicht: () => [this._portal(), this._stand(), this._anmeldungen()],
       seiten: () => [this._seiten(), this._ordnung(), this._apps()],
       live: () => [this._live()],
-      benutzer: () => [this._leute()],
-      einstellungen: () => [this._technik()],
+      benutzer: () => [this._neuerBenutzer(), this._leute(true), this._leute(false)].filter(Boolean),
+      einstellungen: () => this._technik(),
     }[this._wo]();
   }
 
@@ -186,14 +201,7 @@ class KiraPortalPanel extends HTMLElement {
       return [el("h3", { textContent: name }), el("p", { textContent: hilfe }), el("div", { className: "adresse" }, f, k)];
     };
     return el("div", { style: "display:grid;gap:16px" }, s, ...d.live_seiten.map((x) => {
-      // Zweimal drücken statt eines Fensters, damit nichts aus Versehen weg ist
-      const sicher = (text, aktion) => {
-        const k = el("button", { type: "button", className: "knopf leicht", textContent: text, onclick: () => {
-          if (k.dataset.sicher) return ruf(aktion, { seite: x.id });
-          k.dataset.sicher = "1"; k.textContent = "Wirklich? Nochmal drücken"; k.classList.add("fehler");
-        } });
-        return k;
-      };
+      const sicher = (text, aktion) => this._sicher(text, () => ruf(aktion, { seite: x.id }));
       const a = x.adressen;
       return el("section", {}, el("div", { className: "zeile" }, el("h2", { textContent: x.titel }), schalter(x.an, `Live-Seite ${x.titel}`, (ev) => ruf("aendern", { seite: x.id, an: ev.target.checked }))),
         !x.an ? el("p", { textContent: "Ausgeschaltet. Meldungen der Geräte werden abgelehnt." }) : el("div", { className: "gruppe" },
@@ -263,11 +271,64 @@ class KiraPortalPanel extends HTMLElement {
     return (this._appsFeld = s);
   }
 
-  _leute() {
-    const d = this._d, s = el("section", {}, el("h2", { textContent: "Benutzer" }),
-      el("p", { textContent: "Alle Benutzer und Personen aus Home Assistant. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
-    const offen = d.ordnung;
-    for (const b of d.benutzer) {
+  // Zweimal drücken statt eines Fensters, damit nichts aus Versehen weg ist
+  _sicher(text, tun) {
+    const k = el("button", { type: "button", className: "knopf leicht", textContent: text, onclick: () => {
+      if (k.dataset.sicher) return tun();
+      k.dataset.sicher = "1"; k.textContent = "Wirklich? Nochmal drücken"; k.classList.add("fehler");
+    } });
+    return k;
+  }
+
+  // Passwortfeld zum Vergeben: lesbar, weil es hier jemand für einen anderen einträgt
+  _passwortfeld(titel) {
+    const f = el("input", { maxLength: 72, autocomplete: "off", autocapitalize: "none", spellcheck: false, placeholder: "Mindestens 8 Zeichen", "aria-label": titel });
+    // Ohne Zeichen, die sich leicht verwechseln lassen
+    const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+    const vorschlag = el("button", { type: "button", className: "knopf leicht", textContent: "Vorschlagen", onclick: () => {
+      const w = [];
+      while (w.length < 12) { const z = crypto.getRandomValues(new Uint8Array(1))[0]; if (z < 248) w.push(abc[z % 31]); }
+      f.value = [w.slice(0, 4), w.slice(4, 8), w.slice(8)].map((t) => t.join("")).join("-");
+    } });
+    return [f, el("div", { className: "feld nah" }, f, vorschlag)];
+  }
+
+  _neuerBenutzer() {
+    if (this._neu) return this._neu; // halb Eingetipptes stehen lassen
+    const name = el("input", { maxLength: 40, autocomplete: "off", spellcheck: false, placeholder: "Zum Beispiel Oma" }), [pw, zeile] = this._passwortfeld("Passwort");
+    return (this._neu = el("section", {}, el("h2", { textContent: "Neuer Benutzer nur fürs Portal" }),
+      el("p", { textContent: "Er kommt nur auf diese Webseite und nicht in Home Assistant." }),
+      el("form", { noValidate: true, onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (await this._ruf("konto", { aktion: "neu", name: name.value.trim(), passwort: pw.value })) name.value = pw.value = "";
+      } }, el("label", { className: "feld" }, "Name", name), el("div", { className: "feld" }, "Passwort", zeile),
+        el("p", { textContent: "Schreib dir das Passwort auf. Später lässt es sich nicht mehr anzeigen, nur neu vergeben." }),
+        el("button", { className: "knopf", textContent: "Benutzer anlegen" }))));
+  }
+
+  // Ändern und Löschen gibt es nur bei eigenen Benutzern, die anderen verwaltet Home Assistant
+  _konto(b) {
+    const alt = (this._konten ||= {})[b.id];
+    if (alt?.name === b.name) return alt.feld;
+    const name = el("input", { value: b.name, maxLength: 40, autocomplete: "off", spellcheck: false, "aria-label": `${b.name}: Name` }), [pw, zeile] = this._passwortfeld(`${b.name}: Neues Passwort`);
+    const feld = el("details", {}, el("summary", { textContent: "Name, Passwort, Löschen" }), el("form", { noValidate: true, onsubmit: async (ev) => {
+      ev.preventDefault();
+      const neu = { ...(name.value.trim() !== b.name ? { name: name.value.trim() } : {}), ...(pw.value ? { passwort: pw.value } : {}) };
+      if (Object.keys(neu).length && await this._ruf("konto", { aktion: "aendern", user: b.id, ...neu })) { pw.value = ""; feld.open = false; }
+    } }, el("label", { className: "feld" }, "Name", name), el("div", { className: "feld" }, "Neues Passwort", zeile),
+      el("p", { textContent: "Leer lassen, wenn es bleiben soll. Mit einem neuen Passwort muss er sich überall neu anmelden." }),
+      el("div", { className: "knoepfe" }, el("button", { className: "knopf", textContent: "Speichern" }),
+        this._sicher("Benutzer löschen", () => this._ruf("konto", { aktion: "loeschen", user: b.id })))));
+    this._konten[b.id] = { name: b.name, feld };
+    return feld;
+  }
+
+  _leute(eigen) {
+    const d = this._d, offen = d.ordnung, liste = d.benutzer.filter((b) => b.eigen === eigen);
+    if (eigen && !liste.length) return null;
+    const s = el("section", {}, el("h2", { textContent: eigen ? "Nur fürs Portal" : "Aus Home Assistant" }),
+      el("p", { textContent: eigen ? "Schalter aus: Der Benutzer ist gesperrt, bleibt aber gespeichert." : "Alle Benutzer und Personen aus Home Assistant. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
+    for (const b of liste) {
       const senden = (neu) => this._ruf("benutzer", { user: b.id, neu: { an: b.an, seiten: b.seiten, geraete: b.geraete, ...neu } });
       const wahl = (feld, x) => el("div", { className: "zeile" }, el("span", { textContent: x.titel || x.name }),
         schalter(b[feld].includes(x.id), `${b.name}: ${x.titel || x.name}`, (ev) =>
@@ -278,43 +339,60 @@ class KiraPortalPanel extends HTMLElement {
       else if (b.an) {
         const alias = el("input", { value: b.alias.join(", "), autocomplete: "off", spellcheck: false, placeholder: "Zum Beispiel Mama, Oma", "aria-label": `${b.name}: Aliasnamen`,
           onchange: () => senden({ alias: alias.value.split(",").map((a) => a.trim()).filter(Boolean) }) });
-        const g = el("div", { className: "gruppe" }, el("label", { className: "feld" }, "Aliasnamen", alias,
-          el("span", { textContent: "Damit geht die Anmeldung auch, mit demselben Passwort. Mehrere mit Komma trennen." })), el("h3", { textContent: "Seiten" }), ...offen.map((x) => wahl("seiten", x)),
+        const g = el("div", { className: "gruppe" });
+        if (!offen.some((x) => b.seiten.includes(x.id))) g.append(el("p", { className: "fehler", textContent: "Schalte mindestens eine Seite ein, sonst geht die Anmeldung nicht." }));
+        g.append(el("h3", { textContent: "Seiten" }), ...offen.map((x) => wahl("seiten", x)),
           el("h3", { textContent: "Geräte" }), ...d.geraete.map((x) => wahl("geraete", x)));
         if (!d.geraete.length) g.append(el("p", { textContent: "Noch keine ThinkKira-Geräte in Home Assistant." }));
-        if (!offen.some((x) => b.seiten.includes(x.id))) g.append(el("p", { textContent: "Ohne eine Seite kann sich dieser Benutzer nicht anmelden." }));
+        g.append(el("label", { className: "feld" }, "Aliasnamen", alias, el("span", { textContent: "Damit geht die Anmeldung auch, mit demselben Passwort. Mehrere mit Komma trennen." })));
         if (b.angemeldet) g.append(el("div", { className: "zeile" }, el("span", { textContent: `Angemeldet auf ${b.angemeldet} ${b.angemeldet === 1 ? "Gerät" : "Geräten"}` }),
           el("button", { type: "button", className: "knopf leicht", textContent: "Überall abmelden", onclick: () => this._ruf("abmelden", { user: b.id }) })));
         p.append(g);
       }
+      if (eigen) p.append(this._konto(b));
       s.append(p);
     }
     return s;
   }
 
+  // Jede Karte speichert nur ihre eigenen Felder. Halb Ausgefülltes bleibt stehen, wenn sich nebenan etwas ändert
+  _karte(id, bild, titel, text, felder, fehler = "") {
+    const e = this._d.einst, stand = JSON.stringify([Object.keys(felder).map((k) => e[k]), fehler]), alt = (this._karten ||= {})[id];
+    if (alt?.stand === stand) return alt.karte;
+    const ein = {};
+    const knopf = el("button", { className: "knopf", textContent: "Speichern", "aria-label": `${titel} speichern` });
+    const karte = el("section", {}, el("div", { className: "kopf" }, el("ha-icon", { icon: bild }), el("div", {}, el("h2", { textContent: titel }), el("p", { textContent: text }))),
+      el("form", { noValidate: true, onsubmit: async (ev) => {
+        ev.preventDefault();
+        const neu = Object.fromEntries(Object.entries(ein).map(([k, f]) => [k, k === "port" ? Number(f.value) : f.value.trim()]));
+        if (!await this._ruf("setzen", { neu })) return;
+        const k = this._karten[id].knopf;
+        k.textContent = "Gespeichert";
+        setTimeout(() => { k.textContent = "Speichern"; }, 2500);
+      } }, ...Object.entries(felder).map(([k, [name, hilfe, platz = ""]]) => {
+        ein[k] = el("input", { value: e[k], placeholder: platz, spellcheck: false, autocomplete: "off", autocapitalize: "none", type: k === "port" ? "number" : "text" });
+        return el("label", { className: "feld" }, name, ein[k], hilfe ? el("span", { textContent: hilfe }) : null);
+      }), fehler ? el("p", { className: "fehler", textContent: fehler }) : null, knopf));
+    this._karten[id] = { stand, karte, knopf };
+    return karte;
+  }
+
   _technik() {
-    const d = this._d, e = d.einst, felder = {};
-    // Halb ausgefüllte Felder stehen lassen, wenn nebenan ein Schalter umgelegt wird
-    const stand = JSON.stringify([{ ...e, an: 0 }, d.live_fehler]);
-    if (stand === this._technikStand) return this._technikFeld;
-    this._technikStand = stand;
-    const feld = (name, titel, hilfe = "") => {
-      felder[name] = el("input", { value: e[name], spellcheck: false, autocomplete: "off", type: name === "port" ? "number" : "text" });
-      return el("label", { className: "feld" }, titel, felder[name], hilfe ? el("span", { textContent: hilfe }) : null);
-    };
-    const form = el("form", { noValidate: true, onsubmit: (ev) => {
-      ev.preventDefault();
-      const neu = Object.fromEntries(Object.entries(felder).map(([k, f]) => [k, k === "port" ? Number(f.value) : f.value.trim()]));
-      this._ruf("setzen", { neu });
-    } },
-      feld("adresse", "Adresse des Portals", "Nur der Name, zum Beispiel portal.example.de. Wer die Hauptdomain eintippt, landet dann auch hier."),
-      feld("nachricht", "Nachricht an alle", "Steht auf der Startseite im Portal. Leer: keine Nachricht."),
-      feld("live", "Adresse der bisherigen Live-Seite", "Für Positionen unterwegs, zum Beispiel https://devsven.de/ThinkKira/Live?k=…"),
-      d.live_fehler ? el("p", { className: "fehler", textContent: d.live_fehler }) : null,
-      feld("port", "Port", "Von außen ohne Portnummer erreichbar: 443"), feld("zertifikat", "Zertifikat"), feld("schluessel", "Schlüssel zum Zertifikat"),
-      feld("proxy", "Vertrauter Proxy", "Nur ausfüllen, wenn ein Proxy wie Nginx davor steht, zum Beispiel 172.30.33.0/24"),
-      el("button", { className: "knopf", textContent: "Speichern" }));
-    return (this._technikFeld = el("section", {}, el("h2", { textContent: "Einstellungen" }), form));
+    return [
+      this._karte("allgemein", "mdi:home-account", "Portal", "Adresse und Begrüßung", {
+        adresse: ["Adresse des Portals", "Nur der Name, ohne https://. Wer die Hauptdomain eintippt, landet dann auch hier.", "portal.example.de"],
+        nachricht: ["Nachricht an alle", "Steht auf der Startseite. Leer: keine Nachricht.", "Zum Beispiel: Sonntag sind wir zu Hause."],
+      }),
+      this._karte("live", "mdi:map-marker-radius", "Live-Karte unterwegs", "Positionen von der bisherigen Live-Seite", {
+        live: ["Adresse der bisherigen Live-Seite", "Eigene Live-Seiten legst du oben unter „Live-Seiten“ an, dafür braucht es hier nichts.", "https://devsven.de/ThinkKira/Live?k=…"],
+      }, this._d.live_fehler),
+      this._karte("technik", "mdi:server-network", "Technik", "Nur ändern, wenn sich an Router oder Zertifikat etwas ändert. Falsche Werte sperren alle aus.", {
+        port: ["Port", "Von außen ohne Portnummer erreichbar: 443"],
+        zertifikat: ["Zertifikat", ""],
+        schluessel: ["Schlüssel zum Zertifikat", ""],
+        proxy: ["Vertrauter Proxy", "Nur ausfüllen, wenn ein Proxy wie Nginx davor steht.", "172.30.33.0/24"],
+      }),
+    ];
   }
 }
 if (!customElements.get("kiraportal-panel")) customElements.define("kiraportal-panel", KiraPortalPanel);

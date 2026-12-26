@@ -16,17 +16,6 @@ from .conftest import benutzer
 MELDUNG = {"id": "!1a2b3c4d", "name": "M5", "lat": 52.4, "lon": 13.1, "bat": 80, "every": 60, "fw": "1.0", "sos": False}
 
 
-@pytest.fixture
-async def ruf(hass, hass_ws_client):
-    ws = await hass_ws_client(hass)
-
-    async def r(befehl, **d):
-        await ws.send_json_auto_id({"type": "kiraportal/" + befehl, **d})
-        return await ws.receive_json()
-
-    return r
-
-
 async def test_live_seite(hass, portal, web, mama, ruf, hass_client_no_auth) -> None:
     portal.ziel = AsyncMock(return_value="ja")  # in Tests gibt es kein DNS
     await ruf("setzen", neu={"adresse": "https://Portal.example.de/"})

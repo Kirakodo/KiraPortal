@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/bilder/banner.png" alt="KiraPortal für Home Assistant" width="100%"></p>
 
-Eine eigene Webseite, auf der sich deine Familie mit dem Home-Assistant-Benutzer anmeldet und nur sieht, was du freigibst. Home Assistant selbst muss dafür nicht aus dem Internet erreichbar sein.
+Eine eigene Webseite, auf der sich deine Familie mit dem Home-Assistant-Benutzer oder einem eigenen Benutzer anmeldet und nur sieht, was du freigibst. Home Assistant selbst muss dafür nicht aus dem Internet erreichbar sein.
 
 <p align="center">
 <img src="docs/bilder/anmelden.png" alt="Anmelden am Handy" width="24%">
@@ -51,9 +51,17 @@ Unter **Live-Seiten** einen Namen eintragen und **Live-Seite erstellen** drücke
 - Die Karte zeigt den Weg der letzten 24 Stunden. Geräte ohne Meldung verschwinden nach 7 Tagen.
 - Wer die Adresse kennt, kann Positionen senden und lesen. **Neue Adresse** macht die alte ungültig.
 
+## Eigene Benutzer nur fürs Portal
+
+Unter **Benutzer** lassen sich Benutzer anlegen, die nur auf diese Webseite kommen und nicht in Home Assistant. Name eintragen, Passwort eintragen oder vorschlagen lassen, **Benutzer anlegen** drücken und danach seine Seiten einschalten.
+
+- Name und Passwort ändern oder den Benutzer löschen: unter seinem Namen **Name, Passwort, Löschen** aufklappen.
+- Sperren: den Schalter neben dem Namen ausschalten. Er ist sofort überall abgemeldet.
+- Vergessene Passwörter lassen sich nicht anzeigen, nur neu vergeben. Eine Zwei-Faktor-Anmeldung gibt es nur bei Benutzern aus Home Assistant.
+
 ## Aliasnamen
 
-Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit geht die Anmeldung im Portal auch, mit dem Passwort aus Home Assistant.
+Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit geht die Anmeldung im Portal auch, mit demselben Passwort.
 
 ## Autos aus Traccar
 
@@ -189,7 +197,7 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Sicherheit
 
-- Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
+- Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Bei eigenen Benutzern prüft das Portal und speichert das Passwort nur als bcrypt-Hash. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
 - Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
 - Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
 - Das Portal zeigt nur an und schaltet nichts. Ausnahme ist die Bestandsliste: In Grocy kann man auch eintragen.
@@ -197,6 +205,12 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.6.0
+
+- Eigene Benutzer nur fürs Portal, ohne Zugang zu Home Assistant
+- Knopf „Seite aufrufen“ oben in der Verwaltung
+- Einstellungen in drei Karten aufgeteilt, jede speichert für sich
 
 ### 0.5.0
 
