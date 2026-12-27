@@ -82,6 +82,8 @@ Vor jedem Start schaltet KiraPortal den Vorhang ein. Gibt es `script.lichtvorhan
 - **Nein** (Standard): Er startet nur, wenn der Vorhang laut Zeitplan an ist, und endet, wenn der Zeitplan ihn ausschaltet.
 - **Ja**: Er startet immer. Solange er läuft, ist `input_boolean.lichtvorhang_zeitplan_pause` an, damit deine Automation nichts ausschaltet. Bleibt das letzte Bild stehen, gilt die Pause, bis der Zeitplan den Vorhang das nächste Mal einschaltet oder du den Ablauf beendest.
 
+Gibt es `input_boolean.lichtvorhang_ablauf_laeuft`, ist er an, solange irgendein Ablauf läuft. Eigene Automationen können damit warten, bis der Vorhang frei ist.
+
 ```yaml
 type: custom:kiraportal-ablaeufe
 ```
@@ -288,6 +290,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.21.1
+
+- `input_boolean.lichtvorhang_ablauf_laeuft` zeigt anderen Automationen, dass gerade ein Ablauf läuft
 
 ### 0.21.0
 

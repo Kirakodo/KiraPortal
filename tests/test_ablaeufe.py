@@ -198,11 +198,13 @@ async def test_countdown_laeuft_ueber_den_sender(hass, portal, offen, web) -> No
 def _pause(hass) -> list[str]:
     """Der Helfer, den die Automation des Zeitplans beachtet. Liefert, wie er geschaltet wurde."""
     hass.states.async_set(mod.PAUSE, "off")
+    hass.states.async_set(mod.LAEUFT, "off")
     wege = []
 
     async def schalten(ruf) -> None:
-        wege.append(ruf.service[5:])
-        hass.states.async_set(mod.PAUSE, ruf.service[5:])
+        if ruf.data["entity_id"] == mod.PAUSE:
+            wege.append(ruf.service[5:])
+        hass.states.async_set(ruf.data["entity_id"], ruf.service[5:])
 
     for dienst in ("turn_on", "turn_off"):
         hass.services.async_register("input_boolean", dienst, schalten)
@@ -240,7 +242,9 @@ async def test_zeitplan_wird_beachtet(hass, portal, offen, web) -> None:
     # Von Hand geht es immer
     await web.ruf("ablaeufe", {"aktion": "starten", "id": i})
     assert p.laeuft()["id"] == i
+    await _bis(lambda: hass.states.is_state(mod.LAEUFT, "on"))
     await web.ruf("ablaeufe", {"aktion": "stoppen"})
+    assert hass.states.is_state(mod.LAEUFT, "off")
     assert wege == []
 
 
@@ -266,9 +270,10 @@ async def test_zeitplan_wird_ignoriert(hass, portal, offen, web) -> None:
     assert wege == ["on", "off"]
     # Übrig geblieben, aber nichts läuft: beim Start aufräumen
     hass.states.async_set(mod.PAUSE, "on")
+    hass.states.async_set(mod.LAEUFT, "on")
     await p.stoppen()
     await p.starten(portal.vorhang.grosse_szenen)
-    await _bis(lambda: wege == ["on", "off", "off"])
+    await _bis(lambda: wege == ["on", "off", "off"] and hass.states.is_state(mod.LAEUFT, "off"))
     # Ein anderer Ablauf ohne „ignorieren“ löst ab
     await web.ruf("ablaeufe", {"aktion": "starten", "id": i})
     await _bis(lambda: wege[-1] == "on")
@@ -309,7 +314,7 @@ async def test_vorhang_muss_an_sein(hass, portal, offen, web) -> None:
     await _geplant(web, p, True)
     await _bis(lambda: p.laeuft() is None)
     assert "nicht angeht" in p._meldung
-    await _bis(lambda: wege == ["on", "off"])
+    await _bis(lambda: wege == ["on", "off"] and hass.states.is_state(mod.LAEUFT, "off"))
     assert not bilder
     klappt = True
     await _geplant(web, p, True)

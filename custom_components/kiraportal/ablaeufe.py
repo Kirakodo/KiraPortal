@@ -42,6 +42,7 @@ LICHT = "light.lichtvorhang"
 GROSS = "lichtvorhang_gross"
 ZEITPLAN = "schedule.govee_vorhang_zeitplan"  # wann der Vorhang an sein soll
 PAUSE = "input_boolean.lichtvorhang_zeitplan_pause"  # solange an, schaltet der Zeitplan nichts aus
+LAEUFT = "input_boolean.lichtvorhang_ablauf_laeuft"  # an, solange irgendein Ablauf läuft. Andere Automationen warten dann
 SICHER = "lichtvorhang_sicher_an"  # schaltet ein und wartet, bis der Vorhang wirklich an ist
 _FREMD = ("lichtvorhang_szene", "lichtvorhang_paar", "lichtvorhang_farbe", GROSS, DESIGN, ENTWURF)
 _HOECHSTENS, _SCHRITTE = 60, 30
@@ -202,7 +203,8 @@ class Ablaeufe:
                     self._los(lauf["id"], dt_util.as_local(datetime.fromisoformat(lauf["start"])), bool(lauf.get("selbst")), True)
                     return
                 await self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat.")
-            await self._pause(False)
+            await self._helfer(PAUSE, False)
+            await self._helfer(LAEUFT, False)
 
         self._weg.append(async_at_started(self.hass, weiter))
 
@@ -264,14 +266,14 @@ class Ablaeufe:
         if (a := self._alle.get(self._lauf["id"])) and not self._trotz(a):
             self.hass.async_create_task(self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat."))
 
-    async def _pause(self, an: bool) -> None:
-        z = self.hass.states.get(PAUSE)
+    async def _helfer(self, helfer: str, an: bool) -> None:
+        z = self.hass.states.get(helfer)
         if z is None or z.state == (STATE_ON if an else STATE_OFF):
             return
         try:
-            await self.hass.services.async_call("input_boolean", "turn_on" if an else "turn_off", {"entity_id": PAUSE}, blocking=True)
+            await self.hass.services.async_call("input_boolean", "turn_on" if an else "turn_off", {"entity_id": helfer}, blocking=True)
         except HomeAssistantError as err:
-            _LOGGER.warning("Die Pause des Zeitplans ließ sich nicht umschalten: %s", err)
+            _LOGGER.warning("%s ließ sich nicht umschalten: %s", helfer, err)
 
     async def _stehen_lassen(self) -> None:
         """Das letzte Bild soll bleiben: Die Pause gilt, bis der Zeitplan den Vorhang das nächste Mal selbst einschaltet."""
@@ -409,8 +411,11 @@ class Ablaeufe:
         pause = bool(self._lauf and self._lauf.get("pause"))
         self._auftrag, self._lauf, self._meldung, self._bis = None, None, meldung, None
         await self._merken()
-        if pause:
-            await self._pause(False)
+        # Inzwischen kann schon der nächste Ablauf laufen
+        if pause and not (self._lauf and self._lauf.get("pause")):
+            await self._helfer(PAUSE, False)
+        if not self._lauf:
+            await self._helfer(LAEUFT, False)
 
     @callback
     def _fremd(self, e: Event[Any]) -> None:
@@ -428,8 +433,9 @@ class Ablaeufe:
     async def _spielen(self, a: dict[str, Any], start: datetime, pause: bool = False) -> None:
         try:
             await self._merken()
+            await self._helfer(LAEUFT, True)
             if self._trotz(a) or pause:
-                await self._pause(self._trotz(a))
+                await self._helfer(PAUSE, self._trotz(a))
             if a["schritte"][0]["typ"] != "aus":
                 try:
                     await self._sicher_an()
