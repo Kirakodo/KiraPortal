@@ -344,6 +344,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.37.3
+
+- Einkaufszettel: Was in Grocy gelöscht wird, taucht dort nicht mehr für ein paar Sekunden wieder auf
+
 ### 0.37.2
 
 - **Einkaufszettel und Google Tasks** gleichen sich in Sekunden statt Minuten ab, auch neue und gelöschte Listen
