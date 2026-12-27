@@ -39,6 +39,7 @@ FACTS = (  # Was in einer der kleinen Listen steht, ist dort besser eingeordnet,
 )
 SPALTEN_ROH = ("code", "product_name", "brands|brands_en", "quantity", "categories|categories_en", "categories_tags")
 HOECHSTENS = 12_000_000
+WAREN = 5_000_000
 NUDGER = "https://data.nudger.fr/"
 KEINE_MARKE = {
     "OEM", "MANOMANO FR", "MARQUE AUCUNE", "UNIVERSAL", "GENERIC", "GENERIQUE", "GÉNÉRIQUE", "SANS MARQUE", "NO NAME", "AUCUNE", "NONAME", "UNBRANDED",
@@ -94,8 +95,8 @@ def marke_schoen(marke: str) -> str:
 def waren(datei: IO[str], rang: int, ordner: str) -> int:
     """Zweimal durch: erst zählen, wie viele Produkte eine Marke unter derselben Herstellernummer hat, dann auswählen.
 
-    Ein Hersteller hat viele Strichcodes mit gleichem Anfang. Erfundene verteilen sich über alle Nummern, deshalb muss ein
-    guter Teil der Produkte einer Marke denselben Anfang haben.
+    Ein Hersteller hat viele Strichcodes mit gleichem Anfang. Erfundene verteilen sich über alle Nummern. Zuerst kommt,
+    was mehrere Läden verkaufen, dann der Rest danach, wie groß der Anteil der Marke mit demselben Anfang ist, bis WAREN erreicht ist.
     """
     paare: Counter[int] = Counter()
     marken: Counter[str] = Counter()
@@ -115,18 +116,31 @@ def waren(datei: IO[str], rang: int, ordner: str) -> int:
             if angebote >= (1 if deutsch(code) else 2):
                 name = sauber(z["name"], LAENGE["name"])
                 zwischen.write(f"{code}\t{paar}\t{angebote}\t{marke_schoen(marke)}\t{name[:1].upper()}{name[1:]}\n")
+
+        def guete(paar: str, angebote: str, marke: str) -> int:
+            """200 mehrere Läden, 0 bis 100 Anteil mit gleichem Anfang, -1 taugt nichts."""
+            gleiche, anteil = paare[int(paar)], 100 * paare[int(paar)] // max(marken[marke.casefold()], 1)
+            if gleiche < (2 if int(angebote) >= 3 else 5) or (anteil < 1 and int(angebote) < 3):
+                return -1
+            return 200 if int(angebote) >= 2 else min(anteil, 100)
+
         zwischen.seek(0)
-        stufen: Counter[str] = Counter()
+        stufen: Counter[int] = Counter()
+        for zeile in zwischen:
+            _code, paar_, angebote_, marke, _name = zeile.rstrip("\n").split("\t")
+            stufen[guete(paar_, angebote_, marke)] += 1
+        ab, summe = 201, 0
+        for g in sorted((g for g in stufen if g >= 0), reverse=True):
+            if summe and summe + stufen[g] > WAREN:
+                break
+            ab, summe = g, summe + stufen[g]
+        zwischen.seek(0)
         for zeile in zwischen:
             code, paar_, angebote_, marke, name = zeile.rstrip("\n").split("\t")
-            gleiche, angebote = paare[int(paar_)], int(angebote_)
-            # echt: genug Geschwister, oder mehrere Läden verkaufen denselben Strichcode
-            echt = gleiche >= (max(5, marken[marke.casefold()] / 100) if angebote < 3 else 2)
-            stufen[f"{'DACH' if deutsch(code) else 'Welt'} {min(angebote, 3)}+ {'echt' if echt else 'weg'}"] += 1
-            if echt and len(name) > 2:
+            if guete(paar_, angebote_, marke) >= ab and len(name) > 2:
                 schreiben(datei, rang, dict.fromkeys(SPALTEN, "") | {"ean": code, "name": name, "marke": marke, "herkunft": "Nudger"})
                 n += 1
-        print(sorted(stufen.items()))
+        print(f"Ab Güte {ab}:", sorted(stufen.items(), reverse=True))
     return n
 
 
