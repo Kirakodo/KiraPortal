@@ -37,6 +37,13 @@ async def test_uebernehmen(hass, portal, web, ruf, neu) -> None:
     e = hass.config_entries.async_entries(DOMAIN)[0]
     ir.async_create_issue(hass, "hacs", "restart_required_1_v99", is_fixable=False, issue_domain=DOMAIN, severity=ir.IssueSeverity.WARNING, translation_key="x")
     ir.async_create_issue(hass, "hacs", "restart_required_2_v1", is_fixable=False, issue_domain="x", severity=ir.IssueSeverity.WARNING, translation_key="x")
+    def hinweis():
+        ir.async_create_issue(hass, "marketplace", "restart_required_3_tags/v99.0.0", is_fixable=False, issue_domain=DOMAIN,
+                              severity=ir.IssueSeverity.WARNING, translation_key="x")  # fmt: skip
+
+    hinweis()
+    await hass.async_block_till_done()
+    assert len(ir.async_get(hass).issues) == 3  # noch läuft die alte Version
     wechsel = hass.data[DOMAIN]["wechsel"]
     await wechsel.pruefen()
     assert e.runtime_data is portal  # vielleicht schreibt HACS noch
@@ -54,6 +61,9 @@ async def test_uebernehmen(hass, portal, web, ruf, neu) -> None:
         assert r.headers["X-Kira-Version"] == "99.0.0"
     assert (await ruf("lesen"))["result"]["version"] == "99.0.0"
     assert (await async_get_integration(hass, DOMAIN)).manifest["version"] == "99.0.0"
+    assert [i for _, i in ir.async_get(hass).issues] == ["restart_required_2_v1"]
+    hinweis()  # kommt manchmal erst danach
+    await hass.async_block_till_done()
     assert [i for _, i in ir.async_get(hass).issues] == ["restart_required_2_v1"]
     await zweimal(hass)
     assert e.runtime_data is p

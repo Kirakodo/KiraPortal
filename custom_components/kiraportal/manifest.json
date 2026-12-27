@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/Kirakodo/KiraPortal/issues",
   "requirements": ["PyMySQL>=1.1.1"],
   "single_config_entry": true,
-  "version": "0.27.0"
+  "version": "0.27.1"
 }

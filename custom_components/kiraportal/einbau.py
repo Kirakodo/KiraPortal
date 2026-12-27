@@ -7,7 +7,8 @@ from typing import Any
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from . import einkaufsliste as einkaufsliste, verwaltung
@@ -23,6 +24,13 @@ from .unterseiten import Unterseiten
 
 _KARTEN = ("symbol.js", "ablaeufe.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js")
 DATEIEN = {"panel.js": "panel.js", **{k: f"web/{k}" for k in (*_KARTEN, "zxing.js")}}  # unter /kiraportal_app/
+
+
+def _hinweis_weg(hass: HomeAssistant, version: str) -> None:
+    """HACS (seit der Umbenennung „marketplace“) bittet nach jedem Update um einen Neustart. Läuft die Version schon, stimmt das nicht."""
+    for (gebiet, i), h in list(ir.async_get(hass).issues.items()):
+        if gebiet in ("hacs", "marketplace") and h.issue_domain == DOMAIN and i.startswith("restart_required") and i.endswith(version):
+            ir.async_delete_issue(hass, gebiet, i)
 
 
 async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[str, Any]) -> None:
@@ -49,6 +57,13 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
         module_url=f"/kiraportal_app/panel.js?v={version}",
         require_admin=True,
     )
+
+    @callback
+    def hinweis(_event: Event) -> None:
+        _hinweis_weg(hass, version)
+
+    _hinweis_weg(hass, version)
+    entry.async_on_unload(hass.bus.async_listen(ir.EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED, hinweis))
 
     # Karten für jedes Dashboard: custom:kiraportal-ablaeufe, -bestand, -designer und -designs
     for datei in _KARTEN:

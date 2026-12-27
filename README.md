@@ -337,6 +337,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.27.1
+
+- Der Hinweis „Neustart erforderlich“ verschwindet nach einem Update auch mit dem neuen HACS von selbst
+
 ### 0.27.0
 
 - **Reiter:** Gesundheit und Lichtvorhang sind in Reiter aufgeteilt, die Unterseiten des Lichtvorhangs sind jetzt dort
