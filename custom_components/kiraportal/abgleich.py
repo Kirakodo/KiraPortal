@@ -45,7 +45,7 @@ class Abgleich:
         self._liste = liste
         self._speicher: Store[dict[str, Any]] = Store(hass, 1, SPEICHER)
         self._d: dict[str, Any] = {}
-        self._tor = asyncio.Lock()
+        self.tor = asyncio.Lock()
         self._wartet: dict[str, float] = {}
         self._gemeldet = False
         self._gesehen: Any = None
@@ -99,9 +99,9 @@ class Abgleich:
     # ---------- der Abgleich
 
     async def abgleichen(self, holen: bool = True) -> None:
-        if self._tor.locked() or not (google := self._google()):
+        if self.tor.locked() or not (google := self._google()):
             return
-        async with self._tor:
+        async with self.tor:
             try:
                 if self._d["liste"] != google.unique_id:  # andere Liste: die alten Paare gelten dort nicht
                     self._d = {"liste": google.unique_id, "paare": []}

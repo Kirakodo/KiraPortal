@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 from .abgleich import Abgleich
 from .bestand import Bestand, _menge
 from .const import DOMAIN, GrocyFehler, KiraPortalEntry
+from .google_listen import GoogleListen
 from .konten import Konto
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,7 +104,9 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, async_add_enti
     await einkauf.async_refresh()  # läuft Grocy noch nicht, ist die Liste eben erst später da
     liste = Einkaufsliste(einkauf)
     async_add_entities([liste])
-    await Abgleich(hass, liste).starten(entry)
+    abgleich = Abgleich(hass, liste)
+    await abgleich.starten(entry)
+    GoogleListen(hass, abgleich.tor).starten(entry)
 
 
 class Einkaufsliste(CoordinatorEntity[Einkauf], TodoListEntity):

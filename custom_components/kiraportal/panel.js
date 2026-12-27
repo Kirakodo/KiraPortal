@@ -178,7 +178,7 @@ class KiraPortalPanel extends HTMLElement {
   _inhalt() {
     return {
       uebersicht: () => [this._portal(), this._stand(), this._anmeldungen()],
-      seiten: () => [this._seiten(), this._ordnung(), this._apps()],
+      seiten: () => [this._seiten(), this._ordnung(), this._apps(), this._todo()].filter(Boolean),
       eigene: () => this._entwurf ? [this._editorFeld] : [this._unterseiten()],
       live: () => [this._live()],
       benutzer: () => [this._neuerBenutzer(), this._leute(true), this._leute(false)].filter(Boolean),
@@ -292,6 +292,26 @@ class KiraPortalPanel extends HTMLElement {
         quellen.length ? null : el("p", { textContent: "Dafür gibt es in Home Assistant noch nichts." })));
     }
     return s;
+  }
+
+  /** Betrifft die To-do-Seite von Home Assistant, nicht das Portal. Ausgeblendet heißt nur: dort nicht zu sehen. */
+  _todo() {
+    const h = this._hass, listen = Object.keys(h.states).filter((i) => i.startsWith("todo.") && h.entities[i])
+      .map((i) => ({ i, name: h.states[i].attributes.friendly_name || i, google: h.entities[i].platform === "google_tasks" })).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    if (!listen.length) return null;
+    const stellen = async (ev, i) => {
+      try {
+        await h.callWS({ type: "config/entity_registry/update", entity_id: i, hidden_by: ev.target.checked ? null : "user" });
+      } catch (e) {
+        ev.target.checked = !ev.target.checked;
+        this._malen("Nicht gespeichert: " + (e.message || e.code || "keine Verbindung"));
+      }
+    };
+    return el("section", {}, el("h2", { textContent: "To-do-Seite in Home Assistant" }),
+      el("p", { textContent: "Welche Listen dort zu sehen sind. Ausgeblendete Listen laufen weiter, auch der Abgleich mit Grocy, Jarvis und die Seiten im Portal." }),
+      ...listen.map((x) => el("div", { className: "zeile" },
+        el("span", {}, x.name, el("small", { textContent: x.google ? "Google Tasks" : x.i === "todo.einkaufsliste" ? "Grocy" : "" })),
+        schalter(!h.entities[x.i].hidden, `To-do-Liste ${x.name}`, (ev) => stellen(ev, x.i)))));
   }
 
   _apps() {
