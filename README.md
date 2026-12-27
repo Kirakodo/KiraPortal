@@ -307,13 +307,14 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 Scannt ein Verwalter in der Bestandsliste ein Produkt, das Grocy noch nicht kennt, trägt KiraPortal es von selbst ein: Name, Gruppe, Lagerort, Einheit und Strichcode. Danach geht es weiter wie bei jedem anderen Produkt, je nach gewählter Art also zum Beispiel gleich in den Vorrat.
 
-- **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
-- **Was drin ist:** Produkte, die in Deutschland, Österreich oder der Schweiz verkauft werden, mit Name, Marke, Menge, Gruppe und Kategorien. Eine freie Liste mit allen Strichcodes der Welt gibt es nicht.
+- **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts, bei Büchern (ISBN) von Open Library. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
+- **Was drin ist:** Lebensmittel, Drogerie und Tierfutter aus aller Welt, dazu Elektronik, Haushalt, Werkzeug und deutsche Bücher, mit Name und Marke, bei Lebensmitteln auch Menge, Gruppe und Kategorien. Von den Marktplätzen fehlt, was nach erfundenen Strichcodes aussieht. Viele Namen außerhalb der Lebensmittel sind französisch, denn die Quelle ist es auch. Eine freie Liste mit wirklich allen Strichcodes der Welt gibt es nicht.
+- **Platz:** Die Tabelle belegt ein bis zwei Gigabyte auf der Festplatte und steckt auch in jeder Sicherung, die MariaDB enthält.
 - **Ansehen:** mit der App **phpMyAdmin**, Datenbank `produktdatenbank`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
-- **Einrichten:** In der App MariaDB unter **Konfiguration** bei `databases` den Eintrag `produktdatenbank` anlegen und bei `rights` einem vorhandenen Benutzer geben (`database: produktdatenbank`, `username: …`), dann die App neu starten. Ohne diesen Eintrag landet die Tabelle in der Datenbank `homeassistant`. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie jeden Sonntag). Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
+- **Einrichten:** In der App MariaDB unter **Konfiguration** bei `databases` den Eintrag `produktdatenbank` anlegen und bei `rights` einem vorhandenen Benutzer geben (`database: produktdatenbank`, `username: …`), dann die App neu starten. Ohne diesen Eintrag landet die Tabelle in der Datenbank `homeassistant`. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie am 1. jedes Monats). Das Einspielen läuft im Hintergrund und kann eine Stunde dauern. Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
 - **Eintragen:** Heißt ein Produkt in Grocy schon so, kommt nur der Strichcode dazu. Gibt es eine zweite Größe, steht die Menge im Namen. Gefrorenes kommt ins Gefrierfach, Gekühltes in den Kühlschrank, alles andere dorthin, wo die Gruppe sonst liegt. Ändern geht unter **Mehr → Stammdaten**.
 
-Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts und Open Pet Food Facts und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts, Open Pet Food Facts und [Nudger/open4goods](https://nudger.fr) und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Changelog
 
@@ -322,6 +323,7 @@ Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open B
 - **Einkauf einscannen:** alles hintereinander scannen, die Kamera bleibt dabei an, mit Liste zum Berichtigen
 - **Inventur:** zählen, prüfen und den Bestand auf einmal übernehmen
 - Die Produkte liegen in einer eigenen Datenbank `produktdatenbank`, wenn es sie in MariaDB gibt
+- **Viel mehr Produkte:** Lebensmittel weltweit, dazu Elektronik, Haushalt, Werkzeug und Bücher. Unbekannte Bücher schlägt der Scanner bei Open Library nach
 
 ### 0.24.2
 

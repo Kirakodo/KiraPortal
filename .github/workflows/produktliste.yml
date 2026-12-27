@@ -1,9 +1,9 @@
 name: Produktliste
 
-# Baut jeden Sonntag die Liste der Strichcodes (EAN). Veröffentlicht wird nur von main, ins Release „produktliste“.
+# Baut am 1. jedes Monats die Liste der Strichcodes (EAN). Veröffentlicht wird nur von main, ins Release „produktliste“.
 on:
   schedule:
-    - cron: "23 2 * * 0"
+    - cron: "23 2 1 * *"
   workflow_dispatch:
   push:
     paths: [.github/produkte/**, .github/workflows/produktliste.yml, custom_components/kiraportal/warenkunde.py]
@@ -16,13 +16,13 @@ concurrency: produktliste-${{ github.ref }}
 jobs:
   bauen:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - run: python .github/produkte/erkunden.py; exit 1
+      - run: python .github/produkte/bauen.py liste
       - uses: actions/upload-artifact@v4
         with:
           name: produktliste
@@ -33,6 +33,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view produktliste >/dev/null 2>&1 || gh release create produktliste --prerelease --title "Produktliste (EAN)" --notes "Strichcodes mit Name, Marke, Menge und Gruppe für die Bestandsliste. Wird jeden Sonntag neu gebaut und von KiraPortal selbst geladen. Quellen: Open Food Facts, Open Beauty Facts, Open Products Facts, Open Pet Food Facts, Lizenz ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/)."
+          gh release view produktliste >/dev/null 2>&1 || gh release create produktliste --prerelease --title "Produktliste (EAN)" --notes "Strichcodes mit Name, Marke, Menge und Gruppe für die Bestandsliste. Wird jeden Monat neu gebaut und von KiraPortal selbst geladen. Quellen: Open Food Facts, Open Beauty Facts, Open Products Facts, Open Pet Food Facts und Nudger (open4goods), Lizenz ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/)."
           gh release upload produktliste liste/produkte.tsv.gz --clobber
           gh release upload produktliste liste/produkte.json --clobber

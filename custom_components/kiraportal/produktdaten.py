@@ -1,6 +1,6 @@
 """Produktdatenbank: Name, Marke und Gruppe zu Strichcodes (EAN), in der App MariaDB und damit in phpMyAdmin zu sehen.
 
-Die Liste baut GitHub jede Woche aus freien Daten (.github/produkte). Was nicht darin steht, wird bei Open Food Facts nachgeschlagen
+Die Liste baut GitHub jeden Monat aus freien Daten (.github/produkte). Was nicht darin steht, wird bei Open Food Facts nachgeschlagen
 und dazugeschrieben. Fehlt MariaDB, geht nur das Nachschlagen im Internet.
 """
 
@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from datetime import datetime, timedelta
+from functools import partial
 import gzip
 import hashlib
 import logging
@@ -105,11 +106,11 @@ class Produktdaten:
                 async with sitzung.get(LISTE + "produkte.json", timeout=aiohttp.ClientTimeout(total=30)) as a:
                     a.raise_for_status()
                     neu = await a.json(content_type=None)
-                kennung = f"Stand {neu['stand']}, {neu['anzahl']} Produkte, {neu['sha256'][:12]}. Open Food Facts u. a., Lizenz ODbL"
+                kennung = f"Stand {neu['stand']}, {neu['anzahl']} Produkte, {neu['sha256'][:12]}. Open Food Facts, Nudger u. a., Lizenz ODbL"
                 if await self.hass.async_add_executor_job(self._kennung, zugang) == kennung:
                     return False
                 # Die Liste geht über die Festplatte, im Speicher wäre sie zu groß
-                with await self.hass.async_add_executor_job(tempfile.TemporaryFile) as datei:
+                with await self.hass.async_add_executor_job(partial(tempfile.TemporaryFile, dir=self.hass.config.config_dir)) as datei:
                     await self._holen(sitzung, datei, neu["sha256"])
                     n = await self.hass.async_add_executor_job(self._einspielen, zugang, datei, kennung)
             except Exception as err:  # noqa: BLE001 - Netz, Datenbank oder Liste: das Portal läuft trotzdem weiter
@@ -145,7 +146,7 @@ class Produktdaten:
             c.execute(_ANLEGEN)
             c.execute(f"ALTER TABLE `{TABELLE}` DROP KEY IF EXISTS `name`")  # gab es bis 0.24.2, kostet nur Platz
             for stapel in _stapel(datei):
-                if self._ende.wait(0.02):  # Home Assistant wird beendet. Beim nächsten Start geht es von vorn los
+                if self._ende.wait(0.05):  # Home Assistant wird beendet. Beim nächsten Start geht es von vorn los
                     return 0
                 c.executemany(_EINTRAGEN, stapel)
                 n += len(stapel)
