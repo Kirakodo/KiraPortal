@@ -99,7 +99,10 @@ async def test_fremde_seite_kann_nichts_ausloesen(portal, web) -> None:
 
 
 async def test_dateien(portal, web) -> None:
-    for pfad in ("/", "/portal.js", "/portal.css", "/logo.svg", "/app.webmanifest", "/app-192.png", "/app-512.png", "/events.js", "/leaflet/leaflet.js"):
+    for pfad in (
+        "/", "/app-maske.png", "/portal.js", "/portal.css", "/logo.svg", "/app.webmanifest", "/app-192.png", "/app-512.png",
+        "/events.js", "/leaflet/leaflet.js",
+    ):  # fmt: skip
         async with web.s.get(pfad) as r:
             assert r.status == 200
             assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
