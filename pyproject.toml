@@ -1,6 +1,7 @@
 [tool.ruff]
 target-version = "py313"
 line-length = 160
+extend-exclude = ["dashboard"]  # Hilfsskripte auf Arbeitszweigen, gehören nicht zur Integration
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "PLC0415"]
