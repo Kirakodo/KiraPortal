@@ -21,10 +21,10 @@ sys.path.insert(0, str(Path(__file__).parents[2] / "custom_components" / "kirapo
 from warenkunde import SPALTEN, produkt  # noqa: E402
 
 QUELLEN = (
-    ("Open Food Facts", "openfoodfacts", "", 100_000),
     ("Open Beauty Facts", "openbeautyfacts", "Körperpflege", 0),
     ("Open Products Facts", "openproductsfacts", "Haushalt", 0),
     ("Open Pet Food Facts", "openpetfoodfacts", "Tiernahrung", 0),
+    ("Open Food Facts", "openfoodfacts", "", 100_000),
 )
 LAENDER = ("en:germany", "en:austria", "en:switzerland")
 
@@ -39,9 +39,11 @@ def lesen(name: str, seite: str, gruppe: str) -> dict[str, dict[str, str]]:
     with urllib.request.urlopen(anfrage, timeout=120) as r, gzip.GzipFile(fileobj=r) as g:
         zeilen = csv.reader(io.TextIOWrapper(g, "utf-8", errors="replace", newline="\n"), delimiter="\t", quoting=csv.QUOTE_NONE)
         kopf = next(zeilen)
-        code, titel, marke, menge, kategorien, tags, laender = (
-            kopf.index(s) for s in ("code", "product_name", "brands", "quantity", "categories", "categories_tags", "countries_tags")
-        )
+        spalten = ("code", "product_name", "brands", "quantity", "categories", "categories_tags", "countries_tags")
+        if fehlt := [s for s in spalten if s not in kopf]:
+            print(f"::warning::{name} hat keine Spalten {fehlt}, sondern: {str(kopf)[:1500]}")
+            return {}
+        code, titel, marke, menge, kategorien, tags, laender = (kopf.index(s) for s in spalten)
         for z in zeilen:
             if len(z) != len(kopf):
                 continue
@@ -62,7 +64,7 @@ def main() -> None:
         print(f"{name}: {len(neu)}")
         if len(neu) < mindestens:
             sys.exit(f"{name} liefert zu wenig, die alte Liste bleibt.")
-        alle = neu | alle  # Lebensmittel gehen vor
+        alle |= neu  # Lebensmittel kommen zuletzt und gehen vor
     text = "".join("\t".join(alle[c][s] for s in SPALTEN) + "\n" for c in sorted(alle))
     daten = gzip.compress(text.encode(), 9, mtime=0)
     (ziel / "produkte.tsv.gz").write_bytes(daten)
