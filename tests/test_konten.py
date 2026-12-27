@@ -91,3 +91,65 @@ async def test_nur_lokal(hass, portal, web, mama, ruf) -> None:
     assert "nur im Heimnetz" in next(b for b in d["benutzer"] if b["id"] == mama.id)["hinweis"]
     d = (await ruf("setzen", neu={"ausgeblendet": [mama.id]}))["result"]
     assert d["einst"]["ausgeblendet"] == [mama.id]
+
+
+async def test_zusammenfassen(hass, portal, web, mama, ruf, anmeldung) -> None:
+    papa = await benutzer(hass, anmeldung, "papa")
+    oma = await _neu(ruf)
+    await ruf("benutzer", user=mama.id, neu={"an": True, "seiten": ["live"], "geraete": ["aaa"], "alias": ["Mutti"]})
+    await ruf("benutzer", user=papa.id, neu={"an": True, "seiten": ["live", "geraete"], "geraete": ["bbb"], "alias": ["Vati"]})
+    await ruf("benutzer", user=oma["id"], neu={"an": True, "seiten": ["geraete"], "geraete": ["bbb"]})
+    assert (await web.rein("papa", "geheim-papa"))[0] == 200
+
+    d = (await ruf("zusammenfassen", user=papa.id, zu=mama.id))["result"]
+    assert (await web.ruf("ich"))[0] == 401  # der alte Login ist abgemeldet
+    m, v = (next(b for b in d["benutzer"] if b["id"] == i) for i in (mama.id, papa.id))
+    assert (m["seiten"], m["geraete"], v["zu"]) == (["live", "geraete"], ["aaa", "bbb"], mama.id)
+    for name in ("mama", "Mutti", " PAPA ", "vati"):
+        st, d = await web.rein(name, "geheim-mama")
+        assert st == 200 and d["name"] == "Mama" and [s["id"] for s in d["seiten"]] == ["live", "geraete"], name
+    assert (await web.rein("papa", "geheim-papa"))[0] == 401
+    assert (await web.rein("vati", "geheim-papa"))[0] == 401
+
+    # Keine Ketten, nicht mit sich selbst, keine Unbekannten
+    for user, zu in ((papa.id, oma["id"]), (oma["id"], papa.id), (mama.id, oma["id"]), (mama.id, mama.id), ("weg", mama.id), (oma["id"], "weg")):
+        assert not (await ruf("zusammenfassen", user=user, zu=zu))["success"], (user, zu)
+
+    # Ein dritter dazu, danach Papa trennen: Was Oma auch darf, bleibt
+    assert (await ruf("zusammenfassen", user=oma["id"], zu=mama.id))["success"]
+    assert (await web.rein("oma", "geheim-mama"))[1]["name"] == "Mama"
+    # Andere Änderungen lassen die Verbindung stehen
+    assert (await ruf("benutzer", user=mama.id, neu={"an": True, "seiten": ["live", "geraete"], "geraete": ["aaa", "bbb"]}))["success"]
+    d = (await ruf("zusammenfassen", user=papa.id, zu=""))["result"]
+    assert next(b for b in d["benutzer"] if b["id"] == mama.id)["geraete"] == ["aaa", "bbb"]
+    assert (await web.rein("papa", "geheim-papa"))[1]["name"] == "Papa"
+    assert (await web.rein("papa", "geheim-mama"))[0] == 401
+    d = (await ruf("zusammenfassen", user=oma["id"], zu=""))["result"]
+    m, o = (next(b for b in d["benutzer"] if b["id"] == i) for i in (mama.id, oma["id"]))
+    assert (m["seiten"], m["geraete"]) == (["live"], ["aaa"])
+    assert (o["seiten"], o["geraete"], o["zu"]) == (["geraete"], ["bbb"], "")
+    assert portal.einst["benutzer"][mama.id]["alias"] == ["Mutti"]
+
+
+async def test_zusammengefasst_gesperrt_und_geloescht(hass, portal, web, mama, ruf) -> None:
+    oma, opa = await _neu(ruf), await _neu(ruf, "Opa", "birnen-kuchen")
+    await ruf("benutzer", user=oma["id"], neu=FREI)
+    await ruf("benutzer", user=opa["id"], neu={"an": False, "seiten": ["geraete"], "geraete": []})
+    d = (await ruf("zusammenfassen", user=opa["id"], zu=oma["id"]))["result"]
+    assert next(b for b in d["benutzer"] if b["id"] == oma["id"])["seiten"] == ["live"]  # Gesperrte bringen nichts mit
+    assert (await web.rein("opa", "apfel-kuchen"))[0] == 200
+    await ruf("benutzer", user=oma["id"], neu={**FREI, "an": False})
+    assert (await web.rein("opa", "apfel-kuchen"))[0] == 403
+    assert (await web.rein("opa", "birnen-kuchen"))[0] == 401
+    d = (await ruf("konto", aktion="loeschen", user=oma["id"]))["result"]
+    assert next(b for b in d["benutzer"] if b["id"] == opa["id"])["zu"] == ""
+    await ruf("benutzer", user=opa["id"], neu=FREI)
+    assert (await web.rein("opa", "birnen-kuchen"))[0] == 200
+
+    # Gibt es den Login in Home Assistant nicht mehr, kommt über ihn niemand hinein, bis getrennt ist
+    await ruf("zusammenfassen", user=opa["id"], zu=mama.id)
+    await hass.auth.async_remove_user(mama)
+    for passwort in ("birnen-kuchen", "geheim-mama"):
+        assert (await web.rein("opa", passwort))[0] in (401, 403)
+    await ruf("zusammenfassen", user=opa["id"], zu="")
+    assert (await web.rein("opa", "birnen-kuchen"))[0] == 200

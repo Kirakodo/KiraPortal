@@ -106,6 +106,11 @@ def _womit(agent: str) -> str:
     return ""
 
 
+def _logins(user: User) -> list[str]:
+    """Womit sich ein Benutzer von Home Assistant anmeldet, in Kleinbuchstaben."""
+    return [c.data["username"].strip().casefold() for c in user.credentials if c.auth_provider_type == "homeassistant"]
+
+
 class Portal:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
@@ -392,6 +397,8 @@ class Portal:
         if not user or not user.is_active or user.system_generated or user.local_only:
             return None
         b = self.einst["benutzer"].get(user.id) or {}
+        if b.get("zu"):  # zusammengefasst: Es gibt nur noch den Login des anderen
+            return None
         seiten = [s for s in self.offen() if s in b.get("seiten", [])]
         return {"seiten": seiten, "geraete": set(b.get("geraete", []))} if b.get("an") and seiten else None
 
@@ -422,16 +429,21 @@ class Portal:
         return next((aus(self.einst["konten"], i) for i, k in self.einst["konten"].items() if k["name"].casefold() == klein), None)
 
     async def _echter_name(self, name: str) -> str:
-        """Aus einem Aliasnamen den eigentlichen Namen machen. Echte Namen gehen immer vor."""
-        klein = name.strip().casefold()
-        if klein in self.ha_namen() or self._konto(name):
+        """Mit welchem Namen das Passwort geprüft wird: Aliasnamen und zusammengefasste Benutzer führen zum Login, der für sie gilt.
+
+        Echte Namen gehen vor Aliasnamen.
+        """
+        klein, leute, echt = name.strip().casefold(), self.einst["benutzer"], True
+        if klein in self.ha_namen():
+            i = next((u.id for u in await self.hass.auth.async_get_users() if klein in _logins(u)), "")
+        elif konto := self._konto(name):
+            i = konto.id
+        else:
+            echt, i = False, next((i for i, b in leute.items() if klein in (a.casefold() for a in b.get("alias", []))), "")
+        haupt = leute.get(i, {}).get("zu")
+        if not i or (echt and not haupt) or not (user := await self.benutzer(haupt or i)):
             return name
-        for i, b in self.einst["benutzer"].items():
-            if klein in (a.casefold() for a in b.get("alias", [])) and (user := await self.benutzer(i)):
-                if isinstance(user, Konto):
-                    return user.name
-                return next((c.data["username"] for c in user.credentials if c.auth_provider_type == "homeassistant"), name)
-        return name
+        return user.name if isinstance(user, Konto) else next(iter(_logins(user)), name)
 
     async def _pruefe_login(self, name: str, passwort: str) -> User | Konto | None:
         if konto := self._konto(name):

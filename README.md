@@ -142,6 +142,12 @@ Unter **Benutzer** lassen sich Benutzer anlegen, die nur auf diese Webseite komm
 
 Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit geht die Anmeldung im Portal auch, mit demselben Passwort.
 
+## Benutzer zusammenfassen
+
+Hat jemand zwei Benutzer, lassen sie sich zu einem Login zusammenfassen: unter **Benutzer** beim Login, der bleiben soll, den anderen auswählen. Danach gilt im Portal nur noch dieser Login. Der Name und die Aliasnamen des anderen gehen weiter, aber mit dem Passwort des Logins, der bleibt. Zu sehen ist, was einer der beiden sehen durfte. Eigene Bilder und Abläufe des anderen bleiben erhalten, bearbeiten lassen sie sich im Portal nur als Kopie. An den Benutzern in Home Assistant ändert sich nichts.
+
+**Trennen** macht alles rückgängig: Der andere bekommt seinen Login und seine Freigaben zurück, und was durch ihn dazukam, fällt beim ersten weg.
+
 ## Bestandsliste mit Grocy
 
 Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt alles Weitere: dazulegen mit Datum, Preis und Geschäft, verbrauchen, öffnen, zählen, umlagern, wegwerfen, dazu jede Packung einzeln und die letzten Buchungen.
@@ -296,6 +302,10 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.23.0
+
+- Zwei Benutzer zu einem Login zusammenfassen: der andere Name wird zum Alias, die Freigaben gelten zusammen. Lässt sich wieder trennen
 
 ### 0.22.0
 
