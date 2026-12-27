@@ -220,7 +220,6 @@ class Abgleich:
 
     async def _neue_aus_google(self, ziel: str, tasks: dict[str, Stand]) -> bool:
         paare: list[dict[str, Any]] = self._d["paare"]
-        self._weg &= tasks.keys()
         bekannt = {p["t"] for p in paare} | self._weg
         geaendert = False
         for uid, (text, fertig) in tasks.items():
