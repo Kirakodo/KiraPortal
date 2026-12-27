@@ -344,6 +344,11 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.37.2
+
+- **Einkaufszettel und Google Tasks** gleichen sich in Sekunden statt Minuten ab, auch neue und gelöschte Listen
+- Behoben: Wer in Google einen Eintrag löscht und gleich wieder einträgt, verliert ihn nicht mehr
+
 ### 0.37.1
 
 - Listen aus Google Tasks heißen in Home Assistant genau wie in Google, auch mit großen Buchstaben. Selbst vergebene Namen bleiben
