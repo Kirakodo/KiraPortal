@@ -7,6 +7,7 @@ Grocy selbst bleibt die Quelle, hier wird nichts gespeichert. Angemeldet wird ü
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from datetime import date, timedelta
 import re
 from typing import Any
@@ -18,7 +19,9 @@ from .const import GrocyFehler
 from .grocy_stamm import Stamm
 from .ha_apps import HaApps
 from .konten import Konto
+from .produktdaten import Produktdaten
 from .rezepte import Rezepte
+from .warenkunde import KUEHL, TIEFGEKUEHLT, anzeigename
 
 _NIE = "2999-12-31"  # so schreibt Grocy „läuft nie ab“
 _BALD = 7
@@ -112,9 +115,16 @@ def _frist(d: dict[str, Any], produkt: dict[str, Any]) -> str:
     return (dt_util.now().date() + timedelta(days=tage)).isoformat() if 0 < tage < 36500 else _NIE
 
 
+def _haeufigstes(werte: list[int], erlaubt: list[int]) -> int | None:
+    zaehlen = Counter(w for w in werte if w in erlaubt)
+    return zaehlen.most_common(1)[0][0] if zaehlen else None
+
+
 class Bestand(Stamm, Rezepte):
-    def __init__(self, apps: HaApps) -> None:
+    def __init__(self, apps: HaApps, produktdaten: Produktdaten) -> None:
         self._apps = apps
+        self._produktdaten = produktdaten
+        self._anlegen = asyncio.Lock()
 
     async def _ruf(self, user: User | Konto, weg: str, daten: dict[str, Any] | None = None, art: str = "") -> Any:
         status, antwort = await self._apps.json("grocy", user, "api/" + weg, daten, art)
@@ -349,6 +359,10 @@ class Bestand(Stamm, Rezepte):
             case "abgelaufenes":
                 for was in ("overdue", "expired"):
                     await self._ruf(user, f"stock/shoppinglist/add-{was}-products", {"list_id": _zettel(d)})
+            case "scan_anlegen":
+                self._nur_verwalter(user)
+                async with self._anlegen:  # zweimal gescannt heißt nicht zweimal angelegt
+                    return {"angelegt": await self._aus_datenbank(_code(d), user)}
             case "stamm_speichern" | "stamm_loeschen" | "produkt_kopieren" | "produkt_zusammen":
                 self._nur_verwalter(user)
                 return await self.stamm_befehl(d, user)
@@ -357,6 +371,61 @@ class Bestand(Stamm, Rezepte):
             case _:
                 raise ValueError("Anfrage abgelehnt")
         return {}
+
+    async def _aus_datenbank(self, code: str, user: User | Konto) -> dict[str, Any] | None:
+        """Ein unbekanntes Produkt aus der Produktdatenbank eintragen, mit Gruppe, Lagerort, Einheit und Strichcode."""
+        p = await self._produktdaten.suchen(code)
+        if not p:
+            return None
+        namen = ("products", "product_barcodes", "product_groups", "locations", "quantity_units")
+        produkte, codes, gruppen, orte, einheiten = await asyncio.gather(*(self._ruf(user, "objects/" + t) for t in namen))
+        da = next((c["product_id"] for c in codes if str(c["barcode"]).lstrip("0") == code.lstrip("0")), None)
+        if da:
+            return {"id": da, "name": next((x["name"] for x in produkte if x["id"] == da), ""), "neu": False}
+        if not orte or not einheiten:
+            raise ValueError("Lege zuerst einen Lagerort und eine Einheit an.")
+
+        # Den schlichten Namen bekommt die erste Größe, die nächste steht mit ihrer Menge da
+        belegt = {x["name"].casefold(): x for x in produkte}
+        name = anzeigename(p)
+        if name.casefold() in belegt and p["menge"]:
+            name = f"{name}, {p['menge']}"
+        alt = belegt.get(name.casefold())
+        if alt and not int(alt.get("active", 1)):
+            name, alt = f"{name} ({p['ean']})", None
+        if alt:
+            nr, einheit = alt["id"], alt["qu_id_purchase"]
+        else:
+            gruppe = next((g["id"] for g in gruppen if g["name"].casefold() == p["gruppe"].casefold()), None)
+            if not gruppe and p["gruppe"]:
+                gruppe = int((await self._ruf(user, "objects/product_groups", {"name": p["gruppe"]}))["created_object_id"])
+            einheit = self._passende_einheit(p, produkte, einheiten)
+            werte = {"name": name, "location_id": self._passender_ort(p, gruppe, produkte, orte), "qu_id_stock": einheit, "active": 1}
+            werte |= {"default_best_before_days": -1, "description": "\n".join(filter(None, (p["marke"], p["menge"], p["kategorien"])))}
+            if gruppe:
+                werte["product_group_id"] = gruppe
+            nr = (await self.stamm_befehl({"aktion": "stamm_speichern", "tabelle": "products", "werte": werte}, user))["neu"]
+        await self._ruf(user, "objects/product_barcodes", {"barcode": code, "product_id": nr, "amount": 1, "qu_id": einheit, "note": p["menge"]})
+        return {"id": nr, "name": name, "neu": not alt}
+
+    @staticmethod
+    def _passender_ort(p: dict[str, str], gruppe: int | None, produkte: list[dict[str, Any]], orte: list[dict[str, Any]]) -> int:
+        """Gefrorenes ins Gefrierfach, Kaltes in den Kühlschrank, alles andere dorthin, wo die Gruppe sonst liegt."""
+        if p["lagerung"] == TIEFGEKUEHLT and (kalt := next((o["id"] for o in orte if int(o.get("is_freezer") or 0)), None)):
+            return kalt
+        if p["lagerung"] == KUEHL and (kalt := next((o["id"] for o in orte if "kühlschrank" in o["name"].casefold()), None)):
+            return kalt
+        warm = [o["id"] for o in orte if not int(o.get("is_freezer") or 0)] or [o["id"] for o in orte]
+        gleiche = [x["location_id"] for x in produkte if gruppe and x.get("product_group_id") == gruppe]
+        return _haeufigstes(gleiche, warm) or _haeufigstes([x["location_id"] for x in produkte], warm) or warm[0]
+
+    @staticmethod
+    def _passende_einheit(p: dict[str, str], produkte: list[dict[str, Any]], einheiten: list[dict[str, Any]]) -> int:
+        nach_name = {e["name"].casefold(): e["id"] for e in einheiten}
+        for wort in ("flasche", "packung", "stück") if p["gruppe"] == "Getränke" else ("packung", "stück"):
+            if wort in nach_name:
+                return nach_name[wort]
+        return _haeufigstes([x["qu_id_stock"] for x in produkte], list(nach_name.values())) or einheiten[0]["id"]
 
     async def _einraeumen(self, zettel: int, user: User | Konto) -> dict[str, Any]:
         """Alles Abgehakte in den Vorrat legen. Jeder Punkt verschwindet erst vom Zettel, wenn er gebucht ist."""

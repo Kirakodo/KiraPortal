@@ -301,7 +301,23 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Andere Apps wie Terminal oder Datei-Editor lassen sich nicht öffnen.
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
+## Produktdatenbank (Strichcodes)
+
+Scannt ein Verwalter in der Bestandsliste ein Produkt, das Grocy noch nicht kennt, trägt KiraPortal es von selbst ein: Name, Gruppe, Lagerort, Einheit und Strichcode. Danach geht es weiter wie bei jedem anderen Produkt, je nach gewählter Art also zum Beispiel gleich in den Vorrat.
+
+- **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
+- **Was drin ist:** Produkte, die in Deutschland, Österreich oder der Schweiz verkauft werden, mit Name, Marke, Menge, Gruppe und Kategorien. Eine freie Liste mit allen Strichcodes der Welt gibt es nicht.
+- **Ansehen:** mit der App **phpMyAdmin**, Datenbank `homeassistant`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
+- **Einrichten:** nichts. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie jeden Sonntag). Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
+- **Eintragen:** Heißt ein Produkt in Grocy schon so, kommt nur der Strichcode dazu. Gibt es eine zweite Größe, steht die Menge im Namen. Gefrorenes kommt ins Gefrierfach, Gekühltes in den Kühlschrank, alles andere dorthin, wo die Gruppe sonst liegt. Ändern geht unter **Mehr → Stammdaten**.
+
+Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts und Open Pet Food Facts und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
 ## Changelog
+
+### 0.24.0
+
+- **Produktdatenbank:** Unbekannte Produkte trägt der Scanner in der Bestandsliste von selbst ein, mit Name, Gruppe, Lagerort und Strichcode. Die Daten liegen in MariaDB und sind in phpMyAdmin zu sehen
 
 ### 0.23.0
 
