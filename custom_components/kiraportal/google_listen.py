@@ -2,6 +2,7 @@
 
 Home Assistant fragt nur beim Laden der Integration, welche Listen es gibt. Hier wird regelmäßig nachgesehen und die
 Integration neu geladen, wenn sich daran etwas geändert hat. Einträge gelöschter Listen bleiben sonst für immer stehen.
+Außerdem schreibt Home Assistant alles nach dem ersten Buchstaben klein. Hier bekommen die Listen den Namen wie in Google.
 In Google selbst ändert sich dadurch nichts.
 """
 
@@ -16,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import KiraPortalEntry
+from .const import DOMAIN, KiraPortalEntry
 
 _LOGGER = logging.getLogger(__name__)
 _TAKT = timedelta(minutes=2)
@@ -60,9 +61,17 @@ class GoogleListen:
                 await self._hass.config_entries.async_reload(konto.entry_id)
         if konto.state is not ConfigEntryState.LOADED:
             return
-        gueltig = {f"{konto.entry_id}-{i}" for i in (*listen, *(k.task_list_id for k in konto.runtime_data))}
+        gibt_es = {k.task_list_id: k.task_list_title for k in konto.runtime_data} | listen
+        namen = {f"{konto.entry_id}-{i}": " ".join(titel.split()) for i, titel in gibt_es.items()}
         register = er.async_get(self._hass)
         for e in er.async_entries_for_config_entry(register, konto.entry_id):
-            if e.domain == "todo" and e.unique_id not in gueltig:
+            if e.domain != "todo":
+                continue
+            if e.unique_id not in namen:
                 _LOGGER.info("Google Tasks: %s gibt es in Google nicht mehr und wird entfernt", e.entity_id)
                 register.async_remove(e.entity_id)
+                continue
+            name, unser = namen[e.unique_id], e.options.get(DOMAIN, {}).get("titel")
+            if name and name != (e.name or e.original_name) and e.name in (None, unser):  # einen selbst vergebenen Namen lassen
+                register.async_update_entity(e.entity_id, name=name)
+                register.async_update_entity_options(e.entity_id, DOMAIN, {"titel": name})

@@ -32,7 +32,9 @@ async def tasks(hass, grocy):  # noqa: F811
             SimpleNamespace(task_list_id=i, task_list_title=n, api=SimpleNamespace(list_task_lists=list_task_lists)) for i, n in t.google.items()
         ]
         for i, n in t.google.items():
-            register.async_get_or_create("todo", "google_tasks", f"{konto.entry_id}-{i}", config_entry=konto, original_name=n, suggested_object_id=n)
+            register.async_get_or_create(
+                "todo", "google_tasks", f"{konto.entry_id}-{i}", config_entry=konto, original_name=n.capitalize(), suggested_object_id=n
+            )
 
     async def neu_laden(_self, entry_id):
         assert entry_id == konto.entry_id
@@ -43,7 +45,7 @@ async def tasks(hass, grocy):  # noqa: F811
             konto.mock_state(hass, ConfigEntryState.SETUP_RETRY)
         return t.klappt
 
-    t.da = lambda: sorted(e.original_name for e in er.async_entries_for_config_entry(register, konto.entry_id))
+    t.da = lambda: sorted(e.name or e.original_name for e in er.async_entries_for_config_entry(register, konto.entry_id))
     laden()
     with patch("homeassistant.config_entries.ConfigEntries.async_reload", neu_laden):
         yield t
@@ -70,11 +72,11 @@ async def test_stoerung_loescht_nichts(hass, tasks) -> None:
     tasks.fehler = None
     vorher, tasks.google = tasks.google, {}
     await warten(hass, 4)
-    assert (tasks.geladen, tasks.da()) == (0, ["Einkaufszettel", "Meine Aufgaben"])
+    assert (tasks.geladen, tasks.da()) == (0, ["Einkaufszettel", "Meine aufgaben"])
     # Neuladen klappt nicht: nichts entfernen
     tasks.google, tasks.klappt = {"b": vorher["b"]}, False
     await warten(hass, 4)
-    assert (tasks.geladen, tasks.da()) == (1, ["Einkaufszettel", "Meine Aufgaben"])
+    assert (tasks.geladen, tasks.da()) == (1, ["Einkaufszettel", "Meine aufgaben"])
 
 
 async def test_alte_reste(hass, tasks) -> None:
@@ -85,3 +87,20 @@ async def test_alte_reste(hass, tasks) -> None:
     assert tasks.geladen == 0
     assert tasks.da() == ["Einkaufszettel", "Meine Aufgaben"]
     assert er.async_get(hass).async_get_entity_id("todo", "google_tasks", "anderes-konto")
+
+
+async def test_namen_wie_in_google(hass, tasks) -> None:
+    register = er.async_get(hass)
+    tasks.google["c"] = "Basteln/Programmieren/Software"
+    await warten(hass, 4)
+    assert tasks.da() == ["Basteln/Programmieren/Software", "Einkaufszettel", "Meine Aufgaben"]
+    # in Google umbenannt
+    tasks.google["c"] = "Basteln und Löten"
+    await warten(hass, 4)
+    assert tasks.da() == ["Basteln und Löten", "Einkaufszettel", "Meine Aufgaben"]
+    # selbst vergebener Name bleibt
+    i = register.async_get_entity_id("todo", "google_tasks", f"{tasks.konto.entry_id}-c")
+    register.async_update_entity(i, name="Werkstatt")
+    tasks.google["c"] = "Basteln"
+    await warten(hass, 4)
+    assert "Werkstatt" in tasks.da()

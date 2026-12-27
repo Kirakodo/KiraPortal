@@ -188,7 +188,7 @@ Ist die Seite eingeschaltet, gibt es die Einkaufsliste auch als Aufgabenliste `t
 - Was in Grocy eingeräumt oder aufgeräumt wird, verschwindet auch in Google.
 - Haben beide Seiten denselben Eintrag umbenannt, gilt der Text aus Grocy.
 - Verschwinden in Google auf einmal alle Einträge (mehr als zwei), löscht KiraPortal in Grocy nichts, sondern trägt sie in Google wieder ein.
-- Neue, umbenannte und gelöschte Listen aus Google Tasks übernimmt KiraPortal in Home Assistant von selbst, nach etwa zwei Minuten. Dafür lädt es die Integration Google Tasks kurz neu. In Google ändert sich dadurch nichts.
+- Neue, umbenannte und gelöschte Listen aus Google Tasks übernimmt KiraPortal in Home Assistant von selbst, nach etwa zwei Minuten. Dafür lädt es die Integration Google Tasks kurz neu. Die Namen stehen dort genau wie in Google, auch mit großen Buchstaben. Hast du eine Liste in Home Assistant selbst umbenannt, bleibt dein Name. In Google ändert sich dadurch nichts.
 - Welche Listen auf der To-do-Seite von Home Assistant stehen, stellst du im Menüpunkt **KiraPortal** unter **Seiten → To-do-Seite in Home Assistant** ein. So steht der Einkauf dort nicht doppelt, wenn du die `Einkaufsliste` aus Grocy ausblendest. Der Abgleich läuft weiter.
 
 **Vollständiges Grocy öffnen** unter „Mehr“ führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
