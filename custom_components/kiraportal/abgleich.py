@@ -49,9 +49,14 @@ class Abgleich:
         self._wartet: dict[str, float] = {}
         self._gemeldet = False
         self._gesehen: Any = None
+        self._entry: KiraPortalEntry | None = None
+        self._nochmal = False  # während eines Abgleichs kam etwas Neues
+        self._lesung = 0  # zählt, wie oft der Stand aus Google geholt wurde
+        self._fehlt: dict[str, int] = {}  # Eintrag in Google: bei welcher Lesung er zum ersten Mal fehlte
 
     async def starten(self, entry: KiraPortalEntry) -> None:
         self._d = await self._speicher.async_load() or {"liste": "", "paare": []}
+        self._entry = entry
 
         async def takt(_jetzt: datetime) -> None:
             await self.abgleichen()
@@ -61,11 +66,33 @@ class Abgleich:
             daten = self._liste.coordinator.data
             if daten is not self._gesehen:  # derselbe Stand ist dasselbe Objekt
                 self._gesehen = daten
-                entry.async_create_background_task(self._hass, self.abgleichen(holen=False), "kiraportal Einkaufszettel")
+                entry.async_create_background_task(self._hass, self.abgleichen(google=False), "kiraportal Einkaufszettel")
 
         self._gesehen = self._liste.coordinator.data
         entry.async_on_unload(async_track_time_interval(self._hass, takt, _TAKT, cancel_on_shutdown=True))
         entry.async_on_unload(self._liste.coordinator.async_add_listener(grocy_neu))
+
+    @staticmethod
+    def ist_zettel(name: str | None) -> bool:
+        return (name or "").strip().casefold() == _NAME
+
+    @property
+    def nachsehen(self) -> bool:
+        """Fehlt ein Eintrag in Google, zählt erst der zweite Blick. Der soll bald kommen."""
+        return bool(self._fehlt)
+
+    @callback
+    def google_neu(self) -> None:
+        """Home Assistant hat den Einkaufszettel gerade neu aus Google gelesen."""
+        self._lesung += 1
+        if self.tor.locked():
+            self._nochmal = True
+        elif self._entry:
+            self._entry.async_create_background_task(self._hass, self.abgleichen(google=False), "kiraportal Einkaufszettel")
+
+    async def nachholen(self) -> None:
+        if self._nochmal:
+            await self.abgleichen(google=False)
 
     # ---------- die beiden Seiten
 
@@ -74,7 +101,7 @@ class Abgleich:
             (
                 e
                 for e in er.async_get(self._hass).entities.values()
-                if e.domain == TODO and e.platform == "google_tasks" and not e.disabled and (e.original_name or "").strip().casefold() == _NAME
+                if e.domain == TODO and e.platform == "google_tasks" and not e.disabled and self.ist_zettel(e.original_name)
             ),
             None,
         )
@@ -98,18 +125,30 @@ class Abgleich:
 
     # ---------- der Abgleich
 
-    async def abgleichen(self, holen: bool = True) -> None:
-        if self.tor.locked() or not (google := self._google()):
+    async def abgleichen(self, google: bool = True) -> None:
+        """Mit „google“ den Stand dort vorher neu holen. Grocy wird immer gefragt, sonst überschreibt ein alter Stand einen neuen."""
+        if self.tor.locked():
+            self._nochmal = True
+            return
+        for _ in range(3):  # beim Schreiben entsteht ein neuer Stand, der noch einmal angesehen wird
+            self._nochmal = False
+            await self._abgleichen(google)
+            google = False
+            if not self._nochmal or self.tor.locked():
+                break
+
+    async def _abgleichen(self, holen: bool) -> None:
+        if not (google := self._google()):
             return
         async with self.tor:
             try:
                 if self._d["liste"] != google.unique_id:  # andere Liste: die alten Paare gelten dort nicht
                     self._d = {"liste": google.unique_id, "paare": []}
-                if holen:
-                    await self._liste.coordinator.async_refresh()
+                await self._liste.coordinator.async_refresh()
                 self._grocy()
                 if holen:
                     await async_update_entity(self._hass, google.entity_id)
+                    self._lesung += 1
                 for _ in range(3):  # eine Änderung kann eine zweite nach sich ziehen, etwa „2 Milch“ wird „Milch (2 Packungen)“
                     if not await self._runde(google.entity_id):
                         break
@@ -137,18 +176,19 @@ class Abgleich:
         # Ist auf einmal alles weg, war es eher eine Störung als Absicht. Dann neu anlegen statt löschen
         alles_weg = len(fehlen) > 2 and not any(p["t"] in tasks for p in paare)
         geaendert = False
+        self._fehlt = {p["t"]: self._fehlt[p["t"]] for p in fehlen if p["t"] in self._fehlt}
         for p in list(paare):
             g, t = grocy.get(p["g"]), tasks.get(p["t"])
             g_alt, t_alt = (p["gt"], p["gd"]), (p["tt"], p["td"])
             if g and t:
                 geaendert |= await self._paar(ziel, p, g, t)
             elif g:
-                p["fehlt"] = p.get("fehlt", 0) + 1
-                if len(tasks) >= _VOLL or p["fehlt"] < 2:
+                if len(tasks) >= _VOLL or self._fehlt.setdefault(p["t"], self._lesung) == self._lesung:
                     continue
                 if not g[1] and g == g_alt and not alles_weg:
                     _LOGGER.info("Einkaufszettel: „%s“ in Google gelöscht, also auch in Grocy", g[0])
                     await self._liste.async_delete_todo_items([p["g"]])
+                self._fehlt.pop(p["t"])
                 paare.remove(p)
                 geaendert = True
             else:
@@ -190,6 +230,9 @@ class Abgleich:
                 # Grocy schreibt den Text vielleicht anders. Das fällt in der nächsten Runde als Änderung auf
                 paare.append({"g": frei[0], "t": uid, "gt": text, "gd": False, "tt": text, "td": False})
                 self._wartet.pop(frei[0], None)
+            elif verwaist := next((p for p in paare if p["g"] in gleiche and p["t"] not in tasks), None):
+                self._fehlt.pop(verwaist["t"], None)  # in Google gelöscht und gleich wieder eingetragen
+                verwaist |= {"t": uid, "tt": text, "td": False}
             elif gleiche:
                 await self._dienst(ziel, "remove_item", item=[uid])  # steht schon auf dem Zettel
             geaendert = True

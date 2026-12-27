@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.kiraportal.google_listen import _ADRESSE, _uebersicht
 
 from .test_abgleich import warten
 from .test_einkaufsliste import grocy  # noqa: F401
+
+
+class Koordinator(SimpleNamespace):
+    __hash__ = object.__hash__
+    __eq__ = object.__eq__
+
+
+async def sekunden(hass, n: int) -> None:
+    hass.zeit += timedelta(seconds=n)
+    async_fire_time_changed(hass, hass.zeit)
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 @pytest.fixture
@@ -20,17 +34,28 @@ async def tasks(hass, grocy):  # noqa: F811
     konto = MockConfigEntry(domain="google_tasks", state=ConfigEntryState.LOADED)
     konto.add_to_hass(hass)
     register = er.async_get(hass)
-    t = SimpleNamespace(google={"a": "Meine Aufgaben", "b": "Einkaufszettel"}, geladen=0, klappt=True, fehler=None, konto=konto)
+    t = SimpleNamespace(google={"a": "Meine Aufgaben", "b": "Einkaufszettel"}, geladen=0, gelesen=[], stand={}, hoert=[], klappt=True, fehler=None, konto=konto)
 
-    async def list_task_lists():
+    async def uebersicht(_hass, _api):
         if t.fehler:
             raise t.fehler
-        return [{"id": i, "title": n} for i, n in t.google.items()]
+        return [{"id": i, "title": n, "updated": t.stand.get(i, "")} for i, n in t.google.items()]
+
+    def koordinator(i, n):
+        async def auffrischen():
+            t.gelesen.append(i)
+            for h in t.hoert:
+                h()
+
+        def zuhoeren(h):
+            assert n == "Einkaufszettel"
+            t.hoert.append(h)
+            return lambda: t.hoert.remove(h)
+
+        return Koordinator(task_list_id=i, task_list_title=n, async_refresh=auffrischen, async_add_listener=zuhoeren, last_update_success=True, api=None)
 
     def laden():
-        konto.runtime_data = [
-            SimpleNamespace(task_list_id=i, task_list_title=n, api=SimpleNamespace(list_task_lists=list_task_lists)) for i, n in t.google.items()
-        ]
+        konto.runtime_data = [koordinator(i, n) for i, n in t.google.items()]
         for i, n in t.google.items():
             register.async_get_or_create(
                 "todo", "google_tasks", f"{konto.entry_id}-{i}", config_entry=konto, original_name=n.capitalize(), suggested_object_id=n
@@ -47,7 +72,11 @@ async def tasks(hass, grocy):  # noqa: F811
 
     t.da = lambda: sorted(e.name or e.original_name for e in er.async_entries_for_config_entry(register, konto.entry_id))
     laden()
-    with patch("homeassistant.config_entries.ConfigEntries.async_reload", neu_laden):
+    with (
+        patch("homeassistant.config_entries.ConfigEntries.async_reload", neu_laden),
+        patch("custom_components.kiraportal.google_listen._uebersicht", uebersicht),
+        patch("custom_components.kiraportal.google_listen._jetzt", lambda: hass.zeit),
+    ):
         yield t
     konto.mock_state(hass, ConfigEntryState.NOT_LOADED)  # sonst will Home Assistant beim Beenden das echte Google Tasks entladen
 
@@ -104,3 +133,37 @@ async def test_namen_wie_in_google(hass, tasks) -> None:
     tasks.google["c"] = "Basteln"
     await warten(hass, 4)
     assert "Werkstatt" in tasks.da()
+
+
+async def test_nur_geaenderte_listen_lesen(hass, tasks) -> None:
+    await warten(hass)
+    assert sorted(tasks.gelesen) == ["a", "b"]
+    tasks.gelesen.clear()
+    for _ in range(5):
+        await sekunden(hass, 6)
+    assert tasks.gelesen == []
+    tasks.stand["a"] = "neu"
+    await sekunden(hass, 6)
+    await sekunden(hass, 6)
+    assert tasks.gelesen == ["a"]
+    await warten(hass, 2)
+    assert sorted(tasks.gelesen) == ["a", "a", "b"]  # ab und zu alles, falls Google eine Änderung nicht meldet
+
+
+async def test_neuladen_ohne_erfolg_nicht_dauernd(hass, tasks) -> None:
+    await warten(hass)
+    tasks.google["c"] = "Neu"
+    with patch("homeassistant.config_entries.ConfigEntries.async_reload", return_value=True) as laden:
+        for _ in range(5):
+            await sekunden(hass, 6)
+    assert laden.call_count == 1
+
+
+async def test_uebersicht(hass, aioclient_mock) -> None:
+    aioclient_mock.get(_ADRESSE, json={"items": [{"id": "a", "title": "A"}]})
+
+    async def token():
+        return "geheim"
+
+    assert await _uebersicht(hass, SimpleNamespace(async_get_access_token=token)) == [{"id": "a", "title": "A"}]
+    assert aioclient_mock.mock_calls[0][3] == {"Authorization": "Bearer geheim"}

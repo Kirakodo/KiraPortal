@@ -12,8 +12,9 @@ import re
 from typing import Any
 
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator, UpdateFailed
 
@@ -24,7 +25,7 @@ from .google_listen import GoogleListen
 from .konten import Konto
 
 _LOGGER = logging.getLogger(__name__)
-_TAKT = timedelta(seconds=30)
+_TAKT = timedelta(seconds=10)  # fragt nur, ob sich in Grocy etwas geändert hat
 _ZETTEL = 1  # die erste Einkaufsliste in Grocy. Weitere zeigt nur die Bestandsliste
 # Kein Mensch, sondern die Liste selbst. In Grocy zählt ohnehin der Benutzer aus „grocy_ingress_user“
 _WER = Konto("einkaufsliste", "Einkaufsliste", "")
@@ -60,8 +61,16 @@ def _zerlegen(text: str, produkte: dict[int, dict[str, Any]]) -> tuple[int | Non
 
 class Einkauf(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     def __init__(self, hass: HomeAssistant, entry: KiraPortalEntry, bestand: Bestand) -> None:
-        super().__init__(hass, _LOGGER, config_entry=entry, name="Einkaufsliste", update_interval=_TAKT)
+        kurz = Debouncer(hass, _LOGGER, cooldown=1, immediate=False)
+        super().__init__(hass, _LOGGER, config_entry=entry, name="Einkaufsliste", update_interval=_TAKT, request_refresh_debouncer=kurz)
         self._bestand = bestand
+
+        @callback
+        def geaendert() -> None:
+            entry.async_create_background_task(hass, self.async_request_refresh(), "kiraportal Einkaufsliste")
+
+        bestand.geaendert = geaendert  # Änderungen aus Portal und Bestandsliste gleich übernehmen
+        entry.async_on_unload(lambda: setattr(bestand, "geaendert", None))
         self._zeit: Any = None
         self.produkte: dict[int, dict[str, Any]] = {}
         self.einheiten: dict[int, dict[str, Any]] = {}
@@ -106,7 +115,7 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, async_add_enti
     async_add_entities([liste])
     abgleich = Abgleich(hass, liste)
     await abgleich.starten(entry)
-    GoogleListen(hass, abgleich.tor).starten(entry)
+    GoogleListen(hass, abgleich).starten(entry)
 
 
 class Einkaufsliste(CoordinatorEntity[Einkauf], TodoListEntity):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from collections.abc import Callable
 from datetime import date, timedelta
 import re
 from typing import Any
@@ -125,6 +126,7 @@ class Bestand(Stamm, Rezepte):
         self._apps = apps
         self._produktdaten = produktdaten
         self._anlegen = asyncio.Lock()
+        self.geaendert: Callable[[], None] | None = None  # nach jeder Änderung in Grocy
 
     async def _ruf(self, user: User | Konto, weg: str, daten: dict[str, Any] | None = None, art: str = "") -> Any:
         status, antwort = await self._apps.json("grocy", user, "api/" + weg, daten, art)
@@ -133,6 +135,8 @@ class Bestand(Stamm, Rezepte):
         if status >= 400:
             text = str(antwort.get("error_message") or "") if isinstance(antwort, dict) else ""
             raise GrocyFehler(next((d for e, d in _GRUND.items() if e in text), "Grocy hat das abgelehnt."))
+        if (daten is not None or art) and self.geaendert:
+            self.geaendert()
         return antwort
 
     async def stand(self, user: User | Konto) -> dict[str, Any]:

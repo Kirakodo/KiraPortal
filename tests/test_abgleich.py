@@ -207,3 +207,35 @@ async def test_voll_und_neustart(hass, grocy, google) -> None:  # noqa: F811
         await warten(hass, 3)
     assert google.stand() == [("Brot (2 Packungen)", False)]
     assert ("Brot (2 Packungen)", "needs_action") in await lesen(hass)
+
+
+async def test_aenderung_im_portal_kommt_sofort(hass, grocy, google) -> None:  # noqa: F811
+    """Portal und Bestandsliste schreiben direkt in Grocy. Das wartet nicht auf die nächste Abfrage."""
+    await warten(hass)
+    bestand = grocy["entry"].runtime_data.bestand
+    await bestand._ruf(None, "objects/shopping_list", {"product_id": 1, "amount": 1, "shopping_list_id": 1})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    async_fire_time_changed(hass, hass.zeit + timedelta(seconds=2))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ("Milch", False) in google.stand()
+
+
+async def test_loeschen_braucht_zwei_blicke_nach_google(hass, grocy, google) -> None:  # noqa: F811
+    """Änderungen aus Grocy zählen nicht als zweiter Blick, dabei wird Google nicht neu gelesen."""
+    await warten(hass)
+    del google.d["t1"]
+    await warten(hass)
+    await tun(hass, "add_item", item="Milch")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ("Brot (2 Packungen)", "needs_action") in await lesen(hass)
+    await warten(hass)
+    assert ("Brot (2 Packungen)", "needs_action") not in await lesen(hass)
+
+
+async def test_in_google_geloescht_und_gleich_wieder_eingetragen(hass, grocy, google) -> None:  # noqa: F811
+    await warten(hass)
+    del google.d["t1"]
+    google.neu("Brot")
+    await warten(hass, 4)
+    assert ("Brot (2 Packungen)", "needs_action") in await lesen(hass)
+    assert google.stand() == [("Brot (2 Packungen)", False)]
