@@ -83,8 +83,12 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       super();
       this._alles = el("div", { className: "alles" });
       this._meldung = el("p", { className: "meldung", role: "status", hidden: true });
-      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), this._alles, this._meldung);
+      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL + window.kiraMedikamente.STIL }), this._alles, this._meldung);
       this._teile = {};
+      this._medis = window.kiraMedikamente({
+        el, uhr, wannText, STATUS, OFFEN, wurzel: this.shadowRoot, tun: (b, t) => this._tun(b, t), senden: (b) => this._senden(b), sagen: (t, schlecht) => this._sagen(t, schlecht),
+        sicher: (...a) => this._sicher(...a), nehmen: (liste) => this._nehmen(liste),
+      });
       this._tage = {}; // Messwert -> gewählter Zeitraum
     }
     set daten(d) {
@@ -95,12 +99,15 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       this._d = d;
       if (d.fehler) { this._teile = {}; this._an = null; this.bereit?.(null); this._alles.replaceChildren(el("p", { className: "leer", textContent: d.fehler })); return; }
       if (!this._an) {
-        this._an = window.kiraAnordnung({ reiter: [{ id: "heute", titel: "Heute" }, { id: "messwerte", titel: "Messwerte" }, { id: "blutwerte", titel: "Blutwerte" }, { id: "tagebuch", titel: "Tagebuch" }], min: 400, ...this.anordnung });
+        this._an = window.kiraAnordnung({ reiter: [{ id: "heute", titel: "Heute" }, { id: "medikamente", titel: "Medikamente" }, { id: "messwerte", titel: "Messwerte" }, { id: "blutwerte", titel: "Blutwerte" }, { id: "tagebuch", titel: "Tagebuch" }], min: 400, ...this.anordnung });
         this._alles.replaceChildren(this._an.feld);
         this.bereit?.(this._an);
       }
       const woche = d.tage.some((t) => t.genommen + t.verpasst + t.ausgelassen);
       this._teil("dosen", d.dosen, () => d.dosen.length || woche ? this._dosen(d.dosen) : null);
+      this._teil("fragen", d.medikamente, () => d.medikamente ? this._medis.fragen(d.medikamente) : null);
+      this._teil("medikamente", [d.medikamente, d.dosen, iso(new Date())], () => d.medikamente ? this._medis.liste(d.medikamente, d.dosen) : null);
+      this._teil("plan", d.plan && { ...d.plan, stand: d.plan.stand.slice(0, 10) }, () => d.plan ? this._medis.plan(d.plan) : null);
       this._teil("bedarf", d.bedarf, () => this._bedarf(d.bedarf));
       this._teil("woche", d.tage, () => woche ? this._woche(d.tage) : null);
       for (const m of d.messwerte) this._teil("m-" + m.key, m, () => this._messwert(m));
@@ -114,7 +121,8 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
     }
     _ordnen() {
       const d = this._d, t = this._teile;
-      this._an.setzen([["dosen", "Tabletten heute", "heute"], ["bedarf", "Bei Bedarf", "heute"], ["woche", "Letzte 7 Tage", "heute"], ["blut", "Blutwerte", "heute"],
+      this._an.setzen([["fragen", "Fragen zu Medikamenten", "heute"], ["dosen", "Tabletten heute", "heute"], ["bedarf", "Bei Bedarf", "heute"], ["woche", "Letzte 7 Tage", "heute"], ["blut", "Blutwerte", "heute"],
+        ["medikamente", "Medikamente", "medikamente"], ["plan", "Medikationsplan", "medikamente"],
         ...d.messwerte.filter((m) => !m.blut).map((m) => ["m-" + m.key, m.name, "messwerte"]),
         ...d.messwerte.filter((m) => m.blut).map((m) => ["m-" + m.key, m.name, "blutwerte"]), ["messungen", "Messungen vom Gerät", "blutwerte"], ["messgeraet", "Messgerät", "blutwerte"], ["schmerz", "Schmerz-Tagebuch", "tagebuch"]]
         .filter(([id]) => t[id]?.e).map(([id, titel, reiter]) => ({ id, titel, reiter, e: t[id].e })), "In Gesundheit+ ist noch nichts eingerichtet.");
@@ -131,22 +139,29 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       m.textContent = t; m.hidden = false; m.classList.toggle("schlecht", schlecht);
       clearTimeout(this._weg); this._weg = setTimeout(() => { m.hidden = true; }, 5000);
     }
-    async _tun(befehl, text, teil = "") {
-      if (this._laeuft) return false;
+    /** Schickt einen Befehl und zeigt den neuen Stand. Wirft, wenn es nicht geklappt hat. */
+    async _senden(befehl, teil = "") {
+      if (this._laeuft) throw new Error("Einen Moment, das Letzte wird noch gespeichert.");
       this._laeuft = true;
       this._alles.inert = true;
       try {
         const d = await this.api(befehl);
         if (teil && this._teile[teil]) this._teile[teil].offen = false;
         this._setzen(d);
+      } finally {
+        this._laeuft = false;
+        this._alles.inert = false;
+      }
+    }
+    async _tun(befehl, text, teil = "") {
+      if (this._laeuft) return false;
+      try {
+        await this._senden(befehl, teil);
         this._sagen(text);
         return true;
       } catch (e) {
         this._sagen(e instanceof TypeError ? "Keine Verbindung. Bitte prüfen, ob es gespeichert wurde." : e?.message || "Das hat nicht geklappt.", true);
         return false;
-      } finally {
-        this._laeuft = false;
-        this._alles.inert = false;
       }
     }
     /** Ein Knopf, der erst beim zweiten Tippen etwas tut. */
@@ -163,10 +178,11 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
     }
 
     // ----- Tabletten
+    _nehmen(liste) { return this._tun({ aktion: "genommen", dosen: liste.map((d) => d.id) }, liste.length > 1 ? `${liste.length} Einnahmen eingetragen` : `${liste[0].name} eingetragen`); }
     _dosen(dosen) {
       const zeiten = new Map();
       for (const d of dosen) zeiten.set(d.wann, [...(zeiten.get(d.wann) || []), d]);
-      const nehmen = (liste) => this._tun({ aktion: "genommen", dosen: liste.map((d) => d.id) }, liste.length > 1 ? `${liste.length} Einnahmen eingetragen` : `${liste[0].name} eingetragen`);
+      const nehmen = (liste) => this._nehmen(liste);
       const fertig = dosen.filter((d) => d.status === "taken").length;
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: "Tabletten heute" }), el("small", { textContent: dosen.length ? `${fertig} von ${dosen.length} genommen` : "Heute nichts geplant" })),
         ...[...zeiten].map(([wann, liste]) => {
@@ -180,7 +196,8 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
               OFFEN.has(d.status) ? el("div", { className: "tun" }, el("button", { type: "button", className: "knopf" + (offen.length > 1 ? "" : " haupt"), "aria-label": `${d.name} genommen`, textContent: "Genommen", onclick: () => nehmen([d]) }),
                 d.status === "bereit" ? null : el("button", { type: "button", className: "knopf", "aria-label": `${d.name} später`, textContent: "Später", onclick: () => this._tun({ aktion: "spaeter", dosen: [d.id] }, "Du wirst später nochmal erinnert") }),
                 this._sicher("Auslassen", "Wirklich auslassen?", () => this._tun({ aktion: "auslassen", dosen: [d.id] }, `${d.name} heute ausgelassen`), d.name))
-                : d.status === "missed" ? el("div", { className: "tun" }, this._sicher("Doch genommen", "Ja, genommen", () => nehmen([d]), d.name)) : null);
+                : d.status === "missed" ? el("div", { className: "tun" }, this._sicher("Doch genommen", "Ja, genommen", () => nehmen([d]), d.name))
+                : d.zurueck ? el("div", { className: "tun" }, el("button", { type: "button", className: "knopf", "aria-label": `${d.name} zurücknehmen`, textContent: "Zurücknehmen", onclick: () => this._tun({ aktion: "med_zurueck", id: d.id.split("@")[0] }, `${d.name}: zurückgenommen`) })) : null);
           })));
         }));
     }

@@ -39,7 +39,7 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Kalender | Termine der nächsten 14 Tage |
 | Listen | Offene Punkte aus Einkaufs- und Aufgabenlisten |
 | Lichtvorhang | An/aus, Helligkeit, Farben und Szenen, mit Vorschau |
-| Gesundheit | Tabletten, Messwerte und Schmerz-Tagebuch aus Gesundheit+, jeder nur seine eigenen |
+| Gesundheit | Tabletten, Medikationsplan, Messwerte und Schmerz-Tagebuch aus Gesundheit+, jeder nur seine eigenen |
 | Fernbedienungen | Fernseher von Samsung und LG bedienen, auch im Vollbild |
 | Eigene Seiten | Was du selbst zusammenstellst: Texte, Bilder, Links, Werte, Karten, Kameras |
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
@@ -48,7 +48,7 @@ Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/T
 
 ## Reiter und eigene Anordnung
 
-Große Seiten sind in Reiter aufgeteilt: die Gesundheit in Heute, Messwerte, Blutwerte und Tagebuch, der Lichtvorhang in Steuern, Designs, Eigene Bilder, Abläufe und Events.
+Große Seiten sind in Reiter aufgeteilt: die Gesundheit in Heute, Medikamente, Messwerte, Blutwerte und Tagebuch, der Lichtvorhang in Steuern, Designs, Eigene Bilder, Abläufe und Events.
 
 Mit dem **Stift** oben rechts stellt sich jeder seine Seiten selbst zusammen: Bereiche am Griff ziehen oder mit den Pfeilen verschieben, ausblenden, am PC halb oder ganz breit zeigen, auf einen anderen Reiter legen, Reiter anlegen, umbenennen und auflösen. Das gilt nur für den eigenen Benutzer, dafür auf allen seinen Geräten. **Zurücksetzen** bringt die Seite in den Zustand vom Anfang. Auf der Startseite geht es um die Kacheln, das Menü unten folgt ihrer Reihenfolge. Bei der Bestandsliste sind es die Reiter, bei den Fernbedienungen die Tastenreihen. Live-Karte, Kalender und das vollständige Grocy lassen sich nicht umstellen. Was später neu dazukommt, erscheint neben den Bereichen, zu denen es gehört.
 
@@ -62,7 +62,9 @@ Die Seite braucht die Integration Gesundheit+. Sie zeigt die Tabletten von heute
 
 Blutwerte erscheinen, sobald sie in Gesundheit+ eingeschaltet sind oder ein Blutmessgerät verbunden ist. Kontrollmessungen und Messungen mit falscher Uhr sind durchgestrichen und zählen nicht. Blutzucker steht in der Einheit, die dein Sensor in Home Assistant hat (mg/dL oder mmol/L). Der grüne Bereich im Verlauf ist der übliche Zielbereich bei Diabetes, deinen eigenen legt dein Arzt fest.
 
-Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer verknüpft ist. Das gilt auch für Verwalter. Bei zusammengefassten Benutzern zählen beide. Eigene Benutzer nur fürs Portal haben dort keine Person. Medikamente anlegen, ändern und löschen bleibt in Home Assistant.
+Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Darunter steht der Medikationsplan zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
+
+Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer verknüpft ist. Das gilt auch für Verwalter. Bei zusammengefassten Benutzern zählen beide. Eigene Benutzer nur fürs Portal haben dort keine Person. Neue Medikamente anlegen und ganz löschen bleibt in Home Assistant.
 
 ## Lichtvorhang
 
@@ -340,6 +342,13 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.31.0
+
+- **Medikamente** in der Gesundheit (ab Gesundheit+ 3.2.0): neuer Reiter mit einer kompakten Zeile je Medikament
+- Absetzen, Pause, wieder einnehmen und Dosis ändern über ein gemeinsames Fenster, sofort oder ab einem späteren Tag, mit Vorschau, Dosisverlauf und Rückgängig
+- **Medikationsplan** als PDF speichern, drucken oder senden, mit Angaben wie Handelsname, Stärke und Grund
+- Eine gerade bestätigte Tablette lässt sich zurücknehmen
 
 ### 0.30.0
 

@@ -18,6 +18,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from .medikamente import BEFEHLE, Medikamente
+
 _LOGGER = logging.getLogger(__name__)
 _DOMAIN = "gesundheit_plus"
 _TAGE = 365  # so weit reichen die Messwerte
@@ -35,6 +37,7 @@ _TEXTE = {
     "systolic_not_above_diastolic": "Der obere Wert muss höher sein als der untere.",
     "no_measurement": "Es gibt keinen Messwert mehr.",
     "messgeraet_nicht_da": "Das Messgerät ist nicht in Reichweite. Schalte es ein und versuche es nochmal.",
+    "nothing_to_undo": "Das lässt sich nicht mehr zurücknehmen.",
     "no_intake": "Diese Einnahme gibt es nicht mehr.",
 }
 
@@ -58,13 +61,17 @@ def _zahl(s: Any) -> float | None:
 class Gesundheit:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
+        self.medikamente = Medikamente(self)
+
+    def kann(self, dienst: str) -> bool:
+        return self.hass.services.has_service(_DOMAIN, dienst)
 
     def _person(self, ids: set[str]) -> ConfigEntry | None:
         return next(
             (e for e in self.hass.config_entries.async_entries(_DOMAIN) if e.state is ConfigEntryState.LOADED and e.data.get("user_id") in ids), None
         )
 
-    async def _dienst(self, e: ConfigEntry, dienst: str, antwort: bool = False, domain: str = _DOMAIN, **daten: Any) -> dict[str, Any]:
+    async def dienst(self, e: ConfigEntry, dienst: str, antwort: bool = False, /, domain: str = _DOMAIN, **daten: Any) -> dict[str, Any]:
         """Im Namen der Person: Gesundheit+ prüft damit selbst noch einmal, wer etwas darf."""
         try:
             r = await self.hass.services.async_call(
@@ -79,7 +86,7 @@ class Gesundheit:
         return dict(r or {})
 
     async def _plan(self, e: ConfigEntry) -> dict[str, Any]:
-        alle = (await self._dienst(e, "einstellungen", True))["personen"]
+        alle = (await self.dienst(e, "einstellungen", True))["personen"]
         if (p := next((p for p in alle if p["id"] == e.entry_id), None)) is None:
             raise GesundheitFehler("Gesundheit+ lädt gerade. Bitte gleich nochmal versuchen.")
         return p
@@ -89,7 +96,7 @@ class Gesundheit:
         """Alle Einnahmen von heute (und noch offene von gestern), dazu der Rückblick je Tag."""
         jetzt, heute = dt_util.utcnow(), dt_util.start_of_local_day()
         ab = heute - timedelta(days=_WOCHE - 1)
-        leute = (await self._dienst(e, "get_history", True, config_entry_id=e.entry_id, start=ab.isoformat()))["people"]
+        leute = (await self.dienst(e, "get_history", True, config_entry_id=e.entry_id, start=ab.isoformat()))["people"]
         verlauf = {(d["medication_id"], _zeit(d["scheduled"])): d for p in leute for d in p["doses"] if _zeit(d["scheduled"])}
         medis = {m["id"]: m for m in plan["medikamente"]}
         out = []
@@ -122,13 +129,19 @@ class Gesundheit:
             tag = (ab + timedelta(days=n)).date()
             je = [d["status"] for (_, wann), d in verlauf.items() if wann and dt_util.as_local(wann).date() == tag]
             tage.append({"tag": tag.isoformat(), "genommen": je.count("taken"), "verpasst": je.count("missed"), "ausgelassen": je.count("skipped")})
+        # Zurücknehmen geht nur für die letzte Bestätigung eines Medikaments
+        for i in (m["id"] for m in medis.values() if m.get("zuruecknehmbar")):
+            fertig = [(d["resolved_at"], wann) for (j, wann), d in verlauf.items() if j == i and d["status"] in ("taken", "skipped") and d.get("resolved_at")]
+            letzte = f"{i}@{max(fertig)[1].isoformat()}" if fertig else ""
+            for x in out:
+                x["zurueck"] = x.get("zurueck", False) or x["id"] == letzte
         return sorted(out, key=lambda x: (dt_util.as_utc(datetime.fromisoformat(x["wann"])), x["name"].lower())), tage
 
     # ----- Bei Bedarf
     async def _bedarf(self, e: ConfigEntry, plan: dict[str, Any]) -> list[dict[str, Any]]:
         if not plan["bedarf"]:
             return []
-        leute = (await self._dienst(e, "get_intakes", True, config_entry_id=e.entry_id, start=dt_util.start_of_local_day().isoformat()))["people"]
+        leute = (await self.dienst(e, "get_intakes", True, config_entry_id=e.entry_id, start=dt_util.start_of_local_day().isoformat()))["people"]
         heute: dict[str, list[dict[str, str]]] = {}
         for i in (i for p in leute for i in p["intakes"]):
             heute.setdefault(i["medication_id"], []).append({"id": i["id"], "wann": i["taken_at"]})
@@ -173,7 +186,7 @@ class Gesundheit:
         if not arten:
             return []
         ab = dt_util.start_of_local_day() - timedelta(days=_TAGE)
-        leute = (await self._dienst(e, "get_measurements", True, config_entry_id=e.entry_id, start=ab.isoformat()))["people"]
+        leute = (await self.dienst(e, "get_measurements", True, config_entry_id=e.entry_id, start=ab.isoformat()))["people"]
         reihen: dict[str, list[list[Any]]] = {}
         zucker = _ZUCKER[self._zucker(e)][0]
         for m in (m for p in leute for m in p["measurements"]):
@@ -207,10 +220,10 @@ class Gesundheit:
 
     async def _blut(self, e: ConfigEntry) -> dict[str, Any] | None:
         """Messungen des Blutmessgeräts, auch die ohne Wertung (Kontrolle, falsche Uhr)."""
-        if not (geraete := self._geraete(e)) or not self.hass.services.has_service(_DOMAIN, "blutwerte"):
+        if not (geraete := self._geraete(e)) or not self.kann("blutwerte"):
             return None
         einheit, liste = self._zucker(e), []
-        for w in (await self._dienst(e, "blutwerte", True, person=e.entry_id, anzahl=100))["blutwerte"]:
+        for w in (await self.dienst(e, "blutwerte", True, person=e.entry_id, anzahl=100))["blutwerte"]:
             zucker = w["art"] == "blood_glucose"
             liste.append({
                 "id": w["id"],
@@ -237,17 +250,17 @@ class Gesundheit:
                 raise ValueError("Anfrage abgelehnt")
             if (knopf := self._geraet_teil(g, "button", "lesen")) is None:
                 raise GesundheitFehler("Das Messgerät lädt gerade noch.")
-            await self._dienst(e, "press", domain="button", entity_id=knopf)
+            await self.dienst(e, "press", domain="button", entity_id=knopf)
             return
         # Der Dienst zum Löschen fragt nicht, wem die Messung gehört
         eigene = await self._blut(e)
         if eigene is None or not any(m["id"] == d.get("id") for m in eigene["messungen"]):
             raise ValueError("Diese Messung gibt es nicht mehr.")
-        await self._dienst(e, "blutwert_loeschen", id=d["id"])
+        await self.dienst(e, "blutwert_loeschen", id=d["id"])
 
     async def _schmerz(self, e: ConfigEntry) -> dict[str, Any] | None:
         try:
-            return await self._dienst(e, "schmerz_eintraege", True, person=e.entry_id, tage=30)
+            return await self.dienst(e, "schmerz_eintraege", True, person=e.entry_id, tage=30)
         except GesundheitFehler:  # für diese Person nicht eingeschaltet
             return None
 
@@ -262,10 +275,20 @@ class Gesundheit:
             "dosen": dosen,
             "tage": tage,
             "bedarf": await self._bedarf(e, plan),
+            **await self._medikamente(e, plan),
             "messwerte": await self._messwerte(e, plan),
             "blut": await self._blut(e),
             "schmerz": await self._schmerz(e),
         }
+
+    async def _medikamente(self, e: ConfigEntry, plan: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return {"medikamente": await self.medikamente.liste(e, plan), "plan": await self.medikamente.plan(e)}
+        except GesundheitFehler:  # der Rest der Seite soll trotzdem gehen
+            return {"medikamente": None, "plan": None}
+
+    async def pdf(self, ids: set[str]) -> tuple[bytes, str] | None:
+        return await self.medikamente.pdf(e) if (e := self._person(ids)) else None
 
     async def kurz(self, ids: set[str]) -> dict[str, Any]:
         if (e := self._person(ids)) is None:
@@ -293,13 +316,15 @@ class Gesundheit:
             if i is None:
                 raise GesundheitFehler("Dieses Medikament lädt gerade noch.")
             if aktion == "bedarf":
-                await self._dienst(e, "log_intake", entity_id=i)
+                await self.dienst(e, "log_intake", entity_id=i)
             elif isinstance(d.get("einnahme"), str) and d["einnahme"]:
-                await self._dienst(e, "delete_intake", entity_id=i, intake_id=d["einnahme"])
+                await self.dienst(e, "delete_intake", entity_id=i, intake_id=d["einnahme"])
             else:
                 raise ValueError("Anfrage abgelehnt")
         elif aktion in ("messen", "messung_weg"):
             await self._messung(e, plan, d)
+        elif aktion in BEFEHLE:
+            await self.medikamente.befehl(e, plan, d)
         elif aktion in ("blut_weg", "blut_lesen"):
             await self._blut_befehl(e, d)
         elif aktion == "schmerz":
@@ -319,22 +344,22 @@ class Gesundheit:
                 raise ValueError("Diese Einnahme gibt es nicht mehr.")
             if aktion == "genommen":
                 if dosis["status"] in _OFFEN:  # genau diese Einnahme, mit der Uhrzeit von jetzt
-                    await self._dienst(e, "mark_taken", entity_id=status[med], scheduled=dosis["wann"], taken_at=dt_util.now().isoformat())
+                    await self.dienst(e, "mark_taken", entity_id=status[med], scheduled=dosis["wann"], taken_at=dt_util.now().isoformat())
                 elif dosis["status"] == "missed":  # nachtragen zur geplanten Zeit
-                    await self._dienst(e, "mark_taken", entity_id=status[med], scheduled=dosis["wann"])
+                    await self.dienst(e, "mark_taken", entity_id=status[med], scheduled=dosis["wann"])
                 elif dosis["status"] != "taken":
                     raise ValueError("Dafür ist es noch zu früh.")
             elif dosis["status"] not in (_OFFEN if aktion == "auslassen" else {"due", "snoozed"}):
                 raise ValueError("Diese Einnahme ist nicht mehr offen.")
             else:
-                await self._dienst(e, "skip" if aktion == "auslassen" else "snooze", entity_id=status[med])
+                await self.dienst(e, "skip" if aktion == "auslassen" else "snooze", entity_id=status[med])
 
     async def _messung(self, e: ConfigEntry, plan: dict[str, Any], d: dict[str, Any]) -> None:
         key = d.get("key")
         if not any(m["key"] == key and m["erfassen"] for m in plan["messwerte"]):
             raise ValueError("Anfrage abgelehnt")
         if d["aktion"] == "messung_weg":
-            await self._dienst(e, "delete_measurement", config_entry_id=e.entry_id, metric=key)
+            await self.dienst(e, "delete_measurement", config_entry_id=e.entry_id, metric=key)
             return
         felder, roh = [f["key"] for f in self._felder(e, str(key))], d.get("werte")
         if not isinstance(roh, dict) or not roh or not set(roh) <= set(felder):
@@ -344,7 +369,7 @@ class Gesundheit:
             raise ValueError("Bitte eine Zahl eintragen.")
         if "blood_glucose" in werte:
             werte["blood_glucose"] = round(werte["blood_glucose"] / _ZUCKER[self._zucker(e)][0], 1)
-        await self._dienst(e, "add_measurement", config_entry_id=e.entry_id, metric=key, **({"value": werte[felder[0]]} if len(felder) == 1 else werte))
+        await self.dienst(e, "add_measurement", config_entry_id=e.entry_id, metric=key, **({"value": werte[felder[0]]} if len(felder) == 1 else werte))
 
     async def _schmerz_eintragen(self, e: ConfigEntry, d: dict[str, Any]) -> None:
         werte, notiz = d.get("werte"), d.get("notiz", "")
@@ -358,4 +383,4 @@ class Gesundheit:
             raise ValueError("Anfrage abgelehnt") from None
         if not 0 <= (dt_util.now().date() - tag).days < 30:
             raise ValueError("Dieser Tag lässt sich hier nicht ändern.")
-        await self._dienst(e, "schmerz_eintragen", person=e.entry_id, werte=werte, notiz=notiz, datum=tag.isoformat())
+        await self.dienst(e, "schmerz_eintragen", person=e.entry_id, werte=werte, notiz=notiz, datum=tag.isoformat())

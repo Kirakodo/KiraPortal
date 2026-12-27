@@ -59,6 +59,7 @@ _DATEIEN = {
     "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
     "/gesundheit.js": ("gesundheit.js", "text/javascript"),
+    "/medikamente.js": ("medikamente.js", "text/javascript"),
     "/anordnung.js": ("anordnung.js", "text/javascript"),
     "/events.js": ("events.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
@@ -243,6 +244,7 @@ class Portal:
             app.router.add_post("/api/fernbedienung", self._fernbedienung)
             app.router.add_get("/api/gesundheit", self._gesundheit)
             app.router.add_post("/api/gesundheit", self._gesundheit)
+            app.router.add_get("/api/gesundheit/medikationsplan.pdf", self._medikationsplan)
             app.router.add_get("/api/vorhang", self._vorhang)
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
@@ -351,6 +353,8 @@ class Portal:
             _LOGGER.exception("Fehler im Portal bei %s", r.path)
             antwort = web.Response(status=500, text="Das hat nicht geklappt.")
         antwort.headers.update(_KOPF)
+        if antwort.content_type == "application/pdf":  # sonst bleibt die PDF-Ansicht des Browsers leer
+            antwort.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         antwort.headers.setdefault("Cache-Control", "no-store")
         if sicher:
             antwort.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -641,6 +645,16 @@ class Portal:
             return web.json_response({"fehler": str(err)}, status=502 if r.method == "POST" else 200)
         except ValueError as err:
             return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+
+    async def _medikationsplan(self, r: web.Request) -> web.Response:
+        try:
+            pdf = await self.gesundheit.pdf(self._ids(await self._wer(r, "gesundheit")))
+        except GesundheitFehler:
+            pdf = None
+        if pdf is None:
+            raise web.HTTPNotFound
+        art = "attachment" if "laden" in r.query else "inline"
+        return web.Response(body=pdf[0], content_type="application/pdf", headers={"Content-Disposition": f'{art}; filename="{pdf[1]}"'})
 
     async def _vorhang(self, r: web.Request) -> web.Response:
         await self._wer(r, "vorhang")

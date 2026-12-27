@@ -201,3 +201,88 @@ async def test_blutwerte(hass, portal, plus, web, mama, einheit) -> None:
         200, [("add_measurement", {"config_entry_id": "e-mama", "metric": "blood_glucose", "value": 90.0}, mama.id)])  # fmt: skip
     for falsch in ({"aktion": "blut_weg", "id": "fremd"}, {"aktion": "blut_weg"}, {"aktion": "blut_lesen", "geraet": "g-fremd"}, {"aktion": "blut_lesen"}):
         assert await ruf(**falsch) == (400, []), falsch
+
+
+@pytest.fixture
+def dosis(hass, plus):
+    """Gesundheit+ ab 3.2.0: Dosisverlauf und Medikationsplan. „Bald“ nimmt auch jemand anderes."""
+
+    def phase(i):
+        return {"id": "p-" + i, "ab": "2026-01-01", "art": "dosis", "gaben": [{"zeit": "12:00", "dosis": "1 Stück"}], "tage": "", "notiz": "", "quelle": "auto"}
+
+    def medi(name, ids):
+        return {"name": name, "phasen": [phase(ids[0])], "jetzt": {"eintraege": [{"id": x} for x in ids]}, "gilt": "p-" + ids[0], "fragen": [], "zurueck": None}
+
+    antworten = {
+        "dosis_verlauf": {"medis": [medi("Jetzt", ["jetzt"]), medi("Bald", ["bald", "fremd"]), medi("Fremd", ["fremd"]), medi("Bedarf (bei Bedarf)", ["bed"])]},
+        "medikationsplan": {"person": "Mama", "zeilen": [], "stand": "2026-12-27T10:00+01:00", "pdf": "JVBERg=="},
+    }
+
+    async def dienst(call):
+        plus.append((call.service, dict(call.data), call.context.user_id))
+        return antworten.get(call.service)
+
+    for name in antworten:
+        hass.services.async_register(PLUS, name, dienst, supports_response=SupportsResponse.ONLY)
+    for name in ("undo", "medikament_speichern", "dosis_eintragen", "dosis_loeschen", "dosis_antworten", "dosis_rueckgaengig", "plan_angaben"):
+        hass.services.async_register(PLUS, name, dienst, supports_response=SupportsResponse.OPTIONAL)
+    return plus
+
+
+async def test_medikamente(hass, plus, dosis, web, mama) -> None:
+    await web.rein()
+    d = (await web.ruf("gesundheit"))[1]
+    m = {x["name"]: x for x in d["medikamente"]}
+    assert "Fremd" not in m
+    assert [(n, m[n]["aenderbar"], len(m[n]["phasen"])) for n in ("Jetzt", "Bald", "Bedarf (bei Bedarf)")] == [
+        ("Jetzt", True, 1), ("Bald", False, 0), ("Bedarf (bei Bedarf)", True, 1)]  # fmt: skip
+    assert d["plan"]["person"] == "Mama"
+
+    async def ruf(**befehl):
+        dosis.clear()
+        st, _ = await web.ruf("gesundheit", befehl)
+        lesen = ("einstellungen", "schmerz_eintraege", "dosis_verlauf", "medikationsplan")
+        return st, [(n, w) for n, w, u in dosis if n not in lesen and not n.startswith("get_") and u == mama.id]
+
+    gaben = [{"zeit": "08:00", "dosis": "5 mg"}]
+    neu = {"aktion": "dosis", "name": "Jetzt", "art": "dosis", "ab": "2027-01-01", "gaben": gaben, "tage": "Mo", "notiz": "", "umstellen": True}
+    ein = {k: v for k, v in neu.items() if k != "aktion"}
+    assert await ruf(**neu) == (200, [("dosis_eintragen", ein)])
+    assert await ruf(**neu, id="p-jetzt") == (200, [("dosis_eintragen", ein | {"id": "p-jetzt"})])
+    assert await ruf(aktion="dosis_antwort", name="Jetzt", id="p-jetzt", ja=False) == (200, [("dosis_antworten", {"id": "p-jetzt", "antwort": "nein"})])
+    assert await ruf(aktion="dosis_weg", name="Jetzt", id="p-jetzt") == (200, [("dosis_loeschen", {"id": "p-jetzt"})])
+    assert await ruf(aktion="dosis_rueckgaengig", name="Jetzt") == (200, [("dosis_rueckgaengig", {"name": "Jetzt"})])
+    assert await ruf(aktion="med_erinnern", id="jetzt", an=False) == (200, [("medikament_speichern", {"id": "jetzt", "aktiv": False})])
+    assert await ruf(aktion="plan_angaben", name="Jetzt", angaben={"form": "Tablette"}) == (
+        200, [("plan_angaben", {"person": "e-mama", "name": "Jetzt", "form": "Tablette"})])  # fmt: skip
+    assert await ruf(aktion="plan_angaben", geburtsdatum="1980-01-01") == (200, [("plan_angaben", {"person": "e-mama", "geburtsdatum": "1980-01-01"})])
+    for falsch in (
+        neu | {"name": "Bald"}, neu | {"name": "Fremd"}, neu | {"id": "p-fremd"}, neu | {"ab": "x"}, neu | {"gaben": []}, neu | {"umstellen": 1},
+        neu | {"art": "x"},
+        neu | {"gaben": [{"zeit": "Bedarf", "dosis": "1"}]}, {"aktion": "dosis_weg", "name": "Jetzt", "id": "p-fremd"},
+        {"aktion": "dosis_rueckgaengig", "name": "Fremd"},
+        {"aktion": "dosis_antwort", "name": "Jetzt", "id": "p-jetzt"}, {"aktion": "med_erinnern", "id": "fremd", "an": True},
+        {"aktion": "med_zurueck", "id": "jetzt"},
+        {"aktion": "plan_angaben", "name": "Jetzt", "angaben": {"person": "e-fremd"}}, {"aktion": "plan_angaben"},
+    ):  # fmt: skip
+        assert await ruf(**falsch) == (400, []), falsch
+
+
+async def test_ohne_neue_dienste(plus, web) -> None:
+    await web.rein()
+    d = (await web.ruf("gesundheit"))[1]
+    assert (d["medikamente"], d["plan"], d["blut"]) == (None, None, None)
+    assert (await web.ruf("gesundheit", {"aktion": "dosis_rueckgaengig", "name": "Jetzt"}))[0] == 400
+    assert (await web.ruf("gesundheit/medikationsplan.pdf"))[0] == 404
+
+
+async def test_pdf(portal, dosis, web, mama) -> None:
+    assert (await web.ruf("gesundheit/medikationsplan.pdf"))[0] == 401
+    await web.rein()
+    for zusatz, art in (("", "inline"), ("?laden", "attachment")):
+        async with web.s.get("/api/gesundheit/medikationsplan.pdf" + zusatz) as r:
+            assert (r.status, r.content_type, await r.read()) == (200, "application/pdf", b"%PDF")
+            assert r.headers["Content-Disposition"] == f'{art}; filename="Medikationsplan_2026-12-27.pdf"'
+            assert (r.headers["Cache-Control"], r.headers["Content-Security-Policy"]) == ("no-store", "frame-ancestors 'none'")
+    await portal.aendern({"benutzer": {mama.id: {"an": True, "seiten": ["geraete"], "geraete": []}}})
+    assert (await web.ruf("gesundheit/medikationsplan.pdf"))[0] == 403
