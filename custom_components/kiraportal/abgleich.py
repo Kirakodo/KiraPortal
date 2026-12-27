@@ -46,6 +46,7 @@ class Abgleich:
         self._speicher: Store[dict[str, Any]] = Store(hass, 1, SPEICHER)
         self._d: dict[str, Any] = {}
         self.tor = asyncio.Lock()
+        self._weg: set[str] = set()  # hier in Google gelöscht. Ein alter Stand von dort legt es sonst in Grocy wieder an
         self._wartet: dict[str, float] = {}
         self._gemeldet = False
         self._gesehen: Any = None
@@ -194,6 +195,7 @@ class Abgleich:
             else:
                 if t and (t == t_alt or t[1]):  # in Grocy gelöscht oder eingeräumt
                     await self._dienst(ziel, "remove_item", item=[p["t"]])
+                    self._weg.add(p["t"])
                 paare.remove(p)  # in Google inzwischen geändert und offen: gilt als neuer Eintrag
                 geaendert = True
         return geaendert
@@ -218,7 +220,8 @@ class Abgleich:
 
     async def _neue_aus_google(self, ziel: str, tasks: dict[str, Stand]) -> bool:
         paare: list[dict[str, Any]] = self._d["paare"]
-        bekannt = {p["t"] for p in paare}
+        self._weg &= tasks.keys()
+        bekannt = {p["t"] for p in paare} | self._weg
         geaendert = False
         for uid, (text, fertig) in tasks.items():
             if uid in bekannt or fertig or not text.strip():
@@ -235,6 +238,7 @@ class Abgleich:
                 verwaist |= {"t": uid, "tt": text, "td": False}
             elif gleiche:
                 await self._dienst(ziel, "remove_item", item=[uid])  # steht schon auf dem Zettel
+                self._weg.add(uid)
             geaendert = True
         return geaendert
 

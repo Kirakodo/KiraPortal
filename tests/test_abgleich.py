@@ -239,3 +239,19 @@ async def test_in_google_geloescht_und_gleich_wieder_eingetragen(hass, grocy, go
     await warten(hass, 4)
     assert ("Brot (2 Packungen)", "needs_action") in await lesen(hass)
     assert google.stand() == [("Brot (2 Packungen)", False)]
+
+
+async def test_in_grocy_geloeschtes_kommt_nicht_kurz_zurueck(hass, grocy, google) -> None:  # noqa: F811
+    await warten(hass)
+    await tun(hass, "add_item", item="Milch")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ("Milch", False) in google.stand()
+    alt = dict(google.d)
+    await tun(hass, "remove_item", item="Milch")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert google.stand() == [("Brot (2 Packungen)", False)]
+    assert "Milch" not in [n for n, _ in await lesen(hass)]
+    # Google liefert den gerade gelöschten Eintrag noch einmal mit
+    google.d = alt
+    await warten(hass)
+    assert "Milch" not in [n for n, _ in await lesen(hass)]
