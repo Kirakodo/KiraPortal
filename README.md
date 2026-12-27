@@ -337,7 +337,7 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
-### 0.27.1
+### 0.27.2
 
 - Der Hinweis „Neustart erforderlich“ verschwindet nach einem Update auch mit dem neuen HACS von selbst
 

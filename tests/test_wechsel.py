@@ -37,8 +37,8 @@ async def test_uebernehmen(hass, portal, web, ruf, neu) -> None:
     e = hass.config_entries.async_entries(DOMAIN)[0]
     ir.async_create_issue(hass, "hacs", "restart_required_1_v99", is_fixable=False, issue_domain=DOMAIN, severity=ir.IssueSeverity.WARNING, translation_key="x")
     ir.async_create_issue(hass, "hacs", "restart_required_2_v1", is_fixable=False, issue_domain="x", severity=ir.IssueSeverity.WARNING, translation_key="x")
-    def hinweis():
-        ir.async_create_issue(hass, "marketplace", "restart_required_3_tags/v99.0.0", is_fixable=False, issue_domain=DOMAIN,
+    def hinweis(nr="99.0.0"):
+        ir.async_create_issue(hass, "marketplace", f"restart_required_3_tags/v{nr}", is_fixable=False, issue_domain=DOMAIN,
                               severity=ir.IssueSeverity.WARNING, translation_key="x")  # fmt: skip
 
     hinweis()
@@ -63,6 +63,7 @@ async def test_uebernehmen(hass, portal, web, ruf, neu) -> None:
     assert (await async_get_integration(hass, DOMAIN)).manifest["version"] == "99.0.0"
     assert [i for _, i in ir.async_get(hass).issues] == ["restart_required_2_v1"]
     hinweis()  # kommt manchmal erst danach
+    hinweis("98.10.0")
     await hass.async_block_till_done()
     assert [i for _, i in ir.async_get(hass).issues] == ["restart_required_2_v1"]
     await zweimal(hass)

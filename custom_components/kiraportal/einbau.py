@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
+import re
 from typing import Any
 
 from homeassistant.components import frontend, panel_custom
@@ -27,9 +28,13 @@ DATEIEN = {"panel.js": "panel.js", **{k: f"web/{k}" for k in (*_KARTEN, "zxing.j
 
 
 def _hinweis_weg(hass: HomeAssistant, version: str) -> None:
-    """HACS (seit der Umbenennung „marketplace“) bittet nach jedem Update um einen Neustart. Läuft die Version schon, stimmt das nicht."""
+    """HACS (seit der Umbenennung „marketplace“) bittet nach jedem Update um einen Neustart. Läuft die Version oder eine neuere schon, stimmt das nicht."""
+    def zahlen(s: str) -> list[int]:
+        return [int(x) for x in re.findall(r"\d+", s)]
+
     for (gebiet, i), h in list(ir.async_get(hass).issues.items()):
-        if gebiet in ("hacs", "marketplace") and h.issue_domain == DOMAIN and i.startswith("restart_required") and i.endswith(version):
+        meins = gebiet in ("hacs", "marketplace") and h.issue_domain == DOMAIN and i.startswith("restart_required")
+        if meins and zahlen(i.rpartition("_")[2]) <= zahlen(version):
             ir.async_delete_issue(hass, gebiet, i)
 
 
