@@ -1,0 +1,348 @@
+# Events am Lichtvorhang. Einstellungen je Event: ignorieren|von|bis|Wechsel Minuten|Bilder|Gruß|MM-TT MM-TT|Name
+input_boolean:
+  lichtvorhang_ev_silvester:
+    name: Lichtvorhang Event Silvester
+    icon: mdi:firework
+  lichtvorhang_ev_neujahr:
+    name: Lichtvorhang Event Neujahr
+    icon: mdi:glass-flute
+  lichtvorhang_ev_geburtstag:
+    name: Lichtvorhang Event Geburtstag
+    icon: mdi:cake-variant
+  lichtvorhang_ev_eigen1:
+    name: Lichtvorhang Event Eigenes Event 1
+    icon: mdi:star
+  lichtvorhang_ev_eigen2:
+    name: Lichtvorhang Event Eigenes Event 2
+    icon: mdi:star-outline
+  lichtvorhang_ev_valentin:
+    name: Lichtvorhang Event Valentinstag
+    icon: mdi:heart
+  lichtvorhang_ev_karneval:
+    name: Lichtvorhang Event Karneval
+    icon: mdi:drama-masks
+  lichtvorhang_ev_stpatrick:
+    name: Lichtvorhang Event St. Patrick’s Day
+    icon: mdi:clover
+  lichtvorhang_ev_ostern:
+    name: Lichtvorhang Event Ostern
+    icon: mdi:egg-easter
+  lichtvorhang_ev_vatertag:
+    name: Lichtvorhang Event Vatertag
+    icon: mdi:human-male-child
+  lichtvorhang_ev_muttertag:
+    name: Lichtvorhang Event Muttertag
+    icon: mdi:human-female-child
+  lichtvorhang_ev_kindertag:
+    name: Lichtvorhang Event Kindertag
+    icon: mdi:teddy-bear
+  lichtvorhang_ev_halloween:
+    name: Lichtvorhang Event Halloween
+    icon: mdi:pumpkin
+  lichtvorhang_ev_nikolaus:
+    name: Lichtvorhang Event Nikolaus
+    icon: mdi:shoe-formal
+  lichtvorhang_ev_weihnachten:
+    name: Lichtvorhang Event Weihnachten
+    icon: mdi:pine-tree
+  lichtvorhang_ev_advent:
+    name: Lichtvorhang Event Advent
+    icon: mdi:candle
+  lichtvorhang_ev_fruehling:
+    name: Lichtvorhang Event Frühling
+    icon: mdi:flower-tulip
+  lichtvorhang_ev_sommer:
+    name: Lichtvorhang Event Sommer
+    icon: mdi:white-balance-sunny
+  lichtvorhang_ev_herbst:
+    name: Lichtvorhang Event Herbst
+    icon: mdi:leaf
+  lichtvorhang_ev_winter:
+    name: Lichtvorhang Event Winter
+    icon: mdi:snowflake
+  lichtvorhang_zeitplan_pause:
+    name: Lichtvorhang Zeitplan pausiert
+    icon: mdi:clock-remove-outline
+  lichtvorhang_ablauf_laeuft:
+    name: Lichtvorhang Ablauf läuft
+    icon: mdi:playlist-play
+input_text:
+  lichtvorhang_ev_silvester:
+    name: Lichtvorhang Event Silvester Einstellungen
+    max: 255
+  lichtvorhang_ev_neujahr:
+    name: Lichtvorhang Event Neujahr Einstellungen
+    max: 255
+  lichtvorhang_ev_geburtstag:
+    name: Lichtvorhang Event Geburtstag Einstellungen
+    max: 255
+  lichtvorhang_ev_eigen1:
+    name: Lichtvorhang Event Eigenes Event 1 Einstellungen
+    max: 255
+  lichtvorhang_ev_eigen2:
+    name: Lichtvorhang Event Eigenes Event 2 Einstellungen
+    max: 255
+  lichtvorhang_ev_valentin:
+    name: Lichtvorhang Event Valentinstag Einstellungen
+    max: 255
+  lichtvorhang_ev_karneval:
+    name: Lichtvorhang Event Karneval Einstellungen
+    max: 255
+  lichtvorhang_ev_stpatrick:
+    name: Lichtvorhang Event St. Patrick’s Day Einstellungen
+    max: 255
+  lichtvorhang_ev_ostern:
+    name: Lichtvorhang Event Ostern Einstellungen
+    max: 255
+  lichtvorhang_ev_vatertag:
+    name: Lichtvorhang Event Vatertag Einstellungen
+    max: 255
+  lichtvorhang_ev_muttertag:
+    name: Lichtvorhang Event Muttertag Einstellungen
+    max: 255
+  lichtvorhang_ev_kindertag:
+    name: Lichtvorhang Event Kindertag Einstellungen
+    max: 255
+  lichtvorhang_ev_halloween:
+    name: Lichtvorhang Event Halloween Einstellungen
+    max: 255
+  lichtvorhang_ev_nikolaus:
+    name: Lichtvorhang Event Nikolaus Einstellungen
+    max: 255
+  lichtvorhang_ev_weihnachten:
+    name: Lichtvorhang Event Weihnachten Einstellungen
+    max: 255
+  lichtvorhang_ev_advent:
+    name: Lichtvorhang Event Advent Einstellungen
+    max: 255
+  lichtvorhang_ev_fruehling:
+    name: Lichtvorhang Event Frühling Einstellungen
+    max: 255
+  lichtvorhang_ev_sommer:
+    name: Lichtvorhang Event Sommer Einstellungen
+    max: 255
+  lichtvorhang_ev_herbst:
+    name: Lichtvorhang Event Herbst Einstellungen
+    max: 255
+  lichtvorhang_ev_winter:
+    name: Lichtvorhang Event Winter Einstellungen
+    max: 255
+  lichtvorhang_event_lauf:
+    name: Lichtvorhang laufendes Event
+    max: 100
+shell_command:
+  lichtvorhang_gruss: python3 /config/govee/gruss.py {{ worte | string | upper | regex_replace('[^A-Z0-9 ]','') }}
+script:
+  lichtvorhang_sicher_an:
+    alias: Lichtvorhang sicher einschalten
+    icon: mdi:power
+    mode: queued
+    description: Schaltet beide Vorhänge ein und prüft, ob sie wirklich an sind, bis zu 5 Versuche. Endet sonst mit einem Fehler.
+    sequence:
+    - repeat:
+        sequence:
+        - action: light.turn_on
+          target:
+            entity_id: light.lichtvorhang
+          continue_on_error: true
+        - delay: 3
+        - wait_template: '{{ is_state(''light.lichtvorhang'',''on'') }}'
+          timeout: 12
+          continue_on_timeout: true
+        until: '{{ is_state(''light.lichtvorhang'',''on'') or repeat.index >= 5 }}'
+    - if: '{{ not is_state(''light.lichtvorhang'',''on'') }}'
+      then:
+      - action: persistent_notification.create
+        data:
+          notification_id: lichtvorhang_an
+          title: Lichtvorhang
+          message: Der Lichtvorhang ließ sich um {{ now().strftime('%H:%M') }} Uhr nicht einschalten.
+      - stop: Der Lichtvorhang ist nicht an
+        error: true
+      else:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: lichtvorhang_an
+template:
+- triggers:
+  - trigger: time_pattern
+    minutes: /1
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: event_template_reloaded
+  - trigger: state
+    entity_id:
+    - input_boolean.lichtvorhang_ev_silvester
+    - input_text.lichtvorhang_ev_silvester
+    - input_boolean.lichtvorhang_ev_neujahr
+    - input_text.lichtvorhang_ev_neujahr
+    - input_boolean.lichtvorhang_ev_geburtstag
+    - input_text.lichtvorhang_ev_geburtstag
+    - input_boolean.lichtvorhang_ev_eigen1
+    - input_text.lichtvorhang_ev_eigen1
+    - input_boolean.lichtvorhang_ev_eigen2
+    - input_text.lichtvorhang_ev_eigen2
+    - input_boolean.lichtvorhang_ev_valentin
+    - input_text.lichtvorhang_ev_valentin
+    - input_boolean.lichtvorhang_ev_karneval
+    - input_text.lichtvorhang_ev_karneval
+    - input_boolean.lichtvorhang_ev_stpatrick
+    - input_text.lichtvorhang_ev_stpatrick
+    - input_boolean.lichtvorhang_ev_ostern
+    - input_text.lichtvorhang_ev_ostern
+    - input_boolean.lichtvorhang_ev_vatertag
+    - input_text.lichtvorhang_ev_vatertag
+    - input_boolean.lichtvorhang_ev_muttertag
+    - input_text.lichtvorhang_ev_muttertag
+    - input_boolean.lichtvorhang_ev_kindertag
+    - input_text.lichtvorhang_ev_kindertag
+    - input_boolean.lichtvorhang_ev_halloween
+    - input_text.lichtvorhang_ev_halloween
+    - input_boolean.lichtvorhang_ev_nikolaus
+    - input_text.lichtvorhang_ev_nikolaus
+    - input_boolean.lichtvorhang_ev_weihnachten
+    - input_text.lichtvorhang_ev_weihnachten
+    - input_boolean.lichtvorhang_ev_advent
+    - input_text.lichtvorhang_ev_advent
+    - input_boolean.lichtvorhang_ev_fruehling
+    - input_text.lichtvorhang_ev_fruehling
+    - input_boolean.lichtvorhang_ev_sommer
+    - input_text.lichtvorhang_ev_sommer
+    - input_boolean.lichtvorhang_ev_herbst
+    - input_text.lichtvorhang_ev_herbst
+    - input_boolean.lichtvorhang_ev_winter
+    - input_text.lichtvorhang_ev_winter
+    - schedule.govee_vorhang_zeitplan
+    - automation.goovee_lichtvorhang
+  sensor:
+  - name: Lichtvorhang Events
+    unique_id: lichtvorhang_events
+    icon: mdi:calendar-star
+    state: bereit
+    attributes:
+      liste: |-
+        {% set defs = [{"id": "silvester", "name": "Silvester", "icon": "mdi:firework", "art": "ablauf", "s": "12-31", "e": "12-31", "std": "1|23:00|01:30|30|0270|||"}, {"id": "neujahr", "name": "Neujahr", "icon": "mdi:glass-flute", "art": "bilder", "s": "01-01", "e": "01-01", "std": "0|15:00|23:00|30|0297,0293|FROHES NEUES JAHR||"}, {"id": "geburtstag", "name": "Geburtstag", "icon": "mdi:cake-variant", "art": "bilder", "s": "eigen", "e": "eigen", "std": "0|15:00|23:00|30|5038,0123,5057|ALLES GUTE||"}, {"id": "eigen1", "name": "Eigenes Event 1", "icon": "mdi:star", "art": "bilder", "s": "eigen", "e": "eigen", "std": "0|15:00|23:00|30|5057,0293|||"}, {"id": "eigen2", "name": "Eigenes Event 2", "icon": "mdi:star-outline", "art": "bilder", "s": "eigen", "e": "eigen", "std": "0|15:00|23:00|30|5057,0293|||"}, {"id": "valentin", "name": "Valentinstag", "icon": "mdi:heart", "art": "bilder", "s": "02-14", "e": "02-14", "std": "0|15:00|23:00|30|0063,0106,0138,0176,0211|ICH LIEBE DICH||"}, {"id": "karneval", "name": "Karneval", "icon": "mdi:drama-masks", "art": "bilder", "s": "o-52", "e": "o-47", "std": "0|15:00|23:00|30|0040,0045,0282,5057|HELAU ALAAF||"}, {"id": "stpatrick", "name": "St. Patrick’s Day", "icon": "mdi:clover", "art": "bilder", "s": "03-17", "e": "03-17", "std": "0|15:00|23:00|30|0124,0266,0342,0167,0218|||"}, {"id": "ostern", "name": "Ostern", "icon": "mdi:egg-easter", "art": "bilder", "s": "o-2", "e": "o1", "std": "0|15:00|23:00|30|0191,0203,0239,0244,0273,0084|FROHE OSTERN||"}, {"id": "vatertag", "name": "Vatertag", "icon": "mdi:human-male-child", "art": "bilder", "s": "o39", "e": "o39", "std": "0|15:00|23:00|30|0090,0198,0307,0308,0323,0381|DANKE PAPA||"}, {"id": "muttertag", "name": "Muttertag", "icon": "mdi:human-female-child", "art": "bilder", "s": "m", "e": "m", "std": "0|15:00|23:00|30|0085,0230,0296,0341|DANKE MAMA||"}, {"id": "kindertag", "name": "Kindertag", "icon": "mdi:teddy-bear", "art": "bilder", "s": "06-01", "e": "06-01", "std": "0|15:00|23:00|30|5043|||"}, {"id": "halloween", "name": "Halloween", "icon": "mdi:pumpkin", "art": "bilder", "s": "10-31", "e": "10-31", "std": "0|15:00|23:00|30|0001,0009,0026,0177,0188,0208,0390|SUESS ODER SAURES||"}, {"id": "nikolaus", "name": "Nikolaus", "icon": "mdi:shoe-formal", "art": "bilder", "s": "12-06", "e": "12-06", "std": "0|15:00|23:00|30|0235,0121,0411|HOHOHO||"}, {"id": "weihnachten", "name": "Weihnachten", "icon": "mdi:pine-tree", "art": "bilder", "s": "12-24", "e": "12-26", "std": "0|15:00|23:00|30|0219,0130,0136,0151,0066|FROHES FEST||"}, {"id": "advent", "name": "Advent", "icon": "mdi:candle", "art": "bilder", "s": "12-01", "e": "12-23", "std": "0|15:00|23:00|30|0066,0049,0159,0284|||"}, {"id": "fruehling", "name": "Frühling", "icon": "mdi:flower-tulip", "art": "bilder", "s": "03-20", "e": "05-31", "std": "0|15:00|23:00|60|5008,5086,0330,5011|||"}, {"id": "sommer", "name": "Sommer", "icon": "mdi:white-balance-sunny", "art": "bilder", "s": "06-01", "e": "08-31", "std": "0|15:00|23:00|60|5010,5006,5096,5017|||"}, {"id": "herbst", "name": "Herbst", "icon": "mdi:leaf", "art": "bilder", "s": "09-22", "e": "11-20", "std": "0|15:00|23:00|60|0227,0164,5018|||"}, {"id": "winter", "name": "Winter", "icon": "mdi:snowflake", "art": "bilder", "s": "12-27", "e": "02-28", "std": "0|15:00|23:00|60|0006,0073,0101,0120,0181,0245|||"}] %}
+        {% set tag = (now() - timedelta(hours=5)).date() %}
+        {% set hier = now() - timedelta(hours=5) %}
+        {% set min = hier.hour*60 + hier.minute %}
+        {% set plan = is_state('schedule.govee_vorhang_zeitplan','on') and is_state('automation.goovee_lichtvorhang','on') %}
+        {% set ns = namespace(l=[]) %}
+        {% for d in defs %}
+        {% set roh = states('input_text.lichtvorhang_ev_' ~ d.id) %}
+        {% set w = (roh if roh.split('|')|length == 8 else d.std).split('|') %}
+        {% set an = is_state('input_boolean.lichtvorhang_ev_' ~ d.id,'on') %}
+        {% set immer = w[0] == '1' %}
+        {% set r = namespace(a=none, b=none) %}
+        {% for y in [tag.year-1, tag.year, tag.year+1] %}
+        {% if r.b is none or r.b < tag %}
+        {% if d.s[0] == 'o' %}
+        {% set a=y%19 %}{% set b=y//100 %}{% set c=y%100 %}{% set h=(19*a+b-b//4-(b-(b+8)//25+1)//3+15)%30 %}{% set l=(32+2*(b%4)+2*(c//4)-h-c%4)%7 %}{% set m=(a+11*h+22*l)//451 %}{% set t=h+l-7*m+114 %}
+        {% set o = strptime('%d-%02d-%02d' % (y,t//31,t%31+1),'%Y-%m-%d').date() %}
+        {% set r.a = o + timedelta(days=d.s[1:]|int) %}{% set r.b = o + timedelta(days=d.e[1:]|int) %}
+        {% elif d.s == 'm' %}
+        {% set o = strptime('%d-05-01' % y,'%Y-%m-%d').date() %}
+        {% set r.a = o + timedelta(days=(6-o.weekday())%7+7) %}{% set r.b = r.a %}
+        {% else %}
+        {% set p = (w[6].split(' ') if d.s == 'eigen' else [d.s,d.e]) %}
+        {% set a = strptime(y ~ '-' ~ p[0],'%Y-%m-%d',none) %}{% set b = strptime(y ~ '-' ~ p[-1],'%Y-%m-%d',none) %}
+        {% if a is not none and b is not none %}
+        {% set r.a = a.date() %}{% set r.b = b.date() %}
+        {% if r.b < r.a %}{% set r.b = strptime((y+1) ~ '-' ~ p[-1],'%Y-%m-%d',b).date() %}{% endif %}
+        {% endif %}
+        {% endif %}
+        {% endif %}
+        {% endfor %}
+        {% set v = (w[1][:2]|int(15)*60 + w[1][3:]|int(0) - 300) % 1440 %}{% set z = (w[2][:2]|int(23)*60 + w[2][3:]|int(0) - 300) % 1440 %}
+        {% if d.art == 'ablauf' %}{% set v = 1078 %}{% set z = 1230 %}{% endif %}
+        {% set heute = r.a is not none and r.a <= tag <= r.b %}
+        {% set zeit = (v <= min < z) if (immer or d.art == 'ablauf') else true %}
+        {% set ns.l = ns.l + [dict(id=d.id, name=(w[7] or d.name), icon=d.icon, art=d.art, eigen=(d.s=='eigen'), an=an, immer=immer, von=w[1], bis=w[2], wechsel=w[3]|int(30), bilder=w[4].split(',')|select('match','^[0-9]{4,6}$')|list, gruss=w[5], beginn=(r.a|string if r.a is not none else ''), ende=(r.b|string if r.b is not none else ''), tag=tag|string, jetzt=(an and heute and zeit and (immer or plan)))] %}
+        {% endfor %}
+        {{ ns.l }}
+automation:
+- id: lichtvorhang_events
+  alias: Lichtvorhang Events
+  description: 'Zeigt an Festtagen passende Bilder. Prüft vor jedem Start, ob der Vorhang an ist. Einstellungen: Lichtvorhang, Unterseite Events.'
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: time_pattern
+    seconds: '5'
+  conditions:
+  - '{{ is_state(''input_boolean.lichtvorhang_zeitplan_pause'',''off'') and is_state(''input_boolean.lichtvorhang_ablauf_laeuft'',''off'') }}'
+  actions:
+  - variables:
+      a: '{{ (state_attr(''sensor.lichtvorhang_events'',''liste'') or []) | selectattr(''jetzt'') | list | first | default({''id'':'''',''art'':''''}) }}'
+      m: '{{ states(''input_text.lichtvorhang_event_lauf'').split(''|'') }}'
+  - choose:
+    - conditions: '{{ a.art == ''ablauf'' }}'
+      sequence:
+      - if: '{{ m|length == 5 }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.lichtvorhang_event_lauf
+          data:
+            value: '-'
+    - conditions: '{{ a.id != '''' and a.bilder|length > 0 and (m|length != 5 or m[0] != a.id or m[1] != a.tag) }}'
+      sequence:
+      - action: script.lichtvorhang_sicher_an
+      - if: '{{ a.gruss|trim != '''' }}'
+        then:
+        - action: shell_command.lichtvorhang_gruss
+          data:
+            worte: '{{ a.gruss }}'
+          continue_on_error: true
+        - delay: 2
+      - action: script.lichtvorhang_design
+        data:
+          nr: '{{ a.bilder[0] }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.lichtvorhang_event_lauf
+        data:
+          value: '{{ a.id ~ ''|'' ~ a.tag ~ ''|'' ~ (a.bilder[0]) ~ ''|'' ~ (now().timestamp()|int) ~ ''|'' ~ (''1'' if a.immer else ''0'') }}'
+    - conditions: '{{ a.id != '''' and m|length == 5 and m[0] == a.id and a.bilder|length > 1 and a.wechsel > 0 and now().timestamp() - m[3]|int >= a.wechsel*60 - 20 and is_state(''light.lichtvorhang'',''on'') and is_state(''input_text.lichtvorhang_grosse_szene'',''design:'' ~ m[2]) and [''farbe'',''szene'',''paar''] | map(''regex_replace'',''^'',''script.lichtvorhang_'') | map(''state_attr'',''last_triggered'') | reject(''none'') | map(''as_timestamp'') | select(''gt'', m[3]|int) | list | length == 0 }}'
+      sequence:
+      - variables:
+          n: '{{ a.bilder[(a.bilder.index(m[2]) + 1) % a.bilder|length] if m[2] in a.bilder else a.bilder[0] }}'
+      - action: script.lichtvorhang_design
+        data:
+          nr: '{{ n }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.lichtvorhang_event_lauf
+        data:
+          value: '{{ a.id ~ ''|'' ~ a.tag ~ ''|'' ~ (n) ~ ''|'' ~ (now().timestamp()|int) ~ ''|'' ~ (''1'' if a.immer else ''0'') }}'
+    - conditions: '{{ a.id == '''' and m|length == 5 }}'
+      sequence:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.lichtvorhang_event_lauf
+        data:
+          value: '-'
+      - if: '{{ m[4] == ''1'' }}'
+        then:
+        - if: '{{ not (is_state(''schedule.govee_vorhang_zeitplan'',''on'') and is_state(''automation.goovee_lichtvorhang'',''on'')) }}'
+          then:
+          - action: light.turn_off
+            target:
+              entity_id: light.lichtvorhang
+- id: lichtvorhang_pause_ende
+  alias: Lichtvorhang nach Ablauf
+  description: Nach einem Ablauf, der den Zeitplan ignoriert hat, gilt wieder der Zeitplan.
+  mode: single
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.lichtvorhang_zeitplan_pause
+    from: 'on'
+    to: 'off'
+  conditions:
+  - '{{ not ((state_attr(''sensor.lichtvorhang_events'',''liste'') or []) | selectattr(''jetzt'') | selectattr(''immer'') | list | length > 0) and is_state(''automation.goovee_lichtvorhang'',''on'') }}'
+  actions:
+  - if: '{{ not (is_state(''schedule.govee_vorhang_zeitplan'',''on'') and is_state(''automation.goovee_lichtvorhang'',''on'')) }}'
+    then:
+    - action: light.turn_off
+      target:
+        entity_id: light.lichtvorhang

@@ -1,0 +1,37 @@
+# Silvester am Lichtvorhang (31.12.): Bild ab 23:00, Countdown ab 23:50, aus um 01:30
+shell_command:
+  lichtvorhang_silvester: "nohup python3 /config/govee/silvester.py mitternacht 60 echt > /config/govee/silvester.err 2>&1 &"
+  lichtvorhang_silvester_probe: "nohup python3 /config/govee/silvester.py +20 5 echt > /config/govee/silvester.err 2>&1 &"
+  lichtvorhang_silvester_danach: "nohup python3 /config/govee/silvester.py +25 1 echt > /config/govee/silvester.err 2>&1 &"
+automation:
+  - id: lichtvorhang_silvester
+    alias: Lichtvorhang Silvester
+    description: Der Zeitplan schaltet um 23:00 aus, danach geht es hier weiter
+    mode: queued
+    # Schalter und "Zeitplan ignorieren" stehen auf der Unterseite Events
+    conditions:
+      - "{{ is_state('input_boolean.lichtvorhang_ev_silvester','on') }}"
+      - "{{ states('input_text.lichtvorhang_ev_silvester')[:2] != '0|' or is_state('schedule.govee_vorhang_zeitplan','on') or trigger.id == 'aus' }}"
+    triggers:
+      - {trigger: time, at: "23:00:20", id: bild}
+      - {trigger: time, at: "23:49:50", id: countdown}
+      - {trigger: time, at: "01:30:00", id: aus}
+      # Nach einem Neustart von Home Assistant an der richtigen Stelle weitermachen
+      - {trigger: homeassistant, event: start, id: neustart}
+    actions:
+      - choose:
+          - conditions: "{{ now().strftime('%m-%d') == '12-31' and (trigger.id == 'bild' or (trigger.id == 'neustart' and '23:00' <= now().strftime('%H:%M') < '23:49')) }}"
+            sequence:
+              - {action: script.lichtvorhang_sicher_an, continue_on_error: true}
+              - {action: script.lichtvorhang_design, data: {nr: "0270"}}
+          - conditions: "{{ now().strftime('%m-%d') == '12-31' and (trigger.id == 'countdown' or (trigger.id == 'neustart' and now().strftime('%H:%M') >= '23:49')) }}"
+            sequence:
+              - {action: shell_command.lichtvorhang_silvester}
+              - {action: script.lichtvorhang_sicher_an, continue_on_error: true}
+          - conditions: "{{ trigger.id == 'neustart' and now().strftime('%m-%d') == '01-01' and now().strftime('%H:%M') < '01:29' }}"
+            sequence:
+              - {action: shell_command.lichtvorhang_silvester_danach}
+          - conditions: "{{ trigger.id == 'aus' and now().strftime('%m-%d') == '01-01' }}"
+            sequence:
+              - if: "{{ is_state('schedule.govee_vorhang_zeitplan','off') }}"
+                then: [{action: light.turn_off, target: {entity_id: light.lichtvorhang}}]

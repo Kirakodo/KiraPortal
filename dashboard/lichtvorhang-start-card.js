@@ -6,7 +6,7 @@
   const FARBEN = [['Warmweiß', [255, 180, 100]], ['Rot', [255, 0, 0]], ['Orange', [255, 90, 0]], ['Gelb', [255, 200, 0]], ['Grün', [0, 255, 0]],
     ['Türkis', [0, 220, 200]], ['Blau', [0, 60, 255]], ['Lila', [160, 0, 255]], ['Pink', [255, 0, 140]]];
   const WEGE = [['fan-designs', 'mdi:star-shooting', 'Designs', (k) => k._designs.length], ['events', 'mdi:image-off-outline', 'Szenen ohne Vorschau', (k) => k._szenen.length],
-    ['designer', 'mdi:draw', 'Designer', () => 'selbst malen'], ['ablaeufe', 'mdi:playlist-play', 'Abläufe', () => 'mehrere Bilder'], ['farben', 'mdi:palette', 'Farben & Muster', () => 'Verläufe']];
+    ['designer', 'mdi:draw', 'Designer', () => 'selbst malen'], ['event-planer', 'mdi:calendar-star', 'Events', () => 'Festtage automatisch'], ['ablaeufe', 'mdi:playlist-play', 'Abläufe', () => 'mehrere Bilder'], ['farben', 'mdi:palette', 'Farben & Muster', () => 'Verläufe']];
   // Was gerade zur Jahreszeit passt: von, bis (Monat * 100 + Tag), Gruppe, Titel
   const ANLASS = [[1201, 1226, 'weihnachten', 'Weihnachten'], [1227, 1231, 'silvester', 'Silvester'], [101, 106, 'silvester', 'Neujahr'], [207, 214, 'valentin', 'Valentinstag'],
     [107, 228, 'winter', 'Winter'], [315, 425, 'ostern', 'Ostern'], [1001, 1031, 'halloween', 'Halloween']];
@@ -72,7 +72,7 @@ label.hell{display:grid;grid-template-columns:auto 1fr auto;align-items:center;g
 input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--akzent);cursor:pointer}.hell b{min-width:3.4em;text-align:right;font-variant-numeric:tabular-nums}
 .lage{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--leise);font-size:.9rem}.lage span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .punkt{width:9px;height:9px;border-radius:50%;background:#22c55e}.punkt.weg{background:#ef4444}
-.wege{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.wege{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 .wege button{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:0 12px;min-height:66px;padding:10px 14px;text-align:left;background:var(--flaeche);border:1px solid var(--rand);border-radius:14px}
 .wege ha-icon{grid-row:1/3;color:var(--akzent);--mdc-icon-size:26px}.wege b{align-self:end;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wege small{align-self:start;color:var(--leise);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .suche{width:100%;height:50px;padding:0 16px;font-size:16px;background:var(--flaeche);border:1px solid var(--rand);border-radius:14px}
