@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - run: pip install pytest-homeassistant-custom-component ruff
+      - run: pip install pytest-homeassistant-custom-component ruff==0.17.8
       - name: Bluetooth und Oberfläche passend zu Home Assistant
         run: |
           C=$(python -c "import importlib.resources as r; print(r.files('homeassistant') / 'package_constraints.txt')")

@@ -13,10 +13,9 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 import voluptuous as vol
 
-from .bestand import GrocyFehler
-from .const import DOMAIN, SEITEN
+from .const import DOMAIN, SEITEN, GrocyFehler
 from .ha_apps import APPS
-from .konten import neue_id, passwort_fehler, verschluesseln
+from .konten import neue_id, passwort_fehler, trennen, verschluesseln, zusammen
 from .live_seiten import neuer_schluessel
 from .server import Portal
 from .unterseiten import SYMBOLE, baustein, neue_id as neue_unterseite
@@ -94,7 +93,7 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, live_seite, unterseite, bild, bild_lesen, ablaeufe, bestand, designer, designs):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, zusammenfassen, live_seite, unterseite, bild, bild_lesen, ablaeufe, bestand, designer, designs):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -110,6 +109,7 @@ def _freigaben(p: Portal, i: str) -> dict[str, Any]:
     return {
         "an": bool(b.get("an")),
         **{k: b.get(k, []) for k in ("seiten", "geraete", "alias")},
+        "zu": b.get("zu", ""),  # gehört zum Login dieses Benutzers
         "angemeldet": sum(s["user"] == i for s in p.sitzungen.values()),
     }
 
@@ -150,7 +150,7 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
                 **_freigaben(p, ""),
             })
     return {
-        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten", "unterseiten")},
+        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten", "unterseiten", "ansichten")},
         "live_seiten": [
             {k: s[k] for k in ("id", "titel", "an")}
             | {"adressen": p.live_seiten.adressen(s["key"], p.einst["adresse"]), "geraete": p.live_seiten.stand(s["id"])}
@@ -163,6 +163,8 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         "zertifikat": p.zertifikat if p.https else {},
         "ziel": await p.ziel(),
         "dyndns": hass.data[DOMAIN]["dyndns"].stand,
+        "version": hass.data[DOMAIN]["version"],
+        "wartet": hass.data[DOMAIN]["wartet"],
         "jetzt": int(time.time()),
         "quellen": p.haus.quellen(),
         "app_fehler": {s: (await p.ha_apps.stand(s)).get("fehler", "") for s in APPS if s in p.einst["aktiv"]},
@@ -213,7 +215,7 @@ async def benutzer(hass: HomeAssistant, verbindung: websocket_api.ActiveConnecti
         if doppelt := [a for a in neu["alias"] if a.casefold() in vergeben]:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, f"„{doppelt[0]}“ ist schon vergeben")
             return
-    await p.aendern({"benutzer": {**alle, msg["user"]: {"alias": alle.get(msg["user"], {}).get("alias", []), **neu}}})
+    await p.aendern({"benutzer": {**alle, msg["user"]: {"alias": [], **alle.get(msg["user"], {}), **neu}}})
     verbindung.send_result(msg["id"], await _stand(hass, p))
 
 
@@ -263,6 +265,8 @@ async def konto(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection,
     # Erst jetzt lesen: Während des Verschlüsselns kann sich etwas geändert haben
     konten, leute = dict(p.einst["konten"]), dict(p.einst["benutzer"])
     if aktion == "loeschen":
+        for x in [i, *(x for x, b in leute.items() if b.get("zu") == i)]:
+            leute = trennen(leute, x)
         konten.pop(i, None)
         leute.pop(i, None)
         p.abmelden(i)
@@ -276,7 +280,34 @@ async def konto(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection,
             leute[i] = {"an": True, "seiten": [], "geraete": [], "alias": []}
         elif "pw" in neu:
             p.abmelden(i)
-    await p.aendern({"konten": konten, "benutzer": leute})
+    ansichten = {u: a for u, a in p.einst["ansichten"].items() if aktion != "loeschen" or u != i}
+    await p.aendern({"konten": konten, "benutzer": leute, "ansichten": ansichten})
+    verbindung.send_result(msg["id"], await _stand(hass, p))
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "kiraportal/zusammenfassen",
+    vol.Required("user"): str,  # wird Teil des anderen Logins
+    vol.Required("zu"): str,  # leer: wieder trennen
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def zusammenfassen(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Zwei Benutzer, ein Login: Der eine Name wird zum Alias des anderen, die Freigaben gelten zusammen."""
+    if not (p := _portal(hass, verbindung, msg)):
+        return
+    user, zu = msg["user"], msg["zu"]
+    if zu and not (await p.benutzer(user) and await p.benutzer(zu)):
+        verbindung.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Benutzer unbekannt")
+        return
+    leute = p.einst["benutzer"]
+    try:
+        leute = zusammen(leute, zu, user) if zu else trennen(leute, user)
+    except ValueError as err:
+        verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+        return
+    p.abmelden(user)
+    await p.aendern({"benutzer": leute})
     verbindung.send_result(msg["id"], await _stand(hass, p))
 
 
@@ -390,6 +421,7 @@ async def bestand(hass: HomeAssistant, verbindung: websocket_api.ActiveConnectio
     if p := _portal(hass, verbindung, msg):
         user = verbindung.user
         b = p.einst["benutzer"].get(user.id) or {}
+        b = p.einst["benutzer"].get(b.get("zu")) or b
         if not user.is_admin and not (b.get("an") and "grocy" in b.get("seiten", [])):
             verbindung.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Die Bestandsliste ist für dich nicht freigegeben.")
             return

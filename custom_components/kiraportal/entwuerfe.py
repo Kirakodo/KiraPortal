@@ -19,12 +19,13 @@ from homeassistant.exceptions import HomeAssistantError
 import voluptuous as vol
 
 from .const import VorhangFehler
+from .govee_ble import MAX_BILDER
 
 _LOGGER = logging.getLogger(__name__)
 ORDNER = "kiraportal_entwuerfe"
 SKRIPT = "lichtvorhang_entwurf"  # bekommt nur die Nummer des Entwurfs
 BREIT, HOCH = 40, 26
-BILDER, MS_KURZ, MS_LANG = 24, 100, 5000
+BILDER, MS_KURZ, MS_LANG = MAX_BILDER, 100, 5000
 _HOECHSTENS = 200
 _ID = re.compile(r"[0-9a-f]{12}")
 
@@ -74,7 +75,7 @@ class Entwuerfe:
 
     def _ablegen(self, e: dict[str, Any]) -> None:
         self._ordner.mkdir(exist_ok=True)
-        halb = self._ordner / f"{e['id']}.neu"
+        halb = self._ordner / f"{e['id']}.{secrets.token_hex(4)}.neu"  # ein abgebrochener Vorgang schreibt im Hintergrund noch zu Ende
         halb.write_text(json.dumps(e, ensure_ascii=False), "utf-8")
         halb.replace(self._ordner / f"{e['id']}.json")
 
@@ -111,8 +112,8 @@ class Entwuerfe:
         i = "ab1a0f000001" if "ab1a0f000001" not in list(self._zwischen)[-1:] else "ab1a0f000002"
         self._zwischen.pop(i, None)
         e = {"id": i, "name": name, "von": "", "von_name": "", "zeit": int(time.time()), "zwischen": True, "bilder": bilder}
+        self._zwischen[i] = name  # schon vor dem Schreiben: Bricht es ab, nimmt der nächste das andere Bild
         await self.hass.async_add_executor_job(self._ablegen, e)
-        self._zwischen[i] = name
         return i
 
     async def befehl(self, d: Any, wer: str, name: str, alles: bool) -> dict[str, Any]:

@@ -39,18 +39,46 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Kalender | Termine der nächsten 14 Tage |
 | Listen | Offene Punkte aus Einkaufs- und Aufgabenlisten |
 | Lichtvorhang | An/aus, Helligkeit, Farben und Szenen, mit Vorschau |
+| Gesundheit | Tabletten, Medikationsplan, Messwerte und Schmerz-Tagebuch aus Gesundheit+, jeder nur seine eigenen |
+| Fernbedienungen | Fernseher von Samsung und LG bedienen, auch im Vollbild |
 | Eigene Seiten | Was du selbst zusammenstellst: Texte, Bilder, Links, Werte, Karten, Kameras |
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
 
+## Reiter und eigene Anordnung
+
+Große Seiten sind in Reiter aufgeteilt: die Gesundheit in Heute, Medikamente, Medikationsplan, Messwerte und Tagebuch, der Lichtvorhang in Steuern, Designs, Eigene Bilder, Abläufe und Events.
+
+Mit dem **Stift** oben rechts stellt sich jeder seine Seiten selbst zusammen: Bereiche am Griff ziehen oder mit den Pfeilen verschieben, ausblenden, am PC halb oder ganz breit zeigen, auf einen anderen Reiter legen, Reiter anlegen, umbenennen und auflösen. Das gilt nur für den eigenen Benutzer, dafür auf allen seinen Geräten. **Zurücksetzen** bringt die Seite in den Zustand vom Anfang. Auf der Startseite geht es um die Kacheln, das Menü unten folgt ihrer Reihenfolge. Bei der Bestandsliste sind es die Reiter, bei den Fernbedienungen die Tastenreihen. Live-Karte, Kalender und das vollständige Grocy lassen sich nicht umstellen. Was später neu dazukommt, erscheint neben den Bereichen, zu denen es gehört.
+
+## Fernbedienungen
+
+Die Seite zeigt jeden Fernseher aus den Integrationen Samsung Smart TV und LG webOS TV, benannt nach seinem Bereich. Der Knopf mit den vier Ecken macht die Fernbedienung so groß wie den Bildschirm, im Querformat zweispaltig, und hält den Bildschirm an. Lautstärke, Sender und Pfeile lassen sich gedrückt halten. Einschalten geht, wenn der Fernseher in Home Assistant dafür eingerichtet ist (zum Beispiel mit Wake on LAN). Gib die Seite nur Personen frei, die deine Fernseher auch von unterwegs schalten dürfen.
+
+## Gesundheit
+
+Die Seite braucht die Integration Gesundheit+. Sie zeigt die Tabletten von heute, Medikamente bei Bedarf, Messwerte mit Verlauf und das Schmerz-Tagebuch. Eintragen, verschieben, auslassen und nachtragen geht auch von unterwegs.
+
+Blutzucker und die anderen Blutwerte stehen bei den Messwerten, auch wenn es noch keinen gibt. Eintragen geht von Hand, der erste Wert schaltet die Messart in Gesundheit+ ein. Mit einem verbundenen Blutmessgerät kommen die Werte von selbst. Kontrollmessungen und Messungen mit falscher Uhr sind durchgestrichen und zählen nicht. Blutzucker steht in der Einheit, die dein Sensor in Home Assistant hat (mg/dL oder mmol/L). Der grüne Bereich im Verlauf ist der übliche Zielbereich bei Diabetes, deinen eigenen legt dein Arzt fest.
+
+Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Unter dem Namen stehen Wirkstoff und Handelsname, sobald sie eingetragen sind. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Der Medikationsplan hat einen eigenen Reiter, zum Ansehen und zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
+
+Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer verknüpft ist. Das gilt auch für Verwalter. Bei zusammengefassten Benutzern zählen beide. Eigene Benutzer nur fürs Portal haben dort keine Person. Neue Medikamente anlegen und ganz löschen bleibt in Home Assistant.
+
 ## Lichtvorhang
 
 Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge zusammen. Die Szenen- und Farbknöpfe liest KiraPortal aus dem Dashboard `licht-vorhang`: Ein neuer Knopf dort erscheint auch im Portal. Übernommen werden nur Knöpfe, die diesen Vorhang schalten. Große Szenen über beide Vorhänge kommen aus der Karte `lichtvorhang-szenen-card`, das Herz merkt sich Lieblinge für alle, auch im Dashboard.
 
+### Events und Zeitplan
+
+Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst etwas Passendes zeigt: Designs, eigene Bilder, große Szenen, Abläufe und Farben, auch gemischt. Jedes Event lässt sich ein- und ausschalten. Unter **Einstellen** stehen Inhalte, Wechsel, Gruß, „Zeitplan ignorieren“ und bei eigenen Events Name und Tage. Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`.
+
+Der **Zeitplan** `schedule.govee_vorhang_zeitplan` steht im selben Reiter. Dort lassen sich die Zeiten je Wochentag ändern und die Automation `automation.goovee_lichtvorhang` ein- und ausschalten.
+
 ### Eigene Bilder
 
-Unter **Eigene Bilder** lassen sich Bilder und Animationen für zwei Vorhänge nebeneinander malen (40 x 26 Punkte, bis zu 24 Bilder). Im Dashboard geht das mit einer Karte:
+Unter **Eigene Bilder** lassen sich Bilder und Animationen für zwei Vorhänge nebeneinander malen (40 x 26 Punkte, bis zu 5 Bilder, mehr spielt der Vorhang nicht ab). Im Dashboard geht das mit einer Karte:
 
 ```yaml
 type: custom:kiraportal-designer
@@ -60,7 +88,7 @@ Jeder kann alle Bilder öffnen, aber nur seine eigenen ändern und löschen. Adm
 
 ### Fan-Designs
 
-Liegen im Ordner `govee/designs` der Konfiguration fertige Designs, erscheinen sie im Portal unter **Fan-Designs** und im Dashboard mit `type: custom:kiraportal-designs`. Erwartet wird eine `index.json` mit einer Liste aus `nr` (4 bis 6 Ziffern), `name`, `titel`, `anzahl_bilder` und `kategorie`, dazu je Design eine Vorschau `<nr>.png`. Zum Starten ruft KiraPortal `script.lichtvorhang_design` mit der Nummer im Feld `nr` auf. Die Designs selbst gehören nicht zu KiraPortal und werden nicht weitergegeben.
+Liegen im Ordner `govee/designs` der Konfiguration fertige Designs, erscheinen sie im Portal unter **Designs** und im Dashboard mit `type: custom:kiraportal-designs`. Erwartet wird eine `index.json` mit einer Liste aus `nr` (4 bis 6 Ziffern), `name`, `titel`, `anzahl_bilder` und `kategorie`, dazu je Design eine Vorschau `<nr>.png`. Zum Starten ruft KiraPortal `script.lichtvorhang_design` mit der Nummer im Feld `nr` auf. Die Designs selbst gehören nicht zu KiraPortal und werden nicht weitergegeben.
 
 Damit die Vorschau stimmt, schreiben die Skripte nach dem Start `design:<nr>` oder `entwurf:<Nummer>` in `input_text.lichtvorhang_grosse_szene`.
 
@@ -70,11 +98,22 @@ Ein Ablauf zeigt mehrere Dinge nacheinander, zum Beispiel einen Countdown bis Mi
 
 Ein Ablauf startet auf Knopfdruck oder von selbst (einmal, an Wochentagen oder jedes Jahr). Er läuft in Home Assistant, Handy und PC können aus sein. Nach einem Neustart macht er an der richtigen Stelle weiter. Wer den Lichtvorhang anders bedient, beendet damit den Ablauf.
 
+Vor jedem Start schaltet KiraPortal den Vorhang ein. Gibt es `script.lichtvorhang_sicher_an`, übernimmt das Skript das Einschalten und Prüfen. Ist der Vorhang danach nicht an, startet der Ablauf nicht und sagt warum.
+
+**Zeitplan ignorieren** legt fest, was für einen Ablauf mit Startzeit gilt, wenn es `schedule.govee_vorhang_zeitplan` gibt:
+
+- **Nein** (Standard): Er startet nur, wenn der Vorhang laut Zeitplan an ist, und endet, wenn der Zeitplan ihn ausschaltet.
+- **Ja**: Er startet immer. Solange er läuft, ist `input_boolean.lichtvorhang_zeitplan_pause` an, damit deine Automation nichts ausschaltet. Bleibt das letzte Bild stehen, gilt die Pause, bis der Zeitplan den Vorhang das nächste Mal einschaltet oder du den Ablauf beendest.
+
+Gibt es `input_boolean.lichtvorhang_ablauf_laeuft`, ist er an, solange irgendein Ablauf läuft. Eigene Automationen können damit warten, bis der Vorhang frei ist.
+
 ```yaml
 type: custom:kiraportal-ablaeufe
 ```
 
-Eine Animation hat höchstens 24 Bilder. Verträgt der Vorhang mehr oder weniger, steht das in `/config/kiraportal_grenzen.json`, zum Beispiel `{"bilder": 4}`. Bei weniger als 12 Bildern zeigt der Countdown je Minute ein stehendes Bild und zählt nur die letzten Sekunden einzeln.
+Für eigene Automationen gibt es zwei Dienste. `kiraportal.ablauf_starten` nimmt die Nummer des Ablaufs im Feld `ablauf` und kehrt sofort zurück. Mit `bis` (Unixzeit) endet der Ablauf spätestens dann, auch wenn er sich wiederholt, das letzte Bild bleibt stehen. Er läuft dann auch gegen den Zeitplan, ohne die Pause zu setzen. `kiraportal.ablauf_stoppen` beendet den laufenden Ablauf. Am Ende kommt immer das Ereignis `kiraportal_ablauf_beendet` mit `ablauf` und `grund`: `fertig`, `fremd` (Vorhang anders benutzt, von Hand beendet oder von einem anderen Ablauf abgelöst) oder `fehler`.
+
+Der Countdown zeigt je Minute ein stehendes Bild. Die letzten 60 Sekunden zählt er live über eine offene Bluetooth-Verbindung, immer nach der Uhr: Reißt die Verbindung kurz ab, fehlen einzelne Zahlen, danach stimmt die Anzeige wieder. Zur Null steht sofort das Ergebnis da, wenige Sekunden später mit Feuerwerk. Dafür muss das [Senden per Bluetooth](#senden-per-bluetooth) eingerichtet sein.
 
 ### Senden per Bluetooth
 
@@ -122,13 +161,37 @@ Unter **Benutzer** lassen sich Benutzer anlegen, die nur auf diese Webseite komm
 
 Bei jedem Benutzer lassen sich Aliasnamen eintragen, zum Beispiel `Mama`. Damit geht die Anmeldung im Portal auch, mit demselben Passwort.
 
+## Benutzer zusammenfassen
+
+Hat jemand zwei Benutzer, lassen sie sich zu einem Login zusammenfassen: unter **Benutzer** beim Login, der bleiben soll, den anderen auswählen. Danach gilt im Portal nur noch dieser Login. Der Name und die Aliasnamen des anderen gehen weiter, aber mit dem Passwort des Logins, der bleibt. Zu sehen ist, was einer der beiden sehen durfte. Eigene Bilder und Abläufe des anderen bleiben erhalten, bearbeiten lassen sie sich im Portal nur als Kopie. An den Benutzern in Home Assistant ändert sich nichts.
+
+**Trennen** macht alles rückgängig: Der andere bekommt seinen Login und seine Freigaben zurück, und was durch ihn dazukam, fällt beim ersten weg.
+
 ## Bestandsliste mit Grocy
 
-Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt Menge, Haltbarkeit und weitere Knöpfe.
+Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt alles Weitere: dazulegen mit Datum, Preis und Geschäft, verbrauchen, öffnen, zählen, umlagern, wegwerfen, dazu jede Packung einzeln und die letzten Buchungen.
+
+- **Scannen:** Ein Handscanner am PC oder ein Bluetooth-Scanner am Handy geht sofort, sobald die Seite offen ist. Er muss nach dem Code Enter senden, das ist die übliche Einstellung. Der Knopf **Scannen** fragt zuerst, was du tun möchtest (Einkauf einräumen, verbrauchen, anbrechen, nachsehen, Inventur, umlagern, auf die Einkaufsliste), und zeigt dann, was jeder Scan bewirkt. Dort ist auch die **Kamera**. In der Home-Assistant-App ist das der eingebaute Scanner der App. Im Browser braucht die Kamera https, also das Portal. Jeder Scan piept und zeigt kurz Produkt und Menge, zwei tiefe Töne heißen: unbekannt oder nicht gebucht. Der Ton lässt sich dort abschalten.
+- **Nach dem Einkaufen:** **Scannen → Einkauf einräumen** und alles nacheinander abscannen. Jeder Scan legt eine Packung in den Bestand, die Kamera macht von selbst mit dem nächsten weiter. Darunter steht, was schon drin ist, mit **−** und **+** zum Berichtigen. Unbekannte Strichcodes halten nicht auf, sie sammeln sich zum Zuordnen.
+- **Inventur:** **Scannen → Inventur** und alles scannen, was da ist, oder Mengen eintippen. Der Zwischenstand bleibt auf dem Gerät gespeichert. **Inventur abschließen** zeigt, was sich ändert und was im Bestand steht, aber nicht gezählt wurde. Erst danach wird gebucht, dann ersetzt die gezählte Menge den alten Bestand.
+- **Einkaufslisten:** mehrere Listen, Punkte ändern oder streichen, Erledigtes mit einem Tipp in den Vorrat legen.
+- **Rezepte und Speiseplan:** sehen, was fehlt, Fehlendes auf die Einkaufsliste setzen, kochen (bucht die Zutaten ab), Woche planen.
+- **Mehr:** Verlauf mit Rückgängig. Verwalter von Home Assistant ändern hier auch die Stammdaten (Produkte, Strichcodes, Orte, Geschäfte, Gruppen, Einheiten) und schreiben Rezepte. Alle anderen können buchen, aber keine Stammdaten ändern oder löschen.
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-bestand` für Dashboards in Home Assistant. Dort sehen sie Administratoren und alle, denen die Seite im Portal freigegeben ist.
 
-**Vollständiges Grocy öffnen** ganz unten führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
+Ist die Seite eingeschaltet, gibt es die Einkaufsliste auch als Aufgabenliste `todo.einkaufsliste` in Home Assistant, zum Beispiel für Sprachassistenten. Beides ist dieselbe Liste in Grocy. „2 Milch“ oder „Milch (2)“ setzt bei einem bekannten Produkt die Menge, alles andere wird eine Notiz.
+
+**Mit Google Tasks verknüpfen:** Gibt es in Home Assistant die Integration Google Tasks und darin eine Liste mit dem Namen **Einkaufszettel**, hält KiraPortal sie mit der ersten Einkaufsliste in Grocy gleich, in beide Richtungen. Änderungen aus Home Assistant, Portal und Bestandsliste gehen sofort weiter, Änderungen aus Google Tasks und aus dem vollständigen Grocy nach wenigen Sekunden. Andere Listen bleiben unberührt.
+
+- Eintragen, abhaken, wieder öffnen, umbenennen und löschen gelten auf beiden Seiten. Steht etwas schon auf dem Zettel, entsteht kein zweiter Eintrag.
+- Was in Grocy eingeräumt oder aufgeräumt wird, verschwindet auch in Google.
+- Haben beide Seiten denselben Eintrag umbenannt, gilt der Text aus Grocy.
+- Verschwinden in Google auf einmal alle Einträge (mehr als zwei), löscht KiraPortal in Grocy nichts, sondern trägt sie in Google wieder ein.
+- Neue, umbenannte und gelöschte Listen aus Google Tasks übernimmt KiraPortal in Home Assistant von selbst, nach wenigen Sekunden. Dafür lädt es die Integration Google Tasks kurz neu. Die Namen stehen dort genau wie in Google, auch mit großen Buchstaben. Hast du eine Liste in Home Assistant selbst umbenannt, bleibt dein Name. In Google ändert sich dadurch nichts. Auch neue Einträge in den anderen Google-Listen sind so nach wenigen Sekunden da statt nach 30 Minuten. Dafür fragt KiraPortal Google alle fünf Sekunden, das ist etwa ein Drittel der Abfragen, die Google am Tag erlaubt. Eine Liste, die du in Home Assistant über **Liste erstellen** anlegst, bleibt in Home Assistant. Neue Listen für Google legst du in Google Tasks an.
+- Welche Listen auf der To-do-Seite von Home Assistant stehen, stellst du im Menüpunkt **KiraPortal** unter **Seiten → To-do-Seite in Home Assistant** ein. So steht der Einkauf dort nicht doppelt, wenn du die `Einkaufsliste` aus Grocy ausblendest. Der Abgleich läuft weiter.
+
+**Vollständiges Grocy öffnen** unter „Mehr“ führt zur App selbst. KiraPortal reicht nur diese eine App durch, und nur an Benutzer mit dieser Seite.
 
 - Trage in der App unter **Konfiguration** bei `grocy_ingress_user` einen **vorhandenen** Grocy-Benutzer ein. Dann braucht niemand eine zweite Anmeldung. Einen unbekannten Namen legt Grocy als neuen Benutzer an.
 - Alle mit dieser Seite buchen dann als dieser Benutzer und können alles, was er darf. Die Anmeldung am Portal bleibt nötig.
@@ -256,11 +319,208 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Bei eigenen Benutzern prüft das Portal und speichert das Passwort nur als bcrypt-Hash. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
 - Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
 - Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
-- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste und der Lichtvorhang.
+- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste, die Gesundheit, die Fernbedienungen und der Lichtvorhang.
 - Andere Apps wie Terminal oder Datei-Editor lassen sich nicht öffnen.
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
+## Produktdatenbank (Strichcodes)
+
+Scannt ein Verwalter in der Bestandsliste ein Produkt, das Grocy noch nicht kennt, trägt KiraPortal es von selbst ein: Name, Gruppe, Lagerort, Einheit und Strichcode. Danach geht es weiter wie bei jedem anderen Produkt, je nach gewählter Art also zum Beispiel gleich in den Vorrat.
+
+- **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts, bei Büchern (ISBN) von Open Library. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
+- **Was drin ist:** Lebensmittel, Drogerie und Tierfutter aus aller Welt, dazu Elektronik, Haushalt, Werkzeug und deutsche Bücher, mit Name und Marke, bei Lebensmitteln auch Menge, Gruppe und Kategorien. Von den Marktplätzen fehlt, was nach erfundenen Strichcodes aussieht. Viele Namen außerhalb der Lebensmittel sind französisch, denn die Quelle ist es auch. Eine freie Liste mit wirklich allen Strichcodes der Welt gibt es nicht.
+- **Platz:** Die Tabelle belegt ein bis zwei Gigabyte auf der Festplatte und steckt auch in jeder Sicherung, die MariaDB enthält.
+- **Ansehen:** mit der App **phpMyAdmin**, Datenbank `produktdatenbank`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
+- **Einrichten:** In der App MariaDB unter **Konfiguration** bei `databases` den Eintrag `produktdatenbank` anlegen und bei `rights` einem vorhandenen Benutzer geben (`database: produktdatenbank`, `username: …`), dann die App neu starten. Ohne diesen Eintrag landet die Tabelle in der Datenbank `homeassistant`. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie am 1. jedes Monats). Das Einspielen läuft im Hintergrund und kann eine Stunde dauern. Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
+- **Eintragen:** Heißt ein Produkt in Grocy schon so, kommt nur der Strichcode dazu. Gibt es eine zweite Größe, steht die Menge im Namen. Gefrorenes kommt ins Gefrierfach, Gekühltes in den Kühlschrank, alles andere dorthin, wo die Gruppe sonst liegt. Ändern geht unter **Mehr → Stammdaten**.
+
+Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts, Open Pet Food Facts und [Nudger/open4goods](https://nudger.fr) und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+## Updates ohne Neustart
+
+Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue Version auf der Platte liegt, und lädt sich dann selbst neu. Das Portal ist dabei ein paar Sekunden weg, Anmeldungen bleiben. Läuft gerade ein Ablauf, wird ein Bild gesendet oder die Produktliste eingespielt, wartet es das Ende ab. Startet die neue Version nicht, läuft die alte weiter und Home Assistant zeigt eine Meldung. Offene Portal-Seiten laden sich beim nächsten Seitenwechsel neu, der Menüpunkt **KiraPortal** bietet dafür einen Knopf an.
+
+Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
+
 ## Changelog
+
+### 0.37.3
+
+- Einkaufszettel: Was in Grocy gelöscht wird, taucht dort nicht mehr für ein paar Sekunden wieder auf
+
+### 0.37.2
+
+- **Einkaufszettel und Google Tasks** gleichen sich in Sekunden statt Minuten ab, auch neue und gelöschte Listen
+- Behoben: Wer in Google einen Eintrag löscht und gleich wieder einträgt, verliert ihn nicht mehr
+
+### 0.37.1
+
+- Listen aus Google Tasks heißen in Home Assistant genau wie in Google, auch mit großen Buchstaben. Selbst vergebene Namen bleiben
+
+### 0.37.0
+
+- **Google Tasks**: Neue, umbenannte und gelöschte Listen kommen nach etwa zwei Minuten von selbst in Home Assistant an
+- Unter **Seiten** lässt sich einstellen, welche Listen auf der To-do-Seite von Home Assistant zu sehen sind
+
+### 0.36.1
+
+- Bestandsliste: Lange Produktnamen schieben am Handy keine Fenster und Meldungen mehr über den Rand
+
+### 0.36.0
+
+- **Events** nehmen bis zu 100 Inhalte statt 20 auf, wenn es in Home Assistant die Helfer `input_text.lichtvorhang_ev_<id>_2` bis `_4` gibt. Alle Treffer einer Suche lassen sich auf einmal hinzufügen, der Wechsel geht auch alle 5 Minuten
+- **Suche** nach Designs geht überall auch über Gruppe und Schlagwörter, jetzt auch in Abläufen. Passt nichts genau, zählen auch Wörter mit einem Tippfehler
+- Lange Namen ragen am Handy nicht mehr über den Rand, zweistellige Zahlen bei „Letzte 7 Tage“ nicht mehr aus ihrem Kästchen
+
+### 0.35.0
+
+- **Blutzucker und Blutwerte** stehen jetzt bei den Messwerten, auch ohne Messgerät und ohne Werte. Eintragen geht von Hand. Der Reiter Blutwerte entfällt
+- **Medikationsplan** ist ein eigener Reiter
+
+### 0.34.1
+
+- **Behoben:** Ein Ablauf am Lichtvorhang konnte abbrechen, wenn direkt davor ein anderer gestoppt wurde
+
+### 0.34.0
+
+- **Medikationsplan** steht jetzt ganz oben im Reiter Medikamente statt unter der langen Liste, der Plan selbst klappt auf
+- Nach einem Update lädt sich die Gesundheit auch beim Wechsel des Reiters neu
+
+### 0.33.0
+
+- **Scannen mit Ton:** ein heller Piep, wenn gelesen wurde, zwei tiefe Töne, wenn der Strichcode unbekannt ist oder etwas nicht geklappt hat. Abschaltbar mit **Ton beim Scannen**
+- **Kamerabild:** Suchrahmen, danach grüner Haken mit Produktname und Menge oder ein rotes Zeichen. Beim Handscanner und beim Scanner der App erscheint die Meldung im Fenster
+
+### 0.32.0
+
+- **Wirkstoff und Handelsname** überall in der Gesundheit: bei den Tabletten von heute, bei Bedarf, in der Medikamentenliste, bei Fragen und beim Ändern der Dosis
+- Beides lässt sich direkt beim Medikament eintragen
+
+### 0.31.0
+
+- **Medikamente** in der Gesundheit (ab Gesundheit+ 3.2.0): neuer Reiter mit einer kompakten Zeile je Medikament
+- Absetzen, Pause, wieder einnehmen und Dosis ändern über ein gemeinsames Fenster, sofort oder ab einem späteren Tag, mit Vorschau, Dosisverlauf und Rückgängig
+- **Medikationsplan** als PDF speichern, drucken oder senden, mit Angaben wie Handelsname, Stärke und Grund
+- Eine gerade bestätigte Tablette lässt sich zurücknehmen
+
+### 0.30.0
+
+- **Blutwerte** in der Gesundheit (ab Gesundheit+ 3.1.0): eigener Reiter mit Blutzucker, Keton, Harnsäure, Cholesterin, Hämoglobin und Hämatokrit, Verlauf mit Durchschnitt, niedrigstem und höchstem Wert, Übersicht unter Heute
+- Messungen des Blutmessgeräts ansehen und einzeln löschen, Gerät von Hand auslesen
+
+### 0.29.0
+
+- **Events** können außer Designs auch eigene Bilder, große Szenen, Abläufe und Farben zeigen, gemischt und in deiner Reihenfolge. Silvester lässt sich vor dem Countdown ebenso füllen, dort ohne Abläufe
+- Dienste `kiraportal.ablauf_starten` und `kiraportal.ablauf_stoppen`, Ereignis `kiraportal_ablauf_beendet`
+
+### 0.28.0
+
+- **Scannen verständlicher:** erst wählen, was du tun möchtest, mit Zeichen und Erklärung, dann scannen. Darüber steht immer, was ein Scan bewirkt
+
+### 0.27.2
+
+- Der Hinweis „Neustart erforderlich“ verschwindet nach einem Update auch mit dem neuen HACS von selbst
+
+### 0.27.0
+
+- **Reiter:** Gesundheit und Lichtvorhang sind in Reiter aufgeteilt, die Unterseiten des Lichtvorhangs sind jetzt dort
+- **Eigene Anordnung:** Mit dem Stift oben Bereiche verschieben, ausblenden, breiter machen und auf andere oder eigene Reiter legen, je Benutzer und mit Zurücksetzen
+
+### 0.26.0
+
+- **Updates ohne Neustart:** Neue Versionen übernimmt KiraPortal im laufenden Betrieb, der Hinweis von HACS auf einen Neustart verschwindet von selbst. Für dieses eine Update ist noch ein Neustart nötig
+
+### 0.25.0
+
+- Neue Seite **Gesundheit** aus Gesundheit+: Tabletten heute, Medikamente bei Bedarf, Messwerte mit Verlauf und Schmerz-Tagebuch. Jeder sieht nur seine eigene Person
+
+### 0.24.3
+
+- **Einkauf einscannen:** alles hintereinander scannen, die Kamera bleibt dabei an, mit Liste zum Berichtigen
+- **Inventur:** zählen, prüfen und den Bestand auf einmal übernehmen
+- Die Produkte liegen in einer eigenen Datenbank `produktdatenbank`, wenn es sie in MariaDB gibt
+- **Viel mehr Produkte:** Lebensmittel weltweit, dazu Elektronik, Haushalt, Werkzeug und Bücher. Unbekannte Bücher schlägt der Scanner bei Open Library nach
+
+### 0.24.2
+
+- Benutzer zusammenfassen: Auch ausgeblendete Benutzer stehen zur Auswahl
+
+### 0.24.1
+
+- Verwaltung: Die Benutzerliste war leer, wenn es in Home Assistant eine Person ohne Benutzer gibt
+
+### 0.24.0
+
+- **Produktdatenbank:** Unbekannte Produkte trägt der Scanner in der Bestandsliste von selbst ein, mit Name, Gruppe, Lagerort und Strichcode. Die Daten liegen in MariaDB und sind in phpMyAdmin zu sehen
+
+### 0.23.0
+
+- Zwei Benutzer zu einem Login zusammenfassen: der andere Name wird zum Alias, die Freigaben gelten zusammen. Lässt sich wieder trennen
+
+### 0.22.0
+
+- Lichtvorhang: neue Seite **Events** zum Schalten und Einstellen der Festtage
+- Lichtvorhang: Zeitplan ansehen, ändern und ein- oder ausschalten
+- Lichtvorhang: Lieblinge und passende Designs zur Jahreszeit stehen gleich auf der Seite
+- Lichtvorhang: „Bild nochmal senden“, falls der Vorhang etwas anderes zeigt
+
+### 0.21.1
+
+- `input_boolean.lichtvorhang_ablauf_laeuft` zeigt anderen Automationen, dass gerade ein Ablauf läuft
+
+### 0.21.0
+
+- Abläufe mit Startzeit: „Zeitplan ignorieren“ ja oder nein
+- Vor jedem Start wird geprüft, ob der Lichtvorhang wirklich an ist
+
+### 0.20.1
+
+- Neues Logo: Haus mit leuchtender Tür im Ring, passend zu ThinkKira und Jarvis
+- Das Portal hat auf dem Startbildschirm des Handys ein eigenes dunkles Symbol und öffnet sich wie eine App
+
+### 0.20.0
+
+- Die Liste „Einkaufszettel“ in Google Tasks und die Einkaufsliste in Grocy bleiben in beide Richtungen gleich
+
+### 0.19.1
+
+- Text Wort für Wort steht 3 Sekunden je Bild und lässt sich so besser lesen
+- Mehr Zeit für einen langsamen Verbindungsaufbau beim Countdown
+
+### 0.19.0
+
+- Der **Countdown** zählt die letzten 60 Sekunden live nach der Uhr, zur Null kommen Jahreszahl und Feuerwerk
+- Einzelne Bilder stehen ruhig, statt zu blinken
+- Animationen haben höchstens 5 Bilder, mehr bleiben auf dem Vorhang dunkel. Ältere Bilder mit mehr werden beim Senden gekürzt
+- Eine Animation nach einer anderen beginnt jetzt von vorn
+- Längere Texte kommen Wort für Wort, eine Laufschrift schafft der Vorhang nicht
+
+### 0.18.3
+
+- Lichtvorhang: Die fertigen Szenen von Govee heißen jetzt **Szenen ohne Vorschau**, stehen hinter den Designs und zeigen keine Symbolbilder mehr, die nicht zum Vorhang passten
+
+### 0.18.2
+
+- Neue Gruppen für die Fan-Designs: Weitere Feste, Kunst, Städte & Sehenswürdigkeiten, Fahrzeuge, Essen & Trinken. Weitere Gruppen kommen ohne Neustart aus `/config/govee/designs/arten.json` (`{"kennung": "Titel"}`)
+
+### 0.18.1
+
+- Die Aufgabenliste `todo.einkaufsliste` und Grocy für reine Portal-Konten gehen auch mit dem neuen Supervisor, der jede Anmeldung einem Benutzer zuordnen will
+
+### 0.18.0
+
+- Neue Seite **Fernbedienungen** für Fernseher von Samsung und LG, mit Vollbild
+
+### 0.17.0
+
+- Die Einkaufsliste gibt es auch als Aufgabenliste `todo.einkaufsliste` in Home Assistant. Es ist dieselbe Liste wie in Grocy
+
+### 0.16.0
+
+- Bestandsliste mit den Funktionen von Grocy: **Scannen** (Handscanner, Bluetooth-Scanner, Kamera), zählen, umlagern, einzelne Packungen, Verlauf, mehrere Einkaufslisten, **Rezepte**, **Speiseplan** und **Stammdaten**
+- Unbekannte Strichcodes ordnen Verwalter gleich beim Scannen zu oder legen das Produkt neu an
+- Eigenes Symbol in der Seitenleiste
+- Bei Fan-Designs durchsucht die Suche auch die mitgelieferten Suchwörter
 
 ### 0.15.0
 

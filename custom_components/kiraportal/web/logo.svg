@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="512" height="512" role="img" aria-label="KiraPortal">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-94 -94 188 188" width="512" height="512" role="img" aria-label="KiraPortal">
   <defs>
-    <linearGradient id="licht" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+    <linearGradient id="tuer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2DD4BF"/><stop offset="1" stop-color="#E6FDFF"/></linearGradient>
+    <radialGradient id="schein"><stop offset="0" stop-color="#2DD4BF" stop-opacity=".45"/><stop offset="1" stop-color="#2DD4BF" stop-opacity="0"/></radialGradient>
   </defs>
-  <path d="M120 62L190 120V196A16 16 0 0 1 174 212H66A16 16 0 0 1 50 196V120Z" fill="url(#licht)" stroke="url(#licht)" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M22 106L120 25L218 106" fill="none" stroke="#2DD4BF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M99 104V190M145 104L102 148L148 190" stroke="#FFFFFF" stroke-width="18" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle r="84" fill="none" stroke="#3B82F6" stroke-width="12" stroke-dasharray="78 9.96" stroke-dashoffset="39" transform="rotate(-90)"/>
+  <path d="M0-52L50-8V44a6 6 0 0 1-6 6H-44a6 6 0 0 1-6-6V-8Z" fill="#0A1220" stroke="#2DD4BF" stroke-width="6" stroke-linejoin="round"/>
+  <circle cy="22" r="46" fill="url(#schein)"/>
+  <path d="M-17 50V14a17 17 0 0 1 34 0V50Z" fill="url(#tuer)"/>
 </svg>

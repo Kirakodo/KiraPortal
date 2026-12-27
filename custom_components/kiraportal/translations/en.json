@@ -9,6 +9,24 @@
     "abort": {"single_instance_allowed": "KiraPortal is already set up."}
   },
   "services": {
+    "ablauf_starten": {
+      "name": "Light curtain: start sequence",
+      "description": "Starts a saved sequence. The event kiraportal_ablauf_beendet follows at the end.",
+      "fields": {
+        "ablauf": {
+          "name": "Sequence",
+          "description": "ID of the sequence."
+        },
+        "bis": {
+          "name": "Until",
+          "description": "Unix time in seconds at which the sequence ends at the latest. It then also runs against the schedule."
+        }
+      }
+    },
+    "ablauf_stoppen": {
+      "name": "Light curtain: stop sequence",
+      "description": "Stops the running sequence. The last picture stays."
+    },
     "vorhang_senden": {
       "name": "Curtain light: send picture",
       "description": "Sends a fan design or your own picture to the curtain light over Bluetooth.",

@@ -29,16 +29,21 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .ablaeufe import Ablaeufe
-from .bestand import Bestand, GrocyFehler
-from .const import DOMAIN, SEITEN, VORGABE
+from .ansichten import setzen
+from .bestand import Bestand
+from .const import DOMAIN, SEITEN, VORGABE, GrocyFehler
 from .daten import Daten
 from .designs import Designs
 from .dyndns import eigene_ipv6
 from .entwuerfe import Entwuerfe
+from .fernbedienung import Fernbedienung
+from .festtage import Festtage
+from .gesundheit import Gesundheit, GesundheitFehler
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
 from .live_seiten import LiveSeiten
+from .produktdaten import Produktdaten
 from .unterseiten import Unterseiten
 from .vorhang import Vorhang
 
@@ -47,12 +52,23 @@ _WEB = Path(__file__).parent / "web"
 _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
+    "/fernbedienung.js": ("fernbedienung.js", "text/javascript"),
     "/bestand.js": ("bestand.js", "text/javascript"),
+    "/bestand-mehr.js": ("bestand-mehr.js", "text/javascript"),
+    "/zxing.js": ("zxing.js", "text/javascript"),
     "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
+    "/gesundheit.js": ("gesundheit.js", "text/javascript"),
+    "/medikamente.js": ("medikamente.js", "text/javascript"),
+    "/anordnung.js": ("anordnung.js", "text/javascript"),
+    "/events.js": ("events.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
+    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+    "/app-192.png": ("app-192.png", "image/png"),
+    "/app-512.png": ("app-512.png", "image/png"),
+    "/app-maske.png": ("app-maske.png", "image/png"),
     "/leaflet/leaflet.js": ("leaflet/leaflet.js", "text/javascript"),
     "/leaflet/leaflet.css": ("leaflet/leaflet.css", "text/css"),
 }
@@ -65,7 +81,7 @@ _HOOK = "/hook/"
 _ENTWURF_MAX = 200_000  # Bytes, ein Entwurf mit allen Bildern
 
 _KOPF = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; "
     "img-src 'self' data: https://tile.openstreetmap.org; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "Permissions-Policy": "geolocation=(), camera=(self), microphone=()",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -96,18 +112,28 @@ def _womit(agent: str) -> str:
     return ""
 
 
+def _logins(user: User) -> list[str]:
+    """Womit sich ein Benutzer von Home Assistant anmeldet, in Kleinbuchstaben."""
+    return [c.data["username"].strip().casefold() for c in user.credentials if c.auth_provider_type == "homeassistant"]
+
+
 class Portal:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
+        self.version = ""
         self.daten = Daten(hass)
         self.haus = Haus(hass)
         self.entwuerfe = Entwuerfe(hass)
         self.designs = Designs(hass)
+        self.fernbedienung = Fernbedienung(hass)
+        self.gesundheit = Gesundheit(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
+        self.festtage = Festtage(hass, self.designs, self.entwuerfe, self.ablaeufe)
         self.ha_apps = HaApps(hass)
-        self.bestand = Bestand(self.ha_apps)
+        self.produktdaten = Produktdaten(hass, self.ha_apps)
+        self.bestand = Bestand(self.ha_apps, self.produktdaten)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
         self.unterseiten = Unterseiten(hass)
         self.protokoll: list[dict[str, Any]] = []
@@ -209,16 +235,24 @@ class Portal:
             app.router.add_post("/api/abmelden", self._abmelden)
             app.router.add_get("/api/ich", self._ich)
             app.router.add_get("/api/start", self._start)
+            app.router.add_post("/api/ansicht", self._ansicht)
             app.router.add_get("/api/live", self._live)
             app.router.add_get("/api/geraete", self._geraete)
             for seite in self.haus.seiten:
                 app.router.add_get("/api/" + seite, self._haus)
+            app.router.add_get("/api/fernbedienung", self._fernbedienung)
+            app.router.add_post("/api/fernbedienung", self._fernbedienung)
+            app.router.add_get("/api/gesundheit", self._gesundheit)
+            app.router.add_post("/api/gesundheit", self._gesundheit)
+            app.router.add_get("/api/gesundheit/medikationsplan.pdf", self._medikationsplan)
             app.router.add_get("/api/vorhang", self._vorhang)
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
             app.router.add_post("/api/designer", self._designer)
             app.router.add_get("/api/ablaeufe", self._ablaeufe)
             app.router.add_post("/api/ablaeufe", self._ablaeufe)
+            app.router.add_get("/api/events", self._events)
+            app.router.add_post("/api/events", self._events)
             app.router.add_post("/api/designs", self._designs)
             app.router.add_get("/api/designs", self._designs)
             for seite in APPS:
@@ -241,6 +275,10 @@ class Portal:
                 return
             self._runner = runner
             self._uhr = async_track_time_interval(self.hass, self._erneuern, timedelta(hours=12))
+
+    async def sichern(self) -> None:
+        """Sofort speichern. Sonst schriebe der alte Stand nach einem Wechsel der Version über den neuen."""
+        await self._store.async_save(self._inhalt())
 
     async def stoppen(self) -> None:
         async with self._umbau:
@@ -307,12 +345,16 @@ class Portal:
                 antwort = web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
             else:
                 antwort = await handler(r)
+                if r.path.startswith("/api/") and antwort.status == 200:
+                    antwort.headers["X-Kira-Version"] = self.version  # damit offene Seiten eine neue Version bemerken
         except web.HTTPException as err:
             antwort = web.Response(status=err.status, text=err.reason)
         except Exception:
             _LOGGER.exception("Fehler im Portal bei %s", r.path)
             antwort = web.Response(status=500, text="Das hat nicht geklappt.")
         antwort.headers.update(_KOPF)
+        if antwort.content_type == "application/pdf":  # sonst bleibt die PDF-Ansicht des Browsers leer
+            antwort.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
         antwort.headers.setdefault("Cache-Control", "no-store")
         if sicher:
             antwort.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -376,6 +418,8 @@ class Portal:
         if not user or not user.is_active or user.system_generated or user.local_only:
             return None
         b = self.einst["benutzer"].get(user.id) or {}
+        if b.get("zu"):  # zusammengefasst: Es gibt nur noch den Login des anderen
+            return None
         seiten = [s for s in self.offen() if s in b.get("seiten", [])]
         return {"seiten": seiten, "geraete": set(b.get("geraete", []))} if b.get("an") and seiten else None
 
@@ -406,16 +450,21 @@ class Portal:
         return next((aus(self.einst["konten"], i) for i, k in self.einst["konten"].items() if k["name"].casefold() == klein), None)
 
     async def _echter_name(self, name: str) -> str:
-        """Aus einem Aliasnamen den eigentlichen Namen machen. Echte Namen gehen immer vor."""
-        klein = name.strip().casefold()
-        if klein in self.ha_namen() or self._konto(name):
+        """Mit welchem Namen das Passwort geprüft wird: Aliasnamen und zusammengefasste Benutzer führen zum Login, der für sie gilt.
+
+        Echte Namen gehen vor Aliasnamen.
+        """
+        klein, leute, echt = name.strip().casefold(), self.einst["benutzer"], True
+        if klein in self.ha_namen():
+            i = next((u.id for u in await self.hass.auth.async_get_users() if klein in _logins(u)), "")
+        elif konto := self._konto(name):
+            i = konto.id
+        else:
+            echt, i = False, next((i for i, b in leute.items() if klein in (a.casefold() for a in b.get("alias", []))), "")
+        haupt = leute.get(i, {}).get("zu")
+        if not i or (echt and not haupt) or not (user := await self.benutzer(haupt or i)):
             return name
-        for i, b in self.einst["benutzer"].items():
-            if klein in (a.casefold() for a in b.get("alias", [])) and (user := await self.benutzer(i)):
-                if isinstance(user, Konto):
-                    return user.name
-                return next((c.data["username"] for c in user.credentials if c.auth_provider_type == "homeassistant"), name)
-        return name
+        return user.name if isinstance(user, Konto) else next(iter(_logins(user)), name)
 
     async def _pruefe_login(self, name: str, passwort: str) -> User | Konto | None:
         if konto := self._konto(name):
@@ -540,7 +589,23 @@ class Portal:
     # ----- Seiten
     def _profil(self, user: User | Konto) -> dict[str, Any]:
         rechte, offen = self.rechte(user) or {"seiten": []}, self.offen()
-        return {"name": user.name or "", "nachricht": self.einst["nachricht"], "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]]}
+        return {"name": user.name or "", "nachricht": self.einst["nachricht"], "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]],
+                "ansichten": self.einst["ansichten"].get(user.id, {})}  # fmt: skip
+
+    async def _ansicht(self, r: web.Request) -> web.Response:
+        """Jeder richtet sich seine Seiten selbst ein, nur für sich."""
+        user = await self._wer(r)
+        try:
+            d = await r.json()
+            if not isinstance(d, dict) or not isinstance(d.get("seite"), str) or "ansicht" not in d:
+                raise ValueError("Anfrage abgelehnt")
+            if d["seite"] != "start":
+                await self._wer(r, d["seite"])
+            alle = setzen(self.einst["ansichten"], user.id, d["seite"], d["ansicht"])
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+        await self.aendern({"ansichten": alle})
+        return web.json_response({"ansichten": alle.get(user.id, {})})
 
     async def _ich(self, r: web.Request) -> web.Response:
         return web.json_response(self._profil(await self._wer(r)))
@@ -553,6 +618,43 @@ class Portal:
         seite = r.path.rsplit("/", 1)[-1]
         await self._wer(r, seite)
         return web.json_response(await self.haus.seiten[seite](self.einst["quellen"].get(seite, [])))
+
+    async def _fernbedienung(self, r: web.Request) -> web.Response:
+        await self._wer(r, "fernbedienung")
+        if r.method == "GET":
+            return web.json_response(self.fernbedienung.stand())
+        try:
+            d = await r.json()
+            ok = await self.fernbedienung.bedienen(d)
+        except ValueError:
+            d, ok = None, None
+        if not ok:
+            text = "Das geht gerade nicht." if ok is None else "Der Fernseher hat nicht reagiert."
+            return web.json_response({"fehler": text}, status=400 if ok is None else 502)
+        return web.json_response({} if "taste" in d else self.fernbedienung.stand())
+
+    def _ids(self, user: User | Konto) -> set[str]:
+        """Der Benutzer und alle, die mit ihm zusammengefasst sind."""
+        return {user.id, *(i for i, b in self.einst["benutzer"].items() if b.get("zu") == user.id)}
+
+    async def _gesundheit(self, r: web.Request) -> web.Response:
+        ids = self._ids(await self._wer(r, "gesundheit"))
+        try:
+            return web.json_response(await self.gesundheit.befehl(await r.json(), ids) if r.method == "POST" else await self.gesundheit.stand(ids))
+        except GesundheitFehler as err:
+            return web.json_response({"fehler": str(err)}, status=502 if r.method == "POST" else 200)
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+
+    async def _medikationsplan(self, r: web.Request) -> web.Response:
+        try:
+            pdf = await self.gesundheit.pdf(self._ids(await self._wer(r, "gesundheit")))
+        except GesundheitFehler:
+            pdf = None
+        if pdf is None:
+            raise web.HTTPNotFound
+        art = "attachment" if "laden" in r.query else "inline"
+        return web.Response(body=pdf[0], content_type="application/pdf", headers={"Content-Disposition": f'{art}; filename="{pdf[1]}"'})
 
     async def _vorhang(self, r: web.Request) -> web.Response:
         await self._wer(r, "vorhang")
@@ -587,6 +689,14 @@ class Portal:
         try:
             befehl = await r.json() if r.method == "POST" else {"aktion": "liste"}
             return web.json_response(await self.ablaeufe.befehl(befehl, user.id, user.name or "", False))
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+
+    async def _events(self, r: web.Request) -> web.Response:
+        """Events an Festtagen und der Zeitplan des Lichtvorhangs."""
+        await self._wer(r, "vorhang")
+        try:
+            return web.json_response(await self.festtage.befehl(await r.json() if r.method == "POST" else {"aktion": "liste"}))
         except ValueError as err:
             return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 
@@ -627,6 +737,10 @@ class Portal:
         for s in (x["id"] for x in profil["seiten"]):
             if s in self.haus.seiten:
                 kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
+            elif s == "fernbedienung":
+                kurz[s] = self.fernbedienung.kurz()
+            elif s == "gesundheit":
+                kurz[s] = await self.gesundheit.kurz(self._ids(user))
             elif s == "vorhang":
                 kurz[s] = await self.vorhang.kurz()
             elif s.startswith("lp-"):

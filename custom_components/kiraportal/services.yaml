@@ -1,3 +1,17 @@
+ablauf_starten:
+  fields:
+    ablauf:
+      required: true
+      example: "0123456789ab"
+      selector:
+        text:
+    bis:
+      selector:
+        number:
+          min: 0
+          mode: box
+          step: any
+ablauf_stoppen:
 vorhang_senden:
   fields:
     design:

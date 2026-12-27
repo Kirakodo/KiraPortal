@@ -32,11 +32,30 @@ flagge: flag|fahne: flag|fussball: soccer football|football: football|basketball
       const en = w.length < 3 ? [] : WOERTER.filter(([d]) => d.startsWith(w) || (d.length > 2 && w.startsWith(d) && w.length - d.length < 3)).flatMap(([, e]) => e);
       return [w, en.length ? new RegExp(`(^| )(${en.join("|")})(s|es)?( |$)`) : null];
     });
-    return (text) => je.every(([w, en]) => (w.length < 3 ? ` ${text}`.includes(" " + w) : text.includes(w)) || en?.test(text));
+    const trifft = (text, [w, en]) => (w.length < 3 ? ` ${text}`.includes(" " + w) : text.includes(w)) || en?.test(text);
+    const genau = (text) => je.every((x) => trifft(text, x));
+    genau.fast = (text) => { const worte = text.split(" "); return je.every((x) => trifft(text, x) || (x[0].length > 4 && worte.some((t) => einsDaneben(x[0], t)))); };
+    return genau;
   }
+  /** Ein Buchstabe falsch, zu viel, zu wenig oder mit dem Nachbarn vertauscht. */
+  function einsDaneben(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
+  /** Sucht in mehreren Listen aus { name, such }. Treffer im Namen zuerst. Nur wenn nirgends etwas passt, zählen auch Wörter mit einem Tippfehler. */
+  function finden(eingabe, ...listen) {
+    const passt = sucher(eingabe), vorn = (l) => { const n = new Map(l.map((x) => [x, passt(glatt(x.name))])); return l.sort((a, b) => n.get(b) - n.get(a)); };
+    const treffer = listen.map((l) => vorn(l.filter((x) => passt(x.such))));
+    return treffer.some((l) => l.length) ? { treffer, fast: false } : { treffer: listen.map((l) => l.filter((x) => passt.fast(x.such))), fast: true };
+  }
+  // Was gerade zur Jahreszeit passt: von, bis (Monat * 100 + Tag), Gruppe, Titel. Wie auf der Startseite in Home Assistant
+  const ANLASS = [[1201, 1226, "weihnachten", "Weihnachten"], [1227, 1231, "silvester", "Silvester"], [101, 106, "silvester", "Neujahr"], [207, 214, "valentin", "Valentinstag"],
+    [107, 228, "winter", "Winter"], [315, 425, "ostern", "Ostern"], [1001, 1031, "halloween", "Halloween"]];
   const STIL = `
 :host { display: block; color: #e6edf6; font: 16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --blau: #3b82f6; --tuerkis: #2dd4bf; --leise: #a9b6c6; --rand: #2b3646; --panel: #131a24; --tief: #0a0d12; }
-* { box-sizing: border-box; } [hidden] { display: none !important; } button, input { font: inherit; color: inherit; } button { cursor: pointer; }
+* { box-sizing: border-box; } [hidden], .gruppe:empty, .feld:empty { display: none !important; } button, input { font: inherit; color: inherit; } button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--tuerkis); outline-offset: 2px; }
 .alles { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 input { width: 100%; min-height: 48px; padding: 0 14px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
@@ -45,12 +64,12 @@ input { width: 100%; min-height: 48px; padding: 0 14px; background: var(--tief);
 .arten button[aria-pressed=true] { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); font-weight: 600; }
 .feld { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .feld > div { position: relative; min-width: 0; }
-.start { display: grid; gap: 8px; align-content: start; width: 100%; height: 100%; padding: 8px 8px 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 13px; }
+.start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; width: 100%; height: 100%; padding: 8px 8px 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 13px; }
 .start:hover { border-color: var(--blau); } .start:disabled { cursor: default; } .start.an { border-color: var(--tuerkis); box-shadow: inset 0 0 0 1px var(--tuerkis); } .start.laeuft { opacity: .6; }
 .bild { display: block; width: 100%; aspect-ratio: 40 / 26; object-fit: contain; image-rendering: pixelated; background: #07090d; border-radius: 8px; }
 .start b { padding-right: 34px; font-weight: 600; font-size: .93rem; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; } .start small { color: var(--leise); }
 h3 { margin: 6px 0 -4px; font-size: 1rem; } h3 small { color: var(--leise); font-weight: 400; } .gruppe { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.symbol { display: grid; place-items: center; font-size: 2.4rem; image-rendering: auto; }
+.symbol { display: grid; place-items: center; font-size: .85rem; color: var(--leise); }
 .herz { position: absolute; right: 2px; bottom: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--leise); background: none; border: 0; }
 .herz svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; } .herz[aria-pressed=true] { color: #f472b6; } .herz[aria-pressed=true] svg { fill: currentColor; }
 p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 46px; padding: 0 22px; background: var(--panel); border: 1px solid var(--rand); border-radius: 10px; }
@@ -62,7 +81,7 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
   class Designs extends HTMLElement {
     connectedCallback() {
       if (this._da) return;
-      this._knapp = this.hasAttribute("nur-suche"); // erst nach einer Eingabe etwas zeigen
+      this._knapp = this.hasAttribute("nur-suche"); // erst nach einer Eingabe etwas zeigen, mit „vorschlaege“ vorher Lieblinge und Passendes zur Jahreszeit
       this._da = true;
       this._alle = [];
       this._bilder = {};
@@ -89,7 +108,7 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       const d = await this._befehl({ aktion: "liste" });
       if (!d) return;
       const arten = Object.fromEntries(d.arten.map((a) => [a.id, a.titel]));
-      this._alle = d.designs.map((x) => ({ ...x, such: glatt(`${x.name} ${x.titel} ${arten[x.art] || ""}`) }));
+      this._alle = d.designs.map((x) => ({ ...x, such: glatt(`${x.name} ${x.titel} ${arten[x.art] || ""} ${x.suchworte || ""}`) }));
       this._szenen = (d.szenen || []).map((x) => ({ ...x, such: glatt(`${x.name} ${x.id}`) }));
       this._entwuerfe = (d.entwuerfe || []).map((x) => ({ ...x, such: glatt(x.name) }));
       this._senden = d.senden;
@@ -112,26 +131,26 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
         el("button", { type: "button", textContent: a.titel, "aria-pressed": String(a.id === this._art), onclick: () => { this._art = a.id; this._zahl = SEITE; this._reiter(); this._zeigen(); } })));
     }
     async _zeigen() {
-      const f = this._f, wort = glatt(f.suche.value), passt = sucher(wort), leer = !wort && this._knapp;
-      const alle = leer ? [] : this._alle.filter((x) => wort ? passt(x.such) : !this._art || (this._art === "herz" ? x.herz : x.art === this._art));
-      const sicht = alle.slice(0, this._zahl), eigene = wort ? this._entwuerfe.filter((x) => passt(x.such)).slice(0, SEITE) : [], szenen = wort ? this._szenen.filter((x) => passt(x.such)) : [];
+      const f = this._f, wort = glatt(f.suche.value), g = wort ? finden(wort, this._alle, this._entwuerfe, this._szenen) : null, leer = !wort && this._knapp;
+      const alle = leer ? [] : g ? g.treffer[0] : this._alle.filter((x) => !this._art || (this._art === "herz" ? x.herz : x.art === this._art));
+      const sicht = alle.slice(0, this._zahl), eigene = g ? g.treffer[1].slice(0, SEITE) : [], szenen = g ? g.treffer[2] : [];
       const zahl = alle.length + eigene.length + szenen.length;
       f.arten.hidden = Boolean(wort) || this._knapp;
       f.nichts.hidden = zahl > 0 || leer;
-      f.nichts.textContent = wort ? "Nichts gefunden." : !this._alle.length ? "Es sind noch keine Fan-Designs eingelesen." : "Noch keine Lieblinge. Tippe bei einem Design auf das Herz.";
+      f.nichts.textContent = wort ? "Nichts gefunden." : !this._alle.length ? "Es sind noch keine Designs eingelesen." : "Noch keine Lieblinge. Tippe bei einem Design auf das Herz.";
       f.hinweis.hidden = this._senden || !alle.length;
       f.mehr.hidden = alle.length <= this._zahl;
       f.titel.hidden = !wort || !alle.length;
-      f.titel.replaceChildren("Fan-Designs ", el("small", { textContent: alle.length }));
+      f.titel.replaceChildren(g?.fast ? "Ähnliche Designs " : "Designs ", el("small", { textContent: alle.length }));
       const gruppe = (titel, liste, was, bild) => liste.length ? el("div", { className: "gruppe" }, el("h3", {}, titel + " ", el("small", { textContent: liste.length })), el("div", { className: "feld" }, ...liste.map((x) => {
         const id = was + ":" + x.id, start = el("button", { type: "button", className: "start" + (id === this._laeuft ? " an" : ""), onclick: () => this._starten(x, start, { [was]: x.id }, id) }, bild(x), el("b", { textContent: x.name }));
         return el("div", {}, start);
       }))) : null;
       f.andere.replaceChildren(...[
         gruppe("Eigene Bilder", eigene, "entwurf", (x) => el("canvas", { className: "bild", width: 40, height: 26, "data-id": x.id })),
-        gruppe("Große Szenen", szenen, "szene", (x) => { const e = el("span", { className: "bild symbol", textContent: x.e }); e.style.background = `linear-gradient(135deg, ${x.a}, ${x.b})`; return e; }),
       ].filter(Boolean));
-      f.feld.replaceChildren(...sicht.map((x) => {
+      f.szenen.replaceChildren(...[gruppe("Szenen ohne Vorschau", szenen, "szene", () => el("span", { className: "bild symbol", textContent: "Keine Vorschau" }))].filter(Boolean));
+      const kachel = (x) => {
         const start = el("button", { type: "button", className: "start" + (x.nr === this._laeuft ? " an" : ""), disabled: !this._senden, title: x.titel, onclick: () => this._starten(x, start, { nr: x.nr }, x.nr) },
           el("img", { className: "bild", alt: "", "data-nr": x.nr }), el("b", { textContent: x.name }), el("small", { textContent: x.anzahl > 1 ? "Animation" : "Bild" }));
         const h = el("button", { type: "button", className: "herz", "aria-pressed": String(x.herz), "aria-label": `${x.name} als Liebling`, onclick: async () => {
@@ -140,10 +159,15 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
           x.herz = an;
           h.setAttribute("aria-pressed", String(an));
           this._reiter();
+          if (this._knapp && !this._f.suche.value) this._zeigen();
         } }, herz());
         return el("div", {}, start, h);
-      }));
-      const fehlt = sicht.filter((x) => !(x.nr in this._bilder)).map((x) => x.nr);
+      };
+      f.feld.replaceChildren(...sicht.map(kachel));
+      const tag = new Date().getMonth() * 100 + 100 + new Date().getDate(), vor = leer && this.hasAttribute("vorschlaege"), a = vor && ANLASS.find(([von, bis, art]) => tag >= von && tag <= bis && this._alle.some((x) => x.art === art));
+      const lieb = vor ? this._alle.filter((x) => x.herz).slice(0, 12) : [], passend = a ? this._alle.filter((x) => x.art === a[2] && !x.herz).slice(0, 8) : [];
+      f.vorschlag.replaceChildren(...[["Lieblinge", lieb], [`Passend zu ${a?.[3]}`, passend]].filter(([, l]) => l.length).map(([t, l]) => el("div", { className: "gruppe" }, el("h3", { textContent: t }), el("div", { className: "feld" }, ...l.map(kachel)))));
+      const fehlt = [...sicht, ...lieb, ...passend].filter((x) => !(x.nr in this._bilder)).map((x) => x.nr);
       this._einsetzen();
       const auch = eigene.filter((x) => !(x.id in this._eigen)).map((x) => x.id);
       for (let i = 0; i < fehlt.length || (!i && auch.length); i += SEITE) {
@@ -155,7 +179,7 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       }
     }
     _einsetzen() {
-      for (const b of this._f.feld.querySelectorAll("img:not([src])")) if (this._bilder[b.dataset.nr]) b.src = "data:image/png;base64," + this._bilder[b.dataset.nr];
+      for (const b of this.shadowRoot.querySelectorAll("img:not([src])")) if (this._bilder[b.dataset.nr]) b.src = "data:image/png;base64," + this._bilder[b.dataset.nr];
       for (const c of this._f.andere.querySelectorAll("canvas")) {
         if (!this._eigen[c.dataset.id]) continue;
         const roh = atob(this._eigen[c.dataset.id]), stift = c.getContext("2d"), px = stift.createImageData(40, 26);
@@ -184,12 +208,15 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       f.feld = el("div", { className: "feld" });
       f.titel = el("h3", { hidden: true });
       f.andere = el("div", { className: "gruppe" });
+      f.szenen = el("div", { className: "gruppe" });
+      f.vorschlag = el("div", { className: "gruppe" });
       f.nichts = el("p", { hidden: true });
       f.hinweis = el("p", { hidden: true, textContent: "Das Senden an den Vorhang ist noch nicht eingerichtet. Ansehen und merken geht schon." });
       f.mehr = el("button", { type: "button", className: "mehr", textContent: "Mehr zeigen", hidden: true, onclick: () => { this._zahl += SEITE; this._zeigen(); } });
-      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), el("div", { className: "alles" }, f.meldung, f.suche, f.arten, f.hinweis, f.nichts, f.andere, f.titel, f.feld, f.mehr));
+      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), el("div", { className: "alles" }, f.meldung, f.suche, f.arten, f.hinweis, f.nichts, f.andere, f.titel, f.feld, f.mehr, f.szenen, f.vorschlag));
     }
   }
+  Object.assign(Designs, { finden, glatt }); // dieselbe Suche für Events und Abläufe
   customElements.define("kira-designs", Designs);
 
   // Karte für das Dashboard in Home Assistant

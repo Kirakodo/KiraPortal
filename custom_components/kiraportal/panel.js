@@ -23,6 +23,7 @@ const SEITE = {
   raeume: ["mdi:thermometer", "Temperatur und Luftfeuchte"],
   kalender: ["mdi:calendar", "Termine der nächsten 14 Tage"],
   listen: ["mdi:format-list-checks", "Einkauf und Aufgaben"],
+  gesundheit: ["mdi:heart-pulse", "Tabletten, Messwerte, Tagebuch"],
   vorhang: ["mdi:curtains", "An/aus, Helligkeit und Szenen, mit Vorschau"],
 };
 // Zeichen für eigene Unterseiten, die Namen kennt auch das Portal
@@ -36,6 +37,7 @@ const BAUSTEINE = {
   text: ["mdi:text", "Text"], bild: ["mdi:image-outline", "Bild"], link: ["mdi:link-variant", "Link"],
   werte: ["mdi:gauge", "Werte"], karte: ["mdi:map-outline", "Karte"], kamera: ["mdi:video-outline", "Kamera"],
 };
+const MEINE = new URL(import.meta.url).searchParams.get("v");
 const REITER = { uebersicht: "Übersicht", seiten: "Seiten", eigene: "Eigene Seiten", live: "Live-Seiten", benutzer: "Benutzer", einstellungen: "Einstellungen" };
 
 class KiraPortalPanel extends HTMLElement {
@@ -125,7 +127,7 @@ class KiraPortalPanel extends HTMLElement {
       :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
       .feld:not(.nah) { font-size: 14px; color: var(--secondary-text-color); }
       label.feld, div.feld:not(.nah) { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--secondary-text-color); }
-      .feld input { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; width: 100%; }
+      .feld input, .feld select { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--primary-text-color); background: var(--primary-background-color); border: 1px solid var(--divider-color); border-radius: 8px; width: 100%; }
       .knopf { min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
       .knopf.leicht { background: none; color: var(--primary-color); padding: 0 8px; }
     </style>
@@ -157,7 +159,7 @@ class KiraPortalPanel extends HTMLElement {
     auf.href = e.adresse ? `https://${e.adresse}/` : `${d.https ? "https" : "http"}://${location.hostname}:${e.port}/`;
     const oben = this.shadowRoot.activeElement?.getAttribute("aria-label");
     this._main.replaceChildren(...[fehler ? el("section", {}, el("p", { className: "fehler", role: "alert", textContent: fehler })) : null,
-      this._reiter(), ...this._inhalt()].filter(Boolean));
+      this._neues(), this._reiter(), ...this._inhalt()].filter(Boolean));
     if (oben) [...this._main.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === oben)?.focus();
   }
 
@@ -166,10 +168,17 @@ class KiraPortalPanel extends HTMLElement {
       el("button", { type: "button", textContent: titel, "aria-label": titel, "aria-current": id === this._wo ? "page" : "false", onclick: () => { this._wo = id; this._malen(); } })));
   }
 
+  /** Nach einem Update ohne Neustart zeigt ein offener Tab noch die alte Oberfläche. */
+  _neues() {
+    const { version, wartet } = this._d, alt = MEINE && version && MEINE !== version;
+    if (!alt && !wartet) return null;
+    return el("section", { className: "zeile", role: "status" }, el("p", { style: "margin:0", textContent: alt ? `KiraPortal ${version} ist da. Diese Seite zeigt noch die alte Oberfläche.` : wartet }),
+      alt ? el("button", { type: "button", className: "knopf", textContent: "Seite neu laden", onclick: () => location.reload() }) : null);
+  }
   _inhalt() {
     return {
       uebersicht: () => [this._portal(), this._stand(), this._anmeldungen()],
-      seiten: () => [this._seiten(), this._ordnung(), this._apps()],
+      seiten: () => [this._seiten(), this._ordnung(), this._apps(), this._todo()].filter(Boolean),
       eigene: () => this._entwurf ? [this._editorFeld] : [this._unterseiten()],
       live: () => [this._live()],
       benutzer: () => [this._neuerBenutzer(), this._leute(true), this._leute(false)].filter(Boolean),
@@ -180,7 +189,7 @@ class KiraPortalPanel extends HTMLElement {
   _stand() {
     const d = this._d, a = d.einst.adresse, z = d.zertifikat, tage = z.bis ? Math.floor((z.bis - d.jetzt) / 86400) : 0;
     const zeile = (titel, wert, art = "") => el("div", { className: "zeile" }, el("span", { textContent: titel }), el("span", { className: "wert " + art }, wert));
-    const an = d.benutzer.filter((b) => b.an && !b.hinweis).length, geraete = d.benutzer.reduce((n, b) => n + b.angemeldet, 0);
+    const an = d.benutzer.filter((b) => b.an && !b.hinweis && !b.zu).length, geraete = d.benutzer.reduce((n, b) => n + b.angemeldet, 0);
     return el("section", {}, el("h2", { textContent: "Zustand" }),
       zeile("Adresse", a ? el("a", { href: `https://${a}`, target: "_blank", rel: "noopener", textContent: a }) : "Unter Einstellungen eintragen"),
       a && d.ziel ? zeile("Eintrag im Internet", d.ziel === "ja" ? "Zeigt auf dieses Gerät" : "Zeigt nicht auf dieses Gerät", d.ziel === "ja" ? "gut" : "fehler") : null,
@@ -273,6 +282,7 @@ class KiraPortalPanel extends HTMLElement {
         s.append(el("p", { className: f ? "fehler" : "", textContent: f || "Öffnet Grocy im Portal. Wer die Seite sieht, kann dort alles, was sein Grocy-Benutzer darf." }));
       }
       if (x.an && x.id === "vorhang") s.append(el("p", { textContent: "Wer die Seite sieht, kann den Lichtvorhang auch schalten. Die Szenen kommen aus dem Dashboard „licht-vorhang“." }));
+      if (x.an && x.id === "gesundheit") s.append(el("p", { textContent: "Kommt aus Gesundheit+. Jeder sieht und ändert nur die Person, die dort mit seinem Benutzer verknüpft ist." }));
       const quellen = d.quellen[x.id];
       if (!x.an || !quellen) continue;
       const wahl = e.quellen[x.id] || [];
@@ -282,6 +292,26 @@ class KiraPortalPanel extends HTMLElement {
         quellen.length ? null : el("p", { textContent: "Dafür gibt es in Home Assistant noch nichts." })));
     }
     return s;
+  }
+
+  /** Betrifft die To-do-Seite von Home Assistant, nicht das Portal. Ausgeblendet heißt nur: dort nicht zu sehen. */
+  _todo() {
+    const h = this._hass, listen = Object.keys(h.states).filter((i) => i.startsWith("todo.") && h.entities[i])
+      .map((i) => ({ i, name: h.states[i].attributes.friendly_name || i, google: h.entities[i].platform === "google_tasks" })).sort((a, b) => a.name.localeCompare(b.name, "de"));
+    if (!listen.length) return null;
+    const stellen = async (ev, i) => {
+      try {
+        await h.callWS({ type: "config/entity_registry/update", entity_id: i, hidden_by: ev.target.checked ? null : "user" });
+      } catch (e) {
+        ev.target.checked = !ev.target.checked;
+        this._malen("Nicht gespeichert: " + (e.message || e.code || "keine Verbindung"));
+      }
+    };
+    return el("section", {}, el("h2", { textContent: "To-do-Seite in Home Assistant" }),
+      el("p", { textContent: "Welche Listen dort zu sehen sind. Ausgeblendete Listen laufen weiter, auch der Abgleich mit Grocy, Jarvis und die Seiten im Portal." }),
+      ...listen.map((x) => el("div", { className: "zeile" },
+        el("span", {}, x.name, el("small", { textContent: x.google ? "Google Tasks" : x.i === "todo.einkaufsliste" ? "Grocy" : "" })),
+        schalter(!h.entities[x.i].hidden, `To-do-Liste ${x.name}`, (ev) => stellen(ev, x.i)))));
   }
 
   _apps() {
@@ -456,13 +486,13 @@ class KiraPortalPanel extends HTMLElement {
   }
 
   _leute(eigen) {
-    const d = this._d, offen = d.ordnung, liste = d.benutzer.filter((b) => b.eigen === eigen);
+    const d = this._d, offen = d.ordnung, da = new Set(d.benutzer.map((b) => b.id)), liste = d.benutzer.filter((b) => b.eigen === eigen && !(b.zu && da.has(b.zu))); // Zusammengefasste stehen bei ihrem Login
     if (eigen && !liste.length) return null;
     const s = el("section", {}, el("h2", { textContent: eigen ? "Nur fürs Portal" : "Aus Home Assistant" }),
       el("p", { textContent: eigen ? "Schalter aus: Der Benutzer ist gesperrt, bleibt aber gespeichert." : "Alle, die sich in Home Assistant anmelden dürfen. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
     // Wer sich nicht anmelden darf, steht nur auf Wunsch in der Liste
     // oder wer von Hand ausgeblendet ist. Wer Zugang zum Portal hat, bleibt immer sichtbar
-    const versteckt = d.einst.ausgeblendet, istWeg = (b) => !!b.hinweis || (!b.an && versteckt.includes(b.id)), weg = liste.filter(istWeg);
+    const versteckt = d.einst.ausgeblendet, istWeg = (b) => (!!b.hinweis && !b.zu) || (!b.an && versteckt.includes(b.id)), weg = liste.filter(istWeg);
     for (const b of this._alleZeigen ? liste : liste.filter((b) => !istWeg(b))) {
       const senden = (neu) => this._ruf("benutzer", { user: b.id, neu: { an: b.an, seiten: b.seiten, geraete: b.geraete, ...neu } });
       const wahl = (feld, x) => el("div", { className: "zeile" }, el("span", { textContent: x.titel || x.name }),
@@ -471,7 +501,10 @@ class KiraPortalPanel extends HTMLElement {
       const p = el("div", { className: "person" }, el("div", { className: "zeile" }, el("span", {}, el("b", { textContent: b.name }),
         b.login ? el("small", { textContent: `Benutzername: ${b.login}${b.alias.length ? ` · Alias: ${b.alias.join(", ")}` : ""}` }) : null),
         schalter(b.an && !b.hinweis, `${b.name}: Zugang`, (ev) => senden({ an: ev.target.checked }), !!b.hinweis)));
-      if (b.hinweis) p.append(el("p", { textContent: b.hinweis }));
+      for (const x of d.benutzer.filter((x) => x.zu && x.zu === b.id)) p.append(el("div", { className: "zeile" }, el("span", {}, `Zusammengefasst mit ${x.name}`, el("small", { textContent: `Der Name „${x.login}“ geht auch, mit dem Passwort von ${b.name}` })),
+        el("button", { type: "button", className: "knopf leicht", textContent: "Trennen", "aria-label": `${b.name} und ${x.name} trennen`, onclick: () => this._ruf("zusammenfassen", { user: x.id, zu: "" }) })));
+      if (b.zu) p.append(el("p", { textContent: "War mit einem Benutzer zusammengefasst, den es nicht mehr gibt." }), el("button", { type: "button", className: "knopf leicht", textContent: "Trennen", onclick: () => this._ruf("zusammenfassen", { user: b.id, zu: "" }) }));
+      else if (b.hinweis) p.append(el("p", { textContent: b.hinweis }));
       else if (!b.an) {
         const da = versteckt.includes(b.id);
         p.append(el("button", { type: "button", className: "knopf leicht", textContent: da ? "Einblenden" : "Ausblenden", "aria-label": `${b.name} ${da ? "einblenden" : "ausblenden"}`,
@@ -486,6 +519,7 @@ class KiraPortalPanel extends HTMLElement {
           el("h3", { textContent: "Geräte" }), ...d.geraete.map((x) => wahl("geraete", x)));
         if (!d.geraete.length) g.append(el("p", { textContent: "Noch keine ThinkKira-Geräte in Home Assistant." }));
         g.append(el("label", { className: "feld" }, "Aliasnamen", alias, el("span", { textContent: "Damit geht die Anmeldung auch, mit demselben Passwort. Mehrere mit Komma trennen." })));
+        g.append(...this._zusammen(b));
         if (b.angemeldet) g.append(el("div", { className: "zeile" }, el("span", { textContent: `Angemeldet auf ${b.angemeldet} ${b.angemeldet === 1 ? "Gerät" : "Geräten"}` }),
           el("button", { type: "button", className: "knopf leicht", textContent: "Überall abmelden", onclick: () => this._ruf("abmelden", { user: b.id }) })));
         p.append(g);
@@ -496,6 +530,22 @@ class KiraPortalPanel extends HTMLElement {
     if (weg.length) s.append(el("button", { type: "button", className: "knopf leicht", textContent: this._alleZeigen ? "Weniger anzeigen" : `Ausgeblendete anzeigen (${weg.length})`,
       onclick: () => { this._alleZeigen = !this._alleZeigen; this._malen(); } }));
     return s;
+  }
+
+  // Zwei Benutzer, ein Login: Wer hier dazukommt, verliert im Portal sein eigenes Passwort
+  _zusammen(b) {
+    const d = this._d, mit = d.benutzer.filter((x) => x.id && x.id !== b.id && !x.zu && !x.hinweis && !d.benutzer.some((y) => y.zu === x.id));
+    if (!mit.length) return [];
+    const wahl = el("select", { "aria-label": `${b.name}: zusammenfassen mit` }, el("option", { value: "", textContent: "Benutzer auswählen" }), ...mit.map((x) => el("option", { value: x.id, textContent: x.login && x.login !== x.name ? `${x.name} (${x.login})` : x.name })));
+    const text = el("p", { hidden: true }), feld = el("div", { hidden: true });
+    wahl.onchange = () => {
+      const x = mit.find((y) => y.id === wahl.value);
+      text.hidden = feld.hidden = !x;
+      if (!x) return;
+      text.textContent = `Danach gibt es im Portal nur noch den Login von ${b.name}. Der Name „${x.login}“ geht weiter, aber mit dem Passwort von ${b.name}. ${b.name} sieht dann auch alles, was ${x.name} sehen darf. In Home Assistant ändert sich nichts.`;
+      feld.replaceChildren(this._sicher(`Mit ${x.name} zusammenfassen`, () => this._ruf("zusammenfassen", { user: x.id, zu: b.id })));
+    };
+    return [el("label", { className: "feld" }, "Mit einem anderen Benutzer zusammenfassen", wahl), text, feld];
   }
 
   // Jede Karte speichert nur ihre eigenen Felder. Halb Ausgefülltes bleibt stehen, wenn sich nebenan etwas ändert

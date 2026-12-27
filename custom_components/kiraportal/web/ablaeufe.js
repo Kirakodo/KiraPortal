@@ -16,17 +16,17 @@
     text: ["Text", () => text("Hallo")], countdown: ["Countdown", () => ({ typ: "countdown", ziel: "00:00", farbe: GOLD, danach: "{jahr}" })],
     effekt: ["Animation", () => effekt("feuerwerk", 60)], uhr: ["Uhrzeit", () => ({ typ: "uhr", farbe: GOLD, hinter: "", sek: 300 })],
     tage: ["Tage zählen", () => ({ typ: "tage", ziel: naechster(12, 24), text: "bis Weihnachten", farbe: GOLD, hinter: "schnee", sek: 60 })], wetter: ["Wetter", () => ({ typ: "wetter", sek: 60 })],
-    entwurf: ["Eigenes Bild", (d) => ({ typ: "entwurf", entwurf: d.entwuerfe[0]?.id || "", sek: 60 })], design: ["Fan-Design", (d) => ({ typ: "design", nr: d.designs[0]?.id || "", sek: 60 })],
-    szene: ["Große Szene", (d) => ({ typ: "szene", szene: d.szenen[0]?.id || "", sek: 60 })], zufall: ["Zufälliger Liebling", () => ({ typ: "zufall", sek: 300 })], aus: ["Ausschalten", () => ({ typ: "aus" })],
+    entwurf: ["Eigenes Bild", (d) => ({ typ: "entwurf", entwurf: d.entwuerfe[0]?.id || "", sek: 60 })], design: ["Design", (d) => ({ typ: "design", nr: d.designs[0]?.id || "", sek: 60 })],
+    szene: ["Szene ohne Vorschau", (d) => ({ typ: "szene", szene: d.szenen[0]?.id || "", sek: 60 })], zufall: ["Zufälliger Liebling", () => ({ typ: "zufall", sek: 300 })], aus: ["Ausschalten", () => ({ typ: "aus" })],
   };
   const QUELLE = { entwurf: "entwuerfe", design: "designs", szene: "szenen" };
   const FELD = { entwurf: "entwurf", design: "nr", szene: "szene" };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const heute = () => iso(new Date());
   function naechster(monat, tag) { const d = new Date(), z = new Date(d.getFullYear(), monat - 1, tag); if (iso(z) < iso(d)) z.setFullYear(z.getFullYear() + 1); return iso(z); }
-  const aus = { an: false, art: "einmal", datum: "", uhr: "20:00", tage: [] };
+  const aus = { an: false, art: "einmal", datum: "", uhr: "20:00", tage: [], trotz: false };
   const VORLAGEN = [
-    ["🎆", "Silvester", "Countdown bis Mitternacht, Feuerwerk und die neue Jahreszahl", () => ({ name: "Silvester", plan: { an: true, art: "einmal", datum: naechster(12, 31), uhr: "23:30", tage: [] }, schritte: [text("Guten Rutsch", { hinter: "sterne", sek: 300 }),
+    ["🎆", "Silvester", "Countdown bis Mitternacht, Feuerwerk und die neue Jahreszahl", () => ({ name: "Silvester", plan: { an: true, art: "einmal", datum: naechster(12, 31), uhr: "23:30", tage: [], trotz: true }, schritte: [text("Guten Rutsch", { hinter: "sterne", sek: 300 }),
       { typ: "countdown", ziel: "00:00", farbe: GOLD, danach: "{jahr}" }, effekt("feuerwerk", 120), text("{jahr}", { farbe: WEISS, hinter: "feuerwerk", sek: 600 }), text("Frohes neues Jahr", { hinter: "konfetti", lauf: true, sek: 600 }), text("{jahr}", { hinter: "goldregen", sek: 3600 }), { typ: "aus" }] })],
     ["🎂", "Geburtstag", "Glückwunsch mit Konfetti, Herzen und Feuerwerk", () => ({ name: "Geburtstag", wiederholen: true, schritte: [text("Happy Birthday", { hinter: "konfetti", farbe: WEISS }), effekt("feuerwerk", 45), text("Alles Gute", { farbe: "#ff5096", hinter: "herzen" }), effekt("konfetti", 45)] })],
     ["🎄", "Advent", "Tage bis Weihnachten, Schnee und die Uhr", () => ({ name: "Advent", wiederholen: true, plan: { ...aus, art: "taeglich", uhr: "17:00" }, schritte: [{ typ: "tage", ziel: naechster(12, 24), text: "bis Weihnachten", farbe: "#ff3c28", hinter: "schnee", sek: 120 }, effekt("schnee", 300), { typ: "uhr", farbe: GOLD, hinter: "schnee", sek: 300 }] })],
@@ -35,7 +35,7 @@
     ["🪩", "Party", "Bunte Animationen im Wechsel", () => ({ name: "Party", wiederholen: true, schritte: [effekt("regenbogen", 120), text("Party", { farbe: WEISS, hinter: "konfetti" }), effekt("feuerwerk", 120), effekt("konfetti", 120)] })],
     ["💌", "Liebesgruß", "Dein Text vor schwebenden Herzen", () => ({ name: "Liebesgruß", schritte: [effekt("herzen", 30), text("Ich ❤ dich", { farbe: "#ff3c64", hinter: "herzen", sek: 600 })] })],
     ["🌙", "Gute Nacht", "Sternenhimmel, danach geht der Vorhang aus", () => ({ name: "Gute Nacht", plan: { ...aus, art: "taeglich", uhr: "22:30" }, schritte: [text("Gute Nacht", { farbe: "#9bbcff", hinter: "sterne" }), effekt("sterne", 1800), { typ: "aus" }] })],
-    ["🔔", "Durchsage", "Laufschrift, zum Beispiel „Essen ist fertig“", () => ({ name: "Essen ist fertig", schritte: [text("Essen ist fertig", { lauf: true, sek: 120 }), { typ: "aus" }] })],
+    ["🔔", "Durchsage", "Wort für Wort, zum Beispiel „Essen ist fertig“", () => ({ name: "Essen ist fertig", schritte: [text("Essen ist fertig", { lauf: true, sek: 120 }), { typ: "aus" }] })],
     ["➕", "Leer beginnen", "Alles selbst zusammenstellen", () => ({ name: "", schritte: [] })],
   ];
   const DAUERN = [30, 60, 120, 300, 600, 1800, 3600, 7200, 14400];
@@ -51,13 +51,13 @@ button, input, select { font: inherit; color: inherit; } button { cursor: pointe
 input:not([type=checkbox]):not([type=color]), select { width: 100%; min-width: 0; min-height: 46px; padding: 0 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
 input[type=color] { width: 100%; min-width: 56px; height: 46px; padding: 4px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--tuerkis); }
-label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .88rem; } label.ja { display: flex; align-items: center; gap: 10px; min-height: 44px; color: inherit; font-size: 1rem; }
+.suchwahl { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; color: var(--leise); font-size: .88rem; } label.ja { display: flex; align-items: center; gap: 10px; min-height: 44px; color: inherit; font-size: 1rem; }
 .kasten { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 14px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .kasten.lauf { border-color: var(--tuerkis); }
 .reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .reihe > .weit { flex: 1; min-width: 140px; }
 .knopf { min-height: 44px; padding: 0 16px; white-space: nowrap; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .knopf:hover:enabled { border-color: var(--blau); }
 .knopf.haupt { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; } .knopf.rund { width: 44px; padding: 0; } .knopf.weg { color: #fca5a5; }
 .vorlagen { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.vorlage { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; padding: 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .vorlage:hover { border-color: var(--blau); }
+.vorlage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .vorlage:hover { border-color: var(--blau); }
 .vorlage span { grid-row: span 2; font-size: 1.7rem; } .vorlage b { align-self: end; } .vorlage small { align-self: start; line-height: 1.3; }
 .schritt { display: grid; gap: 12px; grid-template-columns: 150px minmax(0, 1fr); align-items: start; } .schritt canvas, .gross canvas { display: block; width: 100%; background: #07090d; border: 1px solid var(--rand); border-radius: 8px; }
 .kopf { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; } .kopf h3 { flex: 1; } .kopf .nr { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--tuerkis); color: #0e1116; font-weight: 700; font-size: .9rem; }
@@ -103,7 +103,7 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
     // ----- Übersicht
     _planText(a) {
       const p = a.plan, z = a.naechster ? ` · nächstes Mal ${wann(a.naechster)}` : "";
-      return !p.an ? "Startet nur von Hand" : (p.art === "taeglich" ? (p.tage.length && p.tage.length < 7 ? "An ausgewählten Tagen" : "Jeden Tag") : p.art === "jaehrlich" ? "Jedes Jahr" : "Einmal") + z;
+      return !p.an ? "Startet nur von Hand" : (p.art === "taeglich" ? (p.tage.length && p.tage.length < 7 ? "An ausgewählten Tagen" : "Jeden Tag") : p.art === "jaehrlich" ? "Jedes Jahr" : "Einmal") + (p.trotz ? ", auch gegen den Zeitplan" : "") + z;
     }
     _liste() {
       const d = this._d, f = this._f;
@@ -176,20 +176,32 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
       e.value = s[k];
       return e;
     }
+    /** Auswahl mit Suche darüber, für die vielen Designs. */
+    _suchwahl(s, k, liste, name) {
+      const wahl = this._wahl(s, k, liste.map((x) => [x.id, x.name]), name), Suche = customElements.get("kira-designs");
+      if (liste.length < 13 || !Suche?.finden) return wahl;
+      const alle = [...wahl.options], such = liste.map((x) => ({ id: x.id, name: x.name, such: Suche.glatt(`${x.name} ${x.such || ""}`) }));
+      const suche = el("input", { type: "search", placeholder: "Suchen, zum Beispiel Hase", "aria-label": name + " suchen", oninput: () => {
+        const w = Suche.glatt(suche.value), g = w ? Suche.finden(w, such) : null, t = g?.treffer[0];
+        wahl.replaceChildren(...(t ? [...(t.some((x) => x.id === s[k]) ? [] : [el("option", { value: s[k], textContent: !t.length ? "Nichts gefunden" : `${t.length} ${g.fast ? "ähnliche" : "Treffer"}, hier auswählen` })]), ...t.map((x) => el("option", { value: x.id, textContent: x.name }))] : alle));
+        wahl.value = s[k];
+      } });
+      return el("div", { className: "suchwahl" }, suche, wahl);
+    }
     _eingabe(s, k, w) { const e = el("input", { ...w, value: s[k], oninput: () => { s[k] = e.value; this._vorschauBald(); } }); return e; }
     _schritt(s, i) {
       const a = this._a, d = this._d, letzter = i === a.schritte.length - 1, felder = [];
       const hinter = () => this._feld("Hintergrund", this._wahl(s, "hinter", [["", "Keiner"], ...d.effekte.map((e) => [e.id, e.titel])], "Hintergrund"));
       const farbe = () => this._feld("Farbe", this._eingabe(s, "farbe", { type: "color" }));
       if (s.typ === "text") felder.push(this._feld("Text", this._eingabe(s, "text", { type: "text", maxLength: 60 }), true), farbe(), hinter(),
-        el("label", { className: "ja" }, el("input", { type: "checkbox", checked: s.lauf, onchange: (e) => { s.lauf = e.target.checked; this._vorschauBald(); } }), "Durchlaufen"), el("small", { className: "ganz", textContent: "{jahr}, {datum} und {uhr} werden beim Abspielen ersetzt." }));
+        el("label", { className: "ja" }, el("input", { type: "checkbox", checked: s.lauf, onchange: (e) => { s.lauf = e.target.checked; this._vorschauBald(); } }), "Wort für Wort"), el("small", { className: "ganz", textContent: "{jahr}, {datum} und {uhr} werden beim Abspielen ersetzt." }));
       if (s.typ === "countdown") felder.push(this._feld("Bis um", this._eingabe(s, "ziel", { type: "time" })), farbe(), this._feld("Bei null zeigen", this._eingabe(s, "danach", { type: "text", maxLength: 20 }), true), el("small", { className: "ganz", textContent: "Zählt bis zur Uhrzeit, die letzten Sekunden groß. Danach geht es mit dem nächsten Schritt weiter." }));
       if (s.typ === "effekt") felder.push(this._feld("Animation", this._wahl(s, "effekt", d.effekte.map((e) => [e.id, e.titel]), "Animation")));
       if (s.typ === "uhr") felder.push(farbe(), hinter());
       if (s.typ === "tage") felder.push(this._feld("Bis zum", this._eingabe(s, "ziel", { type: "date" })), this._feld("Text dahinter", this._eingabe(s, "text", { type: "text", maxLength: 20 })), farbe(), hinter());
       if (s.typ === "wetter") felder.push(el("small", { className: "ganz", textContent: "Zeigt die Temperatur draußen, dazu Regen, Schnee oder Sterne." }));
-      if (s.typ === "zufall") felder.push(el("small", { className: "ganz", textContent: "Nimmt eine deiner Szenen oder Fan-Designs mit Herz." }));
-      if (QUELLE[s.typ]) felder.push(this._feld(TYPEN[s.typ][0], this._wahl(s, FELD[s.typ], d[QUELLE[s.typ]].map((x) => [x.id, x.name]), TYPEN[s.typ][0]), true));
+      if (s.typ === "zufall") felder.push(el("small", { className: "ganz", textContent: "Nimmt eine deiner Szenen oder Designs mit Herz." }));
+      if (QUELLE[s.typ]) felder.push(this._feld(TYPEN[s.typ][0], this._suchwahl(s, FELD[s.typ], d[QUELLE[s.typ]], TYPEN[s.typ][0]), true));
       if ("sek" in s) felder.push(this._feld("Dauer", this._wahl(s, "sek", [...new Set([...DAUERN, ...(s.sek ? [s.sek] : [])])].sort((x, y) => x - y).map((x) => [x, lang(x)]).concat(letzter && !a.wiederholen || !s.sek ? [[0, "Bleibt stehen"]] : []), "Dauer")));
       const ruecken = (n) => { [a.schritte[i], a.schritte[i + n]] = [a.schritte[i + n], a.schritte[i]]; [this._filme[i], this._filme[i + n]] = [this._filme[i + n], this._filme[i]]; this._neu(); this._vorschauBald(); };
       const bild = leinwand(`Vorschau Schritt ${i + 1}`);
@@ -208,6 +220,8 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
         plan.replaceChildren(el("label", { className: "ja" }, el("input", { type: "checkbox", checked: p.an, onchange: (e) => { p.an = e.target.checked; if (p.an && !p.datum) p.datum = heute(); planen(); this._vorschauBald(); } }), "Von selbst starten"),
           ...(p.an ? [el("div", { className: "felder" }, this._feld("Wie oft", art), p.art === "taeglich" ? null : this._feld("Am", this._eingabe(p, "datum", { type: "date" })), this._feld("Um", this._eingabe(p, "uhr", { type: "time" }))),
             p.art === "taeglich" ? el("div", { className: "tage", role: "group", "aria-label": "Wochentage" }, ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((t, n) => { const an = !p.tage.length || p.tage.includes(n); return el("button", { type: "button", textContent: t, "aria-pressed": String(an), onclick: () => { let x = p.tage.length ? p.tage : [0, 1, 2, 3, 4, 5, 6]; x = x.includes(n) ? x.filter((y) => y !== n) : [...x, n]; p.tage = x.length === 7 || !x.length ? [] : x; planen(); } }); })) : null,
+            el("label", { className: "ja" }, el("input", { type: "checkbox", checked: !!p.trotz, onchange: (e) => { p.trotz = e.target.checked; planen(); } }), "Zeitplan ignorieren"),
+            el("p", { textContent: p.trotz ? "Ja: Startet immer und bleibt an, auch wenn der Vorhang laut Zeitplan aus sein soll." : "Nein: Startet nur, wenn der Vorhang laut Zeitplan an ist, und endet, wenn der Zeitplan ihn ausschaltet." }),
             el("p", { textContent: "Läuft in Home Assistant, dein Handy oder PC muss nicht an sein." })].filter(Boolean) : [el("p", { textContent: "Startet nur, wenn du auf „Jetzt starten“ drückst." })]));
       };
       planen();
@@ -289,5 +303,5 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
     getGridOptions() { return { columns: "full" }; }
   }
   customElements.define("kiraportal-ablaeufe", Karte);
-  (window.customCards = window.customCards || []).push({ type: "kiraportal-ablaeufe", name: "KiraPortal Abläufe", description: "Countdown, Uhr, Laufschrift und Animationen für den Lichtvorhang" });
+  (window.customCards = window.customCards || []).push({ type: "kiraportal-ablaeufe", name: "KiraPortal Abläufe", description: "Countdown, Uhr, Text und Animationen für den Lichtvorhang" });
 })();

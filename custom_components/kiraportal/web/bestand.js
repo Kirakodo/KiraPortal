@@ -1,4 +1,4 @@
-// Bestandsliste: Vorräte und Einkaufsliste aus Grocy.
+// Bestandsliste: Vorräte und Einkaufsliste aus Grocy. Scannen, Rezepte und Stammdaten stehen in bestand-mehr.js
 // Läuft im Portal und als Karte „custom:kiraportal-bestand“ in Home Assistant. Beide geben nur an, wohin die Befehle gehen (api).
 (() => {
   if (customElements.get("kira-bestand")) return;
@@ -16,7 +16,7 @@
 * { box-sizing: border-box; } [hidden] { display: none !important; } h2, p { margin: 0; } ul { list-style: none; padding: 0; }
 button, input { font: inherit; color: inherit; } button { white-space: nowrap; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--tuerkis); outline-offset: 2px; }
-label { display: grid; gap: 6px; color: var(--leise); font-size: .9rem; }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; color: var(--leise); font-size: .9rem; }
 input { width: 100%; min-height: 48px; padding: 0 14px; font-size: 1rem; color: var(--text); background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
 input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(59,130,246,.3); }
 .haupt { min-height: 48px; padding: 0 16px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 600; } .haupt:hover { background: #1d4ed8; }
@@ -24,7 +24,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .leer { padding: 32px 16px; text-align: center; color: var(--leise); }
 .fehler { padding: 10px 14px; color: #fecaca; background: #3b1d1d; border: 1px solid var(--rot); border-radius: 10px; }
 .anaus { display: flex; padding: 4px; gap: 4px; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; }
-.anaus button { flex: 1; min-height: 46px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--leise); font-weight: 600; }
+.anaus button { flex: 1 1 auto; min-height: 46px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--leise); font-weight: 600; }
 .bestand { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .bestand .ganz { justify-self: center; margin-top: 8px; color: var(--leise); }
 .bestand .anaus button[aria-pressed=true] { background: var(--tuerkis); color: #0e1116; }
@@ -41,7 +41,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .bestandfeld section > .leicht { margin-top: 12px; }
 .bestandfeld li + li { border-top: 1px solid #222a36; }
 .produkt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.wer { display: grid; gap: 2px; min-height: 64px; align-content: center; padding: 10px 8px 10px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
+.wer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-height: 64px; align-content: center; padding: 10px 8px 10px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
 .wer:focus-visible, .haken:focus-visible { outline-offset: -3px; }
 .wer b { font-weight: 600; overflow-wrap: anywhere; }
 .wer small { color: var(--leise); }
@@ -55,7 +55,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .stufen button { width: 46px; height: 46px; padding: 0; font-size: 1.4rem; line-height: 1; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; }
 .stufen button:hover:enabled { border-color: var(--tuerkis); }
 .bestand button:disabled { opacity: .35; cursor: default; }
-.mehr { grid-column: 1 / -1; display: grid; gap: 12px; padding: 4px 16px 16px; color: var(--leise); }
+.mehr { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 16px; color: var(--leise); }
 .zwei > * { min-width: 0; }
 .zwei input { min-width: 0; padding: 0 10px; }
 @media (min-width: 761px) { .chips { flex-wrap: wrap; } }
@@ -64,6 +64,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .knoepfe .leicht { color: var(--text); background: var(--tief); }
 .zettel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .zettel .haupt { padding: 0 16px; }
+.einkauf li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .punktmehr { margin-right: 12px; } .abstand { margin-top: 12px; }
 .haken { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 8px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
 .haken span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .haken span small { display: block; color: var(--leise); }
@@ -73,16 +74,21 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .haken[aria-checked=true] i::after { content: ""; width: 7px; height: 13px; margin-top: -3px; border: solid #0e1116; border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .haken[aria-checked=true] span { color: var(--leise); text-decoration: line-through; }
 .bestandtoast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; background: #1a2331; border: 1px solid var(--tuerkis); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.bestand, .bestandtoast, dialog { overflow-wrap: anywhere; } @media (max-width: 350px) { .anaus button { font-size: .88rem; padding: 0 2px; } }
 .bestandtoast button { min-height: 40px; padding: 0 12px; font-weight: 600; color: var(--tuerkis); background: transparent; border: 0; }
 `;
 
   function bauen(wirt, main) {
     const meldung = el("p", { className: "fehler", role: "alert", hidden: true });
     const sagen = (text) => { meldung.textContent = text; meldung.hidden = !text; };
-    let daten = null, tab = "vorrat", filter = "alle", wort = "", offen = 0, stand = "", arbeit = Promise.resolve(), wartet = 0;
-    const suche = el("input", { type: "search", placeholder: "Suchen", "aria-label": "Vorräte durchsuchen", oninput: () => { wort = suche.value.trim().toLowerCase(); malen(); } });
+    const extra = () => window.kiraBestandMehr;
+    let letzterFehler = "", gezeigt = "";
+    let daten = null, tab = "vorrat", filter = "alle", wort = "", offen = 0, seite = "", liste = 1, offenerPunkt = 0, stand = "", arbeit = Promise.resolve(), wartet = 0;
+    const suche = el("input", { type: "search", placeholder: "Suchen", "aria-label": "Vorräte durchsuchen", oninput: () => { wort = suche.value.trim().toLowerCase(); offen = 0; malen(); } });
     const reiter = (id, titel) => el("button", { type: "button", role: "tab", textContent: titel, onclick: () => { tab = id; malen(); } });
-    const vorrat = reiter("vorrat", "Vorrat"), einkauf = reiter("einkauf", "Einkaufsliste");
+    const vorrat = reiter("vorrat", "Vorrat"), einkauf = reiter("einkauf", "Einkauf"), kochen = reiter("rezepte", "Rezepte"), rest = reiter("mehr", "Mehr");
+    const scan = el("button", { type: "button", className: "haupt", textContent: "Scannen", onclick: () => extra()?.scannen(k) }), oben = el("div", { className: "oben" }, suche, scan);
+    const unter = el("div"), breit = el("div", { className: "liste" }); // Rezepte, Stammdaten und Verlauf malen sich selbst
     const filterZeile = el("div", { className: "chips", role: "group", "aria-label": "Filter" }), feld = el("div", { className: "bestandfeld" });
     const neu = el("input", { placeholder: "Etwas aufschreiben", "aria-label": "Auf die Einkaufsliste schreiben", maxLength: 200, enterKeyHint: "done" });
     const zettel = el("form", { className: "zettel", onsubmit: async (e) => {
@@ -91,7 +97,14 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
     } }, neu, el("button", { className: "haupt", textContent: "Aufschreiben" }));
     const toast = el("div", { className: "bestandtoast", role: "status", hidden: true });
     const ganz = el("button", { type: "button", className: "leicht ganz", textContent: "Vollständiges Grocy öffnen", onclick: () => wirt.oeffnen?.() });
-    main.append(el("div", { className: "bestand" }, meldung, el("div", { className: "anaus", role: "tablist" }, vorrat, einkauf), suche, filterZeile, zettel, feld, ganz), toast);
+    const leiste = el("div", { className: "anaus", role: "tablist" }, vorrat, einkauf, kochen, rest), REITER = { vorrat, einkauf, rezepte: kochen, mehr: rest };
+    wirt.ordnen = (ids) => { // Reihenfolge und Auswahl der Reiter. Zuerst offen ist der vorderste
+      const alt = [...leiste.children], neu = ids.length ? ids : Object.keys(REITER);
+      leiste.replaceChildren(...neu.map((id) => REITER[id]).filter(Boolean));
+      if (!daten || !neu.includes(tab)) tab = neu[0];
+      if (daten && alt.some((b, i) => b !== leiste.children[i])) malen();
+    };
+    main.append(el("div", { className: "bestand" }, meldung, leiste, oben, filterZeile, zettel, unter, feld, breit, ganz), toast);
 
     let toastUhr = 0;
     function melden(text, buchung) {
@@ -100,6 +113,10 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
       toast.hidden = false;
       toastUhr = setTimeout(() => { toast.hidden = true; }, buchung ? 7000 : 3000);
     }
+    const grund = (e) => e instanceof TypeError ? "Keine Verbindung. Bitte nochmal versuchen." : e?.message || "Das hat nicht geklappt.";
+    async function holen(befehl) {
+      try { return await wirt.api(befehl); } catch (e) { letzterFehler = grund(e); return null; }
+    }
     // Buchungen laufen nacheinander, damit schnelles Tippen richtig zählt
     function los(befehl, text) {
       wartet++;
@@ -107,11 +124,13 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
         try {
           const d = await wirt.api(befehl);
           sagen("");
+          letzterFehler = "";
           daten = d;
+          stand = "";
           if (text) melden(text, befehl.aktion === "zurueck" ? null : d.buchung);
-          return true;
+          return d;
         } catch (e) {
-          sagen(e instanceof TypeError ? "Keine Verbindung. Bitte nochmal versuchen." : e?.message || "Das hat nicht geklappt.");
+          sagen(letzterFehler = grund(e));
           return false;
         } finally {
           wartet--;
@@ -123,6 +142,12 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
     }
 
     const mit = (n, [eine, viele]) => `${n.toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${n === 1 ? eine : viele}`.trim();
+    const k = { wirt, wurzel: main, daten: () => ({ ...daten, alle: daten.produkte }), los, holen, mit, fehler: () => letzterFehler || "Das hat nicht geklappt.", geld: (n) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" }) };
+    let still = null;
+    wirt.hoeren = (an) => { // Der Handscanner geht auch ohne den Knopf „Scannen“
+      still?.();
+      still = an ? extra()?.tastatur(wirt, (code) => { if (!daten?.produkte) return; if (k.blatt) k.blatt.gelesen(code); else if (!main.querySelector("dialog")) extra().scannen(k, code); }) : null;
+    };
     const tage = (p) => p.bis ? Math.round((datum(p.bis) - datum(daten.heute)) / TAG) : null;
     function frist(p) {
       const n = tage(p);
@@ -151,18 +176,8 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
     }
     // Aufgeklappt: genaue Menge, Datum und was seltener gebraucht wird
     function mehr(p) {
-      const wieviel = el("input", { type: "number", inputMode: "decimal", min: 0, step: "any", value: p.schritt }), bis = el("input", { type: "date", min: daten.heute });
-      const zahlVon = () => { const n = Number(wieviel.value); if (n > 0) return n; wieviel.focus(); return 0; };
-      const tun = (titel, mach, aus) => el("button", { type: "button", className: "leicht", textContent: titel, disabled: !!aus, onclick: () => { const n = zahlVon(); if (n) mach(n); } });
       if (p.nurlesen) return el("p", { className: "mehr", textContent: "Dieses Produkt wird mit Behälter gewogen. Das geht nur in Grocy selbst." });
-      return el("div", { className: "mehr" }, el("div", { className: "zwei" }, el("label", {}, `Menge${p.einheit[1] ? " in " + p.einheit[1] : ""}`, wieviel), el("label", {}, "Neues haltbar bis", bis)),
-        el("div", { className: "knoepfe" },
-          tun("Dazulegen", (n) => los({ aktion: "dazu", id: p.id, menge: n, bis: bis.value }, `${p.name}: ${mit(n, p.einheit)} dazugelegt`)),
-          tun("Verbrauchen", (n) => los({ aktion: "nehmen", id: p.id, menge: n }, `${p.name}: ${mit(n, p.einheit)} verbraucht`), !p.menge),
-          p.auf ? tun("Öffnen", (n) => los({ aktion: "oeffnen", id: p.id, menge: n }, `${p.name}: ${mit(n, p.einheit)} geöffnet`), p.menge <= p.offen) : null,
-          tun("Weggeworfen", (n) => los({ aktion: "nehmen", id: p.id, menge: n, verdorben: true }, `${p.name}: ${mit(n, p.einheit)} weggeworfen`), !p.menge),
-          tun("Auf die Einkaufsliste", (n) => los({ aktion: "einkaufen", id: p.id, menge: n }, `${p.name} steht auf der Einkaufsliste`))),
-        p.gruppe ? el("small", { textContent: p.gruppe }) : null);
+      return el("div", { className: "mehr" }, extra().buchen(k, p, p.menge ? "nehmen" : "dazu"), extra().details(k, p), el("div", { className: "knoepfe" }, p.gruppe ? el("small", { textContent: p.gruppe }) : null));
     }
 
     function vorratMalen() {
@@ -182,27 +197,59 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
     }
     function einkaufMalen() {
       const punkt = (e) => el("li", {}, el("button", { type: "button", className: "haken", role: "checkbox", "aria-checked": e.fertig, onclick: () => { e.fertig = !e.fertig; los({ aktion: "abhaken", id: e.id, fertig: e.fertig }); malen(); } },
-        el("i", { "aria-hidden": "true" }), el("span", {}, e.name, e.notiz ? el("small", { textContent: e.notiz }) : null), e.menge ? el("b", { textContent: mit(e.menge, e.einheit) }) : null));
-      const da = daten.einkauf.filter((e) => !e.fertig), fertig = daten.einkauf.filter((e) => e.fertig);
+        el("i", { "aria-hidden": "true" }), el("span", {}, e.name, e.notiz ? el("small", { textContent: e.notiz }) : null), e.menge ? el("b", { textContent: mit(e.menge, e.einheit) }) : null),
+        el("button", { type: "button", className: "leicht punktmehr", "aria-label": `${e.name} ändern`, textContent: "…", onclick: () => { offenerPunkt = offenerPunkt === e.id ? 0 : e.id; malen(); } }), offenerPunkt === e.id ? aendern(e) : null);
+      const aendern = (e) => {
+        const menge = el("input", { type: "number", inputMode: "decimal", min: 0, step: "any", value: e.menge || 1 }), text = el("input", { maxLength: 200, value: e.produkt ? e.notiz : e.name });
+        return el("form", { className: "mehr", onsubmit: (x) => { x.preventDefault(); offenerPunkt = 0; los({ aktion: "punkt", id: e.id, menge: Number(menge.value) || 1, text: text.value }, "Geändert"); } },
+          el("div", { className: "zwei" }, e.produkt ? el("label", {}, "Menge", menge) : null, el("label", {}, e.produkt ? "Notiz" : "Text", text)), el("div", { className: "knoepfe" }, el("button", { className: "leicht", textContent: "Speichern" }),
+            el("button", { type: "button", className: "leicht", textContent: "Von der Liste streichen", onclick: () => { offenerPunkt = 0; los({ aktion: "streichen", id: e.id }, `${e.name} gestrichen`); } })));
+      };
+      if (!daten.zettel.some((z) => z.id === liste)) liste = daten.zettel[0]?.id || 1;
+      const hier = daten.einkauf.filter((e) => e.zettel === liste), da = hier.filter((e) => !e.fertig), fertig = hier.filter((e) => e.fertig);
+      if (daten.zettel.length > 1) unter.replaceChildren(extra().chips(daten.zettel.map((z) => [z.id, z.name]), liste, (i) => { liste = i; malen(); }));
+      const hol = [[(p) => p.knapp > 0 && !p.liste, "knappes", "Knappes dazu"], [(p) => p.menge && p.bis && tage(p) < 0 && !p.liste, "abgelaufenes", "Abgelaufenes dazu"]].filter(([f]) => daten.produkte.some(f));
       feld.replaceChildren(da.length ? el("ul", { className: "einkauf" }, ...da.map(punkt)) : leer(fertig.length ? "Alles eingekauft." : "Die Einkaufsliste ist leer."),
+        ...(hol.length ? [el("div", { className: "knoepfe" }, ...hol.map(([, was, text]) => el("button", { type: "button", className: "leicht", textContent: text, onclick: () => los({ aktion: was, zettel: liste }, "Steht auf der Einkaufsliste") })))] : []),
         ...(fertig.length ? [el("section", {}, el("h2", {}, "Erledigt", el("small", { textContent: fertig.length })), el("ul", { className: "einkauf" }, ...fertig.map(punkt)),
-          el("button", { type: "button", className: "leicht", textContent: "Erledigtes entfernen", onclick: () => los({ aktion: "aufraeumen" }, "Erledigtes entfernt") }))] : []));
+          el("div", { className: "knoepfe abstand" }, fertig.some((e) => e.produkt) ? el("button", { type: "button", className: "haupt", textContent: "In den Vorrat legen", onclick: () => los({ aktion: "einraeumen", zettel: liste }, "Eingeräumt") }) : null,
+            el("button", { type: "button", className: "leicht", textContent: "Nur entfernen", onclick: () => los({ aktion: "aufraeumen", zettel: liste }, "Erledigtes entfernt") })))] : []));
+    }
+    // Rezepte, Speiseplan, Verlauf und Stammdaten laden ihre Daten selbst, deshalb nur beim Wechseln neu aufbauen
+    function eigeneMalen() {
+      const seiten = tab === "rezepte" ? [["rezepte", "Rezepte"], ["plan", "Speiseplan"]] : [["verlauf", "Verlauf"], ...(daten.darf ? [["stamm", "Stammdaten"]] : [])];
+      const da = seiten.some(([id]) => id === seite) ? seite : seiten[0][0];
+      if (gezeigt === da && breit.isConnected) return;
+      gezeigt = da;
+      unter.replaceChildren(extra().chips(seiten, da, (id) => { seite = id; malen(); }));
+      const neu = el("div"); // was noch vom vorigen Wechsel kommt, landet im Leeren
+      breit.replaceChildren(neu);
+      neu.append(leer("Wird geladen …"));
+      if (da === "verlauf") extra().verlauf(k, neu);
+      else if (da === "stamm") extra().stamm(k, neu);
+      else extra().rezepte(k, neu, da);
     }
     function malen() {
+      if (tab !== "rezepte" && tab !== "mehr") { gezeigt = ""; if (tab === "vorrat") unter.replaceChildren(); }
       if (!daten) return;
-      for (const [b, id] of [[vorrat, "vorrat"], [einkauf, "einkauf"]]) { b.setAttribute("aria-selected", id === tab); b.setAttribute("aria-pressed", id === tab); }
-      ganz.hidden = !daten.pfad || !wirt.oeffnen;
+      for (const [b, id] of [[vorrat, "vorrat"], [einkauf, "einkauf"], [kochen, "rezepte"], [rest, "mehr"]]) { b.setAttribute("aria-selected", id === tab); b.setAttribute("aria-pressed", id === tab); }
+      const eigene = tab === "rezepte" || tab === "mehr";
+      ganz.hidden = !daten.pfad || !wirt.oeffnen || tab !== "mehr";
       const geht = !!daten.produkte, n = geht ? daten.einkauf.filter((e) => !e.fertig).length : 0;
-      einkauf.textContent = "Einkaufsliste" + (n ? ` (${n})` : "");
-      suche.hidden = filterZeile.hidden = !geht || tab !== "vorrat";
+      einkauf.textContent = "Einkauf" + (n ? ` (${n})` : "");
+      oben.hidden = filterZeile.hidden = !geht || tab !== "vorrat";
+      breit.hidden = !eigene;
+      feld.hidden = eigene && geht;
+      unter.hidden = !geht || (tab !== "einkauf" && !eigene) || (tab === "einkauf" && daten.zettel.length < 2);
       zettel.hidden = !geht || tab !== "einkauf";
       if (!geht) feld.replaceChildren(leer(daten.fehler || "Die Bestandsliste ist gerade nicht erreichbar."));
       else if (tab === "vorrat") vorratMalen();
-      else einkaufMalen();
+      else if (tab === "einkauf") einkaufMalen();
+      else eigeneMalen();
     }
     return (d) => {
       const jetzt = JSON.stringify(d);
-      if (wartet || jetzt === stand || feld.querySelector(".mehr")) return; // nicht umbauen, während jemand etwas einträgt
+      if (wartet || jetzt === stand || feld.querySelector(".mehr") || main.querySelector("dialog")) return; // nicht umbauen, während jemand etwas einträgt
       stand = jetzt;
       daten = d;
       malen();
@@ -211,12 +258,16 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 
   class Bestand extends HTMLElement {
     connectedCallback() {
-      if (this._neu) return;
+      if (this._neu) return this.hoeren?.(true);
       const wurzel = this.attachShadow({ mode: "open" });
-      wurzel.append(el("style", { textContent: STIL }));
+      wurzel.append(el("style", { textContent: STIL + (window.kiraBestandMehr?.STIL || "") }));
       this._neu = bauen(this, wurzel);
+      if (this._ordnung) this.ordnen(this._ordnung);
+      this.hoeren(true);
       if (this._d) this._neu(this._d);
     }
+    disconnectedCallback() { this.hoeren?.(false); }
+    set ordnung(ids) { this._ordnung = ids; this.ordnen?.(ids); }
     set daten(d) {
       this._d = d;
       this._neu?.(d);
@@ -237,8 +288,10 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
     set hass(h) {
       const erst = !this._hass;
       this._hass = h;
-      if (!erst) return;
+      if (!erst) return void (this._d.hass = h);
       this._d = el("kira-bestand");
+      this._d.hass = h;
+      this._d.basis = "/kiraportal_app/";
       this._d.api = (d) => this._hass.callWS({ type: "kiraportal/bestand", anfrage: d });
       const grocy = Object.keys(h.panels).find((p) => p === "grocy" || p.endsWith("_grocy"));
       if (grocy) this._d.oeffnen = () => { history.pushState(null, "", "/" + grocy); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); };

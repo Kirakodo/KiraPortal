@@ -9,6 +9,24 @@
     "abort": {"single_instance_allowed": "KiraPortal ist schon eingerichtet."}
   },
   "services": {
+    "ablauf_starten": {
+      "name": "Lichtvorhang: Ablauf starten",
+      "description": "Startet einen gespeicherten Ablauf. Am Ende kommt das Ereignis kiraportal_ablauf_beendet.",
+      "fields": {
+        "ablauf": {
+          "name": "Ablauf",
+          "description": "Nummer des Ablaufs."
+        },
+        "bis": {
+          "name": "Bis",
+          "description": "Unixzeit in Sekunden, zu der der Ablauf spätestens endet. Er läuft dann auch gegen den Zeitplan."
+        }
+      }
+    },
+    "ablauf_stoppen": {
+      "name": "Lichtvorhang: Ablauf beenden",
+      "description": "Beendet den laufenden Ablauf. Das letzte Bild bleibt stehen."
+    },
     "vorhang_senden": {
       "name": "Lichtvorhang: Bild senden",
       "description": "Sendet ein Fan-Design oder ein eigenes Bild per Bluetooth an den Lichtvorhang.",

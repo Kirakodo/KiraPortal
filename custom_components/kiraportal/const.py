@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
+
+if TYPE_CHECKING:
+    from .server import Portal
+
+type KiraPortalEntry = ConfigEntry[Portal]
 
 DOMAIN = "kiraportal"
 PORT = 8290
@@ -21,6 +27,8 @@ SEITEN = {
     "kalender": "Kalender",
     "listen": "Listen",
     "vorhang": "Lichtvorhang",
+    "fernbedienung": "Fernbedienungen",
+    "gesundheit": "Gesundheit",
 }
 
 VORGABE: dict[str, Any] = {
@@ -49,8 +57,14 @@ VORGABE: dict[str, Any] = {
     "ausgeblendet": [],  # Benutzer, die in der Verwaltung nicht in der Liste stehen sollen
     # Benutzer nur für das Portal: id -> name, pw (bcrypt). In Home Assistant gibt es sie nicht
     "konten": {},
+    # Wie sich jeder seine Seiten eingerichtet hat: Benutzer -> Seite -> reiter, weg, breite (anordnung.js)
+    "ansichten": {},
 }
 
 
 class VorhangFehler(HomeAssistantError):
     """Warum das Senden an den Lichtvorhang nicht ging. Der Text ist für den Benutzer gedacht."""
+
+
+class GrocyFehler(Exception):
+    """Der Text ist für den Besucher gedacht."""

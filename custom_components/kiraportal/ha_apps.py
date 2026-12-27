@@ -17,6 +17,7 @@ import aiohttp
 from aiohttp import hdrs, web
 from aiohttp.helpers import must_be_empty_body
 from homeassistant.auth.models import User
+from homeassistant.const import HASSIO_USER_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.hassio import is_hassio
@@ -28,6 +29,7 @@ from .konten import Konto
 _LOGGER = logging.getLogger(__name__)
 # Seite im Portal -> Kurzname der App. Davor steht in Home Assistant noch die Quelle, etwa „a0d7b954_grocy“
 APPS = {"grocy": "grocy"}
+PRODUKTE = "produktdatenbank"  # Datenbank in der App MariaDB
 PFAD = "/api/hassio_ingress/"  # Die App baut diesen Pfad fest in ihre Links ein
 _FRISCH = 60
 _SITZUNG = 10 * 60  # Der Supervisor vergisst eine Anmeldung nach 15 Minuten ohne Aufruf
@@ -94,12 +96,46 @@ class HaApps:
             return {"fehler": f"Die App {titel} lässt sich so nicht öffnen."}
         return {"pfad": info.ingress_entry.rstrip("/") + "/"}
 
+    async def mariadb(self) -> dict[str, Any] | None:
+        """Zugang zur App MariaDB, so wie er dort in der Konfiguration steht. Ohne laufende App gibt es keinen."""
+        if not is_hassio(self.hass):
+            return None
+        from aiohasupervisor import SupervisorError  # noqa: PLC0415
+
+        try:
+            client = _supervisor(self.hass)
+            slug = next((a.slug for a in await client.addons.list() if a.slug == "core_mariadb"), None)
+            info = await client.addons.addon_info(slug) if slug else None
+        except (SupervisorError, TimeoutError) as err:
+            _LOGGER.debug("MariaDB: %s", err)
+            return None
+        if not info or info.state != "started":
+            return None
+        kennwort = {x.get("username"): x.get("password") for x in info.options.get("logins") or []}
+        rechte = [(r.get("database"), r.get("username")) for r in info.options.get("rights") or [] if kennwort.get(r.get("username"))]
+        if not rechte:
+            return None
+        # Am liebsten die eigene Datenbank. Gibt es sie nicht, die übliche aus der Vorgabe der App
+        datenbank, name = next((r for wunsch in (PRODUKTE, "homeassistant") for r in rechte if r[0] == wunsch), rechte[0])
+        return {"host": info.hostname, "user": name, "password": kennwort[name], "database": datenbank}
+
+    async def _helfer(self) -> str:
+        """Ein Benutzer für alle, die Home Assistant nicht kennt.
+
+        Der Supervisor verlangt immer einen. Wir nehmen seinen eigenen, bei dem die App keinen Benutzernamen erfährt.
+        """
+        for u in await self.hass.auth.async_get_users():
+            if u.system_generated and u.is_active and u.name == HASSIO_USER_NAME:
+                return u.id
+        raise ValueError("Home Assistant hat keinen Benutzer für seine Apps.")
+
     async def _sitzung(self, user: User | Konto) -> str:
         t, sitzung = self._sitzungen.get(user.id, (0.0, ""))
         if not sitzung or time.monotonic() - t > _SITZUNG:
             from aiohasupervisor.models import CreateSessionOptions  # noqa: PLC0415
 
-            sitzung = await _supervisor(self.hass).ingress.create_session(None if isinstance(user, Konto) else CreateSessionOptions(user_id=user.id))
+            nummer = await self._helfer() if isinstance(user, Konto) else user.id
+            sitzung = await _supervisor(self.hass).ingress.create_session(CreateSessionOptions(user_id=nummer))
         self._sitzungen[user.id] = (time.monotonic(), sitzung)
         return sitzung
 
@@ -126,7 +162,7 @@ class HaApps:
                         self._sitzungen.pop(user.id, None)
                         continue
                     text = await a.text()
-                    return a.status, json.loads(text) if text and a.status < 300 else None
+                    return a.status, json.loads(text) if text and (a.status < 300 or a.content_type == "application/json") else None
         except (SupervisorError, aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("App %s, %s: %s", seite, weg, err)
         return 502, None
@@ -142,7 +178,7 @@ class HaApps:
             raise web.HTTPNotFound
         try:
             sitzung = await self._sitzung(user)
-        except (SupervisorError, TimeoutError) as err:
+        except (SupervisorError, TimeoutError, ValueError) as err:
             _LOGGER.warning("Home Assistant öffnet die App nicht: %s", err)
             raise web.HTTPBadGateway from None
 

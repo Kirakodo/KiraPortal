@@ -6,7 +6,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 
-from .const import DOMAIN
+DOMAIN = "kiraportal"  # nichts aus dem Rest einbinden: diese Datei bleibt bis zum Neustart im Speicher
 
 
 class KiraPortalFlow(ConfigFlow, domain=DOMAIN):
