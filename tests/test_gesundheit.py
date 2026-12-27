@@ -44,8 +44,10 @@ async def plus(hass, portal, mama, freezer):
     doses = [("alt", heute - timedelta(days=1), "taken"), ("frueh", heute + timedelta(hours=8), "missed"), ("jetzt", heute + timedelta(hours=11), "due")]
     messwert = {"key": "weight", "name": "Gewicht", "erfassen": True}
     bedarf = {"id": "bed", "name": "Bedarf", "dosierung": "", "max_tage": 10, "max_tag": 2, "tage_monat": 3, "monat": 4, "letzte": None}
+    stoff = {"zusatz": "Teststoff · Testmarke", "wirkstoff": "Teststoff", "handelsname": "Testmarke"}
     person = {
-        "medikamente": [med("alt", aktiv=False), med("frueh", zeiten=["08:00"]), med("jetzt", zeiten=["11:00"]), med("bald"), med("abend", zeiten=["20:00"])],
+        "medikamente": [med("alt", aktiv=False), med("frueh", zeiten=["08:00"]), med("jetzt", zeiten=["11:00"], **stoff),
+                        med("bald"), med("abend", zeiten=["20:00"])],  # fmt: skip
         "bedarf": [bedarf],
         "messwerte": [messwert, {**messwert, "key": "blood_pressure", "name": "Blutdruck"}, {**messwert, "key": "waist", "erfassen": False}],
     }
@@ -237,6 +239,8 @@ async def test_medikamente(hass, plus, dosis, web, mama) -> None:
     assert [(n, m[n]["aenderbar"], len(m[n]["phasen"])) for n in ("Jetzt", "Bald", "Bedarf (bei Bedarf)")] == [
         ("Jetzt", True, 1), ("Bald", False, 0), ("Bedarf (bei Bedarf)", True, 1)]  # fmt: skip
     assert d["plan"]["person"] == "Mama"
+    assert (m["Jetzt"]["zusatz"], m["Jetzt"]["handelsname"], m["Bald"]["zusatz"]) == ("Teststoff · Testmarke", "Testmarke", "")
+    assert {x["name"]: x["zusatz"] for x in d["dosen"]}["Jetzt"] == "Teststoff · Testmarke"
 
     async def ruf(**befehl):
         dosis.clear()

@@ -18,7 +18,7 @@
   const STIL = `
 .med { border-top: 1px solid var(--rand); } .med > summary { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 14px; gap: 0 12px; min-height: 60px; padding: 8px 0; color: inherit; list-style: none; } .med > summary::-webkit-details-marker { display: none; } .med > summary::before { order: 4; width: 14px; } :where(.med > summary) > i { display: grid; place-items: center; width: 28px; height: 28px; font-style: normal; font-weight: 700; color: var(--leise); border: 1px solid var(--rand); border-radius: 50%; }
 .med summary b, .med summary small { display: block; overflow-wrap: anywhere; } .med .wann { text-align: right; font-variant-numeric: tabular-nums; } .med .wann small { font-size: .8rem; }
-.mehr { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 4px 0 16px 40px; } .reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .plant { padding: 0 0 10px 40px; } .plant small { display: block; }
+.med summary small { white-space: pre-line; } .mehr { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 4px 0 16px 40px; } .reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .plant { padding: 0 0 10px 40px; } .plant small { display: block; }
 .phasen li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--rand); overflow-wrap: anywhere; } .phasen .knopf { min-height: 40px; }
 .schalter { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; width: 100%; padding: 0; background: none; border: 0; text-align: left; } .schalter span { flex: none; padding: 6px 14px; font-weight: 600; border: 1px solid var(--rand); border-radius: 99px; color: var(--leise); background: var(--tief); } .schalter[aria-checked=true] span { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); }
 .frage { display: grid; gap: 10px; padding: 12px; border: 1px solid #fbbf24; border-radius: 12px; }
@@ -43,13 +43,13 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
       return el("section", { className: "karte" }, el("h2", { textContent: "Bitte antworten" }), ...f.map(([m, p]) => {
         const was = { abgesetzt: [`Wird ${m.titel} jetzt abgesetzt?`, "Ja, absetzen", "abgesetzt"], pause: [`Wird ${m.titel} jetzt pausiert?`, "Ja, pausieren", "pausiert"] }[p.art] || [`Gilt für ${m.titel} jetzt die neue Dosis (${kurz(p)})?`, "Ja, umstellen", "umgestellt"];
         const antwort = (ja) => k.tun({ aktion: "dosis_antwort", name: m.name, id: p.id, ja }, `${m.titel}: ${ja ? was[2] : "bleibt wie bisher"}`);
-        return el("div", { className: "frage" }, el("b", { textContent: was[0] }), el("small", { textContent: `Geplant ab ${datum(p.ab)}${p.notiz ? " · " + p.notiz : ""}`.replace(/\.$/, "") + ". Bis zur Antwort bleibt die Erinnerung, wie sie ist." }),
+        return el("div", { className: "frage" }, el("b", { textContent: was[0] }), m.zusatz ? el("small", { textContent: m.zusatz }) : null, el("small", { textContent: `Geplant ab ${datum(p.ab)}${p.notiz ? " · " + p.notiz : ""}`.replace(/\.$/, "") + ". Bis zur Antwort bleibt die Erinnerung, wie sie ist." }),
           el("div", { className: "reihe" }, knopf(was[1], () => antwort(true), "haupt"), knopf("Nein, wie bisher", () => antwort(false)), knopf("Anderes Datum", () => dialogDosis(m, { id: p.id }))));
       }));
     }
 
     // ----- Kompakte Liste
-    function liste(medis, dosen) {
+    function liste(medis, dosen, plan) {
       if (!medis.length) return null;
       const zeilen = medis.map((m) => {
         const an = m.eintraege.filter((x) => x.aktiv), gilt = m.phasen.find((p) => p.id === m.gilt);
@@ -57,21 +57,21 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
       }).sort((a, b) => a.m.bedarf - b.m.bedarf || (a.naechste || "9").localeCompare(b.naechste || "9") || a.m.titel.localeCompare(b.m.titel, "de"));
       const da = zeilen.filter((z) => !z.weg), weg = zeilen.filter((z) => z.weg);
       return el("section", { className: "karte" }, el("h2", { textContent: "Medikamente" }),
-        el("div", {}, ...da.map((z) => zeile(z, dosen)), ...(da.length ? [] : [el("p", { textContent: "Kein laufendes Medikament." })]),
-          weg.length ? el("details", { className: "med", open: auf.has("weg"), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken("weg", ev.currentTarget.open); } }, el("summary", { style: "display:flex" , textContent: `Abgesetzt (${weg.length})` }), ...weg.map((z) => zeile(z, dosen))) : null));
+        el("div", {}, ...da.map((z) => zeile(z, dosen, plan)), ...(da.length ? [] : [el("p", { textContent: "Kein laufendes Medikament." })]),
+          weg.length ? el("details", { className: "med", open: auf.has("weg"), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken("weg", ev.currentTarget.open); } }, el("summary", { style: "display:flex" , textContent: `Abgesetzt (${weg.length})` }), ...weg.map((z) => zeile(z, dosen, plan))) : null));
     }
     const merken = (name, offenJetzt) => { offenJetzt ? auf.add(name) : auf.delete(name); };
-    function zeile({ m, an, gilt, weg, naechste, stand }, dosen) {
+    function zeile({ m, an, gilt, weg, naechste, stand }, dosen, plan) {
       const [zeichen, text, klasse] = weg ? ["✕", "", ""] : m.bedarf ? ["○", "bei Bedarf", ""] : !an.length ? ["‖", "Erinnerungen aus", ""] : stand === "scheduled" || !k.STATUS[stand] ? ["○", "", ""] : k.STATUS[stand];
       const zeigen = an.length ? an : m.eintraege.slice(0, 1), dosis = zeigen.map((x) => [x.dosierung, x.zeiten.join(", ")].filter(Boolean).join(" · ")).join(" | ");
       const t = naechste && new Date(naechste), tag = t && (iso(t) === heute() ? "heute" : iso(t) === plus(heute(), 1) ? "morgen" : datum(naechste));
       const geplant = m.phasen.filter((p) => offen(p) && p.ab > heute());
       return el("div", {}, el("details", { className: "med", open: auf.has(m.name), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken(m.name, ev.currentTarget.open); } },
-        el("summary", { className: klasse }, el("i", { "aria-hidden": "true", textContent: zeichen }), el("span", {}, el("b", { textContent: m.titel }), el("small", { textContent: [dosis, text].filter(Boolean).join(" · ") })),
+        el("summary", { className: klasse }, el("i", { "aria-hidden": "true", textContent: zeichen }), el("span", {}, el("b", { textContent: m.titel }), el("small", { textContent: [m.zusatz, [dosis, text].filter(Boolean).join(" · ")].filter(Boolean).join("\n") })),
           el("span", { className: "wann" }, ...(weg ? [el("small", { textContent: "seit" }), datum(gilt.ab)] : t ? [el("small", { textContent: tag }), k.uhr(naechste)] : []))),
-        mehr(m, an, weg, dosen)), geplant.length ? el("div", { className: "plant" }, ...geplant.map((p) => el("small", { textContent: planText(p) }))) : null);
+        mehr(m, an, weg, dosen, plan)), geplant.length ? el("div", { className: "plant" }, ...geplant.map((p) => el("small", { textContent: planText(p) }))) : null);
     }
-    function mehr(m, an, weg, dosen) {
+    function mehr(m, an, weg, dosen, plan) {
       const dran = dosen.filter((d) => k.OFFEN.has(d.status) && m.eintraege.some((x) => d.id.startsWith(x.id + "@")));
       const zurueck = m.eintraege.find((x) => x.zurueck), z = m.zurueck;
       return el("div", { className: "mehr" },
@@ -82,7 +82,8 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         ...(weg || m.bedarf ? [] : (an.length ? an : m.eintraege.slice(0, 1)).map((x) => el("button", { type: "button", className: "schalter", role: "switch", "aria-checked": String(x.aktiv), onclick: () => k.tun({ aktion: "med_erinnern", id: x.id, an: !x.aktiv }, `${m.titel}: Erinnerungen ${x.aktiv ? "aus" : "an"}`) },
           `Erinnerungen${an.length > 1 ? ` (${x.dosierung})` : ""}`, el("span", { textContent: x.aktiv ? "An" : "Aus" })))),
         m.phasen.length ? el("details", {}, el("summary", { textContent: "Dosisverlauf" }), el("ul", { className: "phasen" }, ...[...m.phasen].reverse().map((p) => el("li", {}, el("small", { textContent: "ab " + datum(p.ab) }),
-          el("div", {}, kurz(p), offen(p) ? el("small", { textContent: " (geplant)" }) : null, p.notiz ? el("small", { style: "display:block", textContent: p.notiz }) : null), knopf("Ändern", () => dialogDosis(m, { id: p.id }), "", { "aria-label": `Eintrag ab ${datum(p.ab)} ändern` }))))) : null);
+          el("div", {}, kurz(p), offen(p) ? el("small", { textContent: " (geplant)" }) : null, p.notiz ? el("small", { style: "display:block", textContent: p.notiz }) : null), knopf("Ändern", () => dialogDosis(m, { id: p.id }), "", { "aria-label": `Eintrag ab ${datum(p.ab)} ändern` }))))) : null,
+        plan ? el("div", { className: "reihe" }, knopf("Wirkstoff und Handelsname", () => angaben(plan.zeilen.find((z) => z.name === m.name) || { name: m.name, angaben: { wirkstoff: m.wirkstoff, handelsname: m.handelsname } }))) : null);
     }
 
     // ----- Fenster
@@ -151,7 +152,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         const schalter = el("button", { type: "button", className: "schalter", role: "switch", "aria-checked": String(s.um), onclick: () => setzen({ um: !s.um }) }, m.bedarf ? "Dosis in der Liste mit umstellen" : "Erinnerung mit umstellen", el("span", { textContent: s.um ? "Ja" : "Nein" }));
         const feld = (x, was, m2) => el("input", { value: x[was], oninput: (ev) => { x[was] = ev.target.value; neuFolge(); }, ...m2 });
         const ziel = p ? "Eintrag ändern" : s.art === "abgesetzt" ? "absetzen" : neu ? "wieder beginnen" : "Dosis ändern";
-        return [el("h2", { textContent: `${m.titel}: ${ziel}` }),
+        return [el("div", {}, el("h2", { textContent: `${m.titel}: ${ziel}` }), m.zusatz ? el("small", { textContent: m.zusatz }) : null),
           p ? el("div", { className: "art", role: "group", "aria-label": "Art" }, ...[["dosis", "Dosis"], ["abgesetzt", "Abgesetzt"], ["pause", "Pause"]].map(([a, t]) => wahl2(t, s.art === a, () => setzen({ art: a })))) : null,
           s.art !== "dosis" ? null : m.bedarf ? el("label", {}, "Dosis je Einnahme", feld(s.slots[0], "dosis", { maxLength: 60 }))
             : el("fieldset", {}, el("legend", { textContent: "Neue Dosis" }), ...s.slots.map((x) => el("div", { className: "slot" }, el("small", { textContent: x.name }), feld(x, "zeit", { type: "time", "aria-label": `${x.name}, Uhrzeit` }), feld(x, "dosis", { maxLength: 60, placeholder: "entfällt", "aria-label": `${x.name}, Dosis` }))), el("small", { textContent: "Leere Dosis heißt: Diese Einnahme entfällt." })),
@@ -203,7 +204,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
     }
     const ende = (f) => el("div", { className: "reihe ende" }, knopf("Abbrechen", f.zu), el("button", { className: "knopf haupt", textContent: "Speichern" }));
     function angaben(z) {
-      const felder = ANGABEN.map(([n, t, hilfe]) => [n, t, el("input", { value: z.angaben?.[n] || "", maxLength: 200, placeholder: hilfe })]);
+      const felder = ANGABEN.filter(([n]) => n in (z.angaben || {})).map(([n, t, hilfe]) => [n, t, el("input", { value: z.angaben?.[n] || "", maxLength: 200, placeholder: hilfe })]);
       const f = fenster((f) => [el("h2", { textContent: `${z.name}: Angaben` }), ...felder.map(([, t, e]) => el("label", {}, t, e)), el("small", { textContent: "Dosis, Zeiten und Erinnerungen ändern sich dadurch nicht." }), ende(f)]);
       f.speichern = () => f.senden({ aktion: "plan_angaben", name: z.name, angaben: Object.fromEntries(felder.map(([n, , e]) => [n, e.value.trim()])) }, "Angaben gespeichert");
     }

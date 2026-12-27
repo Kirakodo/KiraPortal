@@ -55,7 +55,7 @@ button, input, textarea { font: inherit; color: inherit; } button { cursor: poin
 .knopf { min-height: 44px; padding: 0 14px; white-space: nowrap; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .knopf:hover:enabled { border-color: var(--blau); } .knopf.haupt { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; } .knopf.sicher { background: #b91c1c; border-color: #ef4444; color: #fff; }
 .zeit { padding-top: 12px; border-top: 1px solid var(--rand); } .zeit:first-of-type { padding-top: 0; border-top: 0; }
 .dose { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 2px 12px; padding: 10px 0; } .dose > i { grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; font-style: normal; font-weight: 700; color: var(--leise); border: 1px solid var(--rand); border-radius: 50%; }
-.dose b, .dose small { overflow-wrap: anywhere; } .jetzt > i { color: #0e1116; background: #fbbf24; border-color: #fbbf24; } .gut > i { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); } .schlecht > i { color: var(--rot); border-color: var(--rot); } .leise b { color: var(--leise); }
+.dose b, .dose small { overflow-wrap: anywhere; } .dose small { white-space: pre-line; } .jetzt > i { color: #0e1116; background: #fbbf24; border-color: #fbbf24; } .gut > i { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); } .schlecht > i { color: var(--rot); border-color: var(--rot); } .leise b { color: var(--leise); }
 .tun { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .woche li { display: grid; gap: 2px; justify-items: center; padding: 8px 2px; font-variant-numeric: tabular-nums; border: 1px solid var(--rand); border-radius: 10px; } .woche small { font-size: .8rem; } .woche .weg b { color: var(--rot); }
 .posten { padding: 12px 0; border-top: 1px solid var(--rand); display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .posten .kopf > div { flex: 1 1 150px; min-width: 0; } .posten b, .posten small { display: block; overflow-wrap: anywhere; } .posten small.warnung { color: #fbbf24; }
@@ -106,7 +106,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       const woche = d.tage.some((t) => t.genommen + t.verpasst + t.ausgelassen);
       this._teil("dosen", d.dosen, () => d.dosen.length || woche ? this._dosen(d.dosen) : null);
       this._teil("fragen", d.medikamente, () => d.medikamente ? this._medis.fragen(d.medikamente) : null);
-      this._teil("medikamente", [d.medikamente, d.dosen, iso(new Date())], () => d.medikamente ? this._medis.liste(d.medikamente, d.dosen) : null);
+      this._teil("medikamente", [d.medikamente, d.dosen, d.plan?.zeilen, iso(new Date())], () => d.medikamente ? this._medis.liste(d.medikamente, d.dosen, d.plan) : null);
       this._teil("plan", d.plan && { ...d.plan, stand: d.plan.stand.slice(0, 10) }, () => d.plan ? this._medis.plan(d.plan) : null);
       this._teil("bedarf", d.bedarf, () => this._bedarf(d.bedarf));
       this._teil("woche", d.tage, () => woche ? this._woche(d.tage) : null);
@@ -192,7 +192,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
           el("ul", {}, ...liste.map((d) => {
             const [zeichen, text, klasse] = STATUS[d.status] || STATUS.spaeter;
             const mehr = d.genommen ? `Genommen um ${uhr(d.genommen)} Uhr` : d.bis ? `Verschoben bis ${uhr(d.bis)} Uhr` : text;
-            return el("li", { className: "dose " + klasse }, el("i", { "aria-hidden": "true", textContent: zeichen }), el("b", { textContent: d.name }), el("small", { textContent: [d.dosierung, mehr].filter(Boolean).join(" · ") }),
+            return el("li", { className: "dose " + klasse }, el("i", { "aria-hidden": "true", textContent: zeichen }), el("b", { textContent: d.name }), el("small", { textContent: [d.zusatz, [d.dosierung, mehr].filter(Boolean).join(" · ")].filter(Boolean).join("\n") }),
               OFFEN.has(d.status) ? el("div", { className: "tun" }, el("button", { type: "button", className: "knopf" + (offen.length > 1 ? "" : " haupt"), "aria-label": `${d.name} genommen`, textContent: "Genommen", onclick: () => nehmen([d]) }),
                 d.status === "bereit" ? null : el("button", { type: "button", className: "knopf", "aria-label": `${d.name} später`, textContent: "Später", onclick: () => this._tun({ aktion: "spaeter", dosen: [d.id] }, "Du wirst später nochmal erinnert") }),
                 this._sicher("Auslassen", "Wirklich auslassen?", () => this._tun({ aktion: "auslassen", dosen: [d.id] }, `${d.name} heute ausgelassen`), d.name))
@@ -216,7 +216,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       return el("section", { className: "karte" }, el("h2", { textContent: "Bei Bedarf" }), el("ul", {}, ...liste.map((m) => {
         const heute = m.heute.length, tagVoll = m.max_tag && heute >= m.max_tag, monatVoll = m.max_tage && m.tage_monat >= m.max_tage;
         const nehmen = this._sicher("Eintragen", tagVoll || monatVoll ? "Trotzdem eintragen?" : "Jetzt genommen?", () => this._tun({ aktion: "bedarf", id: m.id }, `${m.name} eingetragen`), m.name);
-        return el("li", { className: "posten" }, el("div", { className: "kopf" }, el("div", {}, el("b", { textContent: m.name }), m.dosierung ? el("small", { textContent: m.dosierung }) : null,
+        return el("li", { className: "posten" }, el("div", { className: "kopf" }, el("div", {}, el("b", { textContent: m.name }), m.zusatz ? el("small", { textContent: m.zusatz }) : null, m.dosierung ? el("small", { textContent: m.dosierung }) : null,
           el("small", { textContent: `Heute ${heute}${m.max_tag ? ` von höchstens ${m.max_tag}` : ""} · im Monat ${m.max_tage ? `${m.tage_monat} von höchstens ${m.max_tage} Tagen` : `an ${mal(m.tage_monat, "Tag", "Tagen")}`}` }),
           tagVoll || monatVoll ? el("small", { className: "warnung", textContent: tagVoll ? "⚠ Deine Grenze für heute ist erreicht." : "⚠ Deine Grenze für diesen Monat ist erreicht." }) : null,
           !heute && m.letzte ? el("small", { textContent: `Zuletzt ${wannText(m.letzte)}` }) : null), nehmen),

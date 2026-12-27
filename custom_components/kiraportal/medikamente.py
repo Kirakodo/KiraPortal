@@ -53,6 +53,8 @@ class Medikamente:
         for m in plan["bedarf"]:
             namen.setdefault(m["name"] + _BEDARF, []).append({"id": m["id"], "dosierung": m["dosierung"], "zeiten": [], "aktiv": True})
         verlauf = {m["name"]: m for m in (await self.g.dienst(e, "dosis_verlauf", True))["medis"]}
+        # Wirkstoff und Handelsname stehen je Person und Name, also in jedem Eintrag gleich
+        stoff = {m["name"] + b: m for b, art in (("", "medikamente"), (_BEDARF, "bedarf")) for m in plan[art]}
         out = []
         for name, eintraege in namen.items():
             v = verlauf.get(name) or {}
@@ -62,6 +64,7 @@ class Medikamente:
                 "name": name,
                 "titel": name.removesuffix(_BEDARF),
                 "bedarf": name.endswith(_BEDARF),
+                **{k: stoff[name].get(k) or "" for k in ("zusatz", "wirkstoff", "handelsname")},
                 "eintraege": eintraege,
                 "aenderbar": eigen,
                 "phasen": [{k: p.get(k) for k in _PHASE} for p in v["phasen"]] if eigen else [],

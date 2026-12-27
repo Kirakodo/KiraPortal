@@ -62,7 +62,7 @@ Die Seite braucht die Integration Gesundheit+. Sie zeigt die Tabletten von heute
 
 Blutwerte erscheinen, sobald sie in Gesundheit+ eingeschaltet sind oder ein Blutmessgerät verbunden ist. Kontrollmessungen und Messungen mit falscher Uhr sind durchgestrichen und zählen nicht. Blutzucker steht in der Einheit, die dein Sensor in Home Assistant hat (mg/dL oder mmol/L). Der grüne Bereich im Verlauf ist der übliche Zielbereich bei Diabetes, deinen eigenen legt dein Arzt fest.
 
-Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Darunter steht der Medikationsplan zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
+Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Unter dem Namen stehen Wirkstoff und Handelsname, sobald sie eingetragen sind. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Darunter steht der Medikationsplan zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
 
 Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer verknüpft ist. Das gilt auch für Verwalter. Bei zusammengefassten Benutzern zählen beide. Eigene Benutzer nur fürs Portal haben dort keine Person. Neue Medikamente anlegen und ganz löschen bleibt in Home Assistant.
 
@@ -342,6 +342,11 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.32.0
+
+- **Wirkstoff und Handelsname** überall in der Gesundheit: bei den Tabletten von heute, bei Bedarf, in der Medikamentenliste, bei Fragen und beim Ändern der Dosis
+- Beides lässt sich direkt beim Medikament eintragen
 
 ### 0.31.0
 

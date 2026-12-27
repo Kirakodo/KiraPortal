@@ -105,6 +105,7 @@ class Gesundheit:
             out.append({
                 "id": f"{m['id']}@{wann.isoformat()}",
                 "name": m["name"],
+                "zusatz": m.get("zusatz") or "",
                 "dosierung": m.get("dosierung") or "",
                 "wann": dt_util.as_local(wann).isoformat(),
                 "status": status,
@@ -146,7 +147,7 @@ class Gesundheit:
         for i in (i for p in leute for i in p["intakes"]):
             heute.setdefault(i["medication_id"], []).append({"id": i["id"], "wann": i["taken_at"]})
         felder = ("id", "name", "dosierung", "max_tage", "max_tag", "tage_monat", "monat", "letzte")
-        return [{**{k: m[k] for k in felder}, "heute": heute.get(m["id"], [])} for m in plan["bedarf"]]
+        return [{**{k: m[k] for k in felder}, "zusatz": m.get("zusatz") or "", "heute": heute.get(m["id"], [])} for m in plan["bedarf"]]
 
     # ----- Messwerte
     def _wert(self, unique_id: str, art: str = "sensor") -> Any:
