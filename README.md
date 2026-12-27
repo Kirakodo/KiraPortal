@@ -343,6 +343,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.36.1
+
+- Bestandsliste: Lange Produktnamen schieben am Handy keine Fenster und Meldungen mehr über den Rand
+
 ### 0.36.0
 
 - **Events** nehmen bis zu 100 Inhalte statt 20 auf, wenn es in Home Assistant die Helfer `input_text.lichtvorhang_ev_<id>_2` bis `_4` gibt. Alle Treffer einer Suche lassen sich auf einmal hinzufügen, der Wechsel geht auch alle 5 Minuten

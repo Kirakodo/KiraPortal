@@ -74,6 +74,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .haken[aria-checked=true] i::after { content: ""; width: 7px; height: 13px; margin-top: -3px; border: solid #0e1116; border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .haken[aria-checked=true] span { color: var(--leise); text-decoration: line-through; }
 .bestandtoast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; background: #1a2331; border: 1px solid var(--tuerkis); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.bestand, .bestandtoast, dialog { overflow-wrap: anywhere; } @media (max-width: 350px) { .anaus button { font-size: .88rem; padding: 0 2px; } }
 .bestandtoast button { min-height: 40px; padding: 0 12px; font-weight: 600; color: var(--tuerkis); background: transparent; border: 0; }
 `;
 
