@@ -13,7 +13,7 @@ E=[
 ("stpatrick","St. Patrick’s Day","mdi:clover","bilder","03-17","03-17",S("0124 0266 0342 0167 0218"),1),
 ("ostern","Ostern","mdi:egg-easter","bilder","o-2","o1",S("0191 0203 0239 0244 0273 0084","FROHE OSTERN"),1),
 ("vatertag","Vatertag","mdi:human-male-child","bilder","o39","o39",S("0090 0198 0307 0308 0323 0381","DANKE PAPA"),1),
-("muttertag","Muttertag","mdi:human-female-child","bilder","m","m",S("0085 0230 0296 0341","DANKE MAMA"),1),
+("muttertag","Muttertag","mdi:flower","bilder","m","m",S("0085 0230 0296 0341","DANKE MAMA"),1),
 ("kindertag","Kindertag","mdi:teddy-bear","bilder","06-01","06-01",S("5043"),1),
 ("halloween","Halloween","mdi:pumpkin","bilder","10-31","10-31",S("0001 0009 0026 0177 0188 0208 0390","SUESS ODER SAURES"),1),
 ("nikolaus","Nikolaus","mdi:shoe-formal","bilder","12-06","12-06",S("0235 0121 0411","HOHOHO"),1),

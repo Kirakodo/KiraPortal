@@ -83,7 +83,7 @@
       const e = { ...e0, bilder: [...e0.bilder] }, ablauf = e.art === 'ablauf';
       this._offen = e.id;
       const neu = this._karte(e0); neu.classList.add('weit');
-      neu.querySelector('.fuss').remove();
+      neu.querySelector('.fuss').remove(); neu.querySelector('.bilder').remove();
       const zeit = (n, t) => el('label', {}, t, el('input', { type: 'time', value: e[n], onchange: (x) => { e[n] = x.target.value; } }));
       const zeiten = el('div', {}, el('div', { className: 'felder' }, zeit('von', 'Von'), zeit('bis', 'Bis')), el('p', { textContent: 'Geht „Bis“ über Mitternacht, gilt es für die Nacht danach (höchstens 05:00 Uhr).' }));
       const satz = el('p');
