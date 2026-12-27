@@ -26,6 +26,7 @@ QUELLEN = (
     ("Open Pet Food Facts", "openpetfoodfacts", "Tiernahrung", 0),
     ("Open Food Facts", "openfoodfacts", "", 100_000),
 )
+SPALTEN_ROH = ("code", "product_name", "brands|brands_en", "quantity", "categories|categories_en", "categories_tags", "countries_tags")
 LAENDER = ("en:germany", "en:austria", "en:switzerland")
 
 
@@ -39,11 +40,11 @@ def lesen(name: str, seite: str, gruppe: str) -> dict[str, dict[str, str]]:
     with urllib.request.urlopen(anfrage, timeout=120) as r, gzip.GzipFile(fileobj=r) as g:
         zeilen = csv.reader(io.TextIOWrapper(g, "utf-8", errors="replace", newline="\n"), delimiter="\t", quoting=csv.QUOTE_NONE)
         kopf = next(zeilen)
-        spalten = ("code", "product_name", "brands", "quantity", "categories", "categories_tags", "countries_tags")
-        if fehlt := [s for s in spalten if s not in kopf]:
-            print(f"::warning::{name} hat keine Spalten {fehlt}, sondern: {str(kopf)[:1500]}")
-            return {}
-        code, titel, marke, menge, kategorien, tags, laender = (kopf.index(s) for s in spalten)
+        # Die Geschwister von Open Food Facts lassen einige Spalten weg, dort gilt die zweite
+        spalten = [next((x for x in w.split("|") if x in kopf), w) for w in SPALTEN_ROH]
+        if fehlt := [x for x in spalten if x not in kopf]:
+            sys.exit(f"{name} hat keine Spalten {fehlt}, sondern: {str(kopf)[:1500]}")
+        code, titel, marke, menge, kategorien, tags, laender = map(kopf.index, spalten)
         for z in zeilen:
             if len(z) != len(kopf):
                 continue
@@ -73,8 +74,9 @@ def main() -> None:
     print(json.dumps(stand), f"{len(daten) / 1e6:.1f} MB, ausgepackt {len(text) / 1e6:.1f} MB")
     print(Counter(p["gruppe"] or "(ohne)" for p in alle.values()).most_common())
     print(Counter(p["lagerung"] or "(normal)" for p in alle.values()).most_common())
-    for p in list(alle.values())[:: max(1, len(alle) // 40)]:
-        print(" | ".join(p.values()))
+    for g in sorted({p["gruppe"] for p in alle.values()}):
+        namen = [p["name"][:40] for p in alle.values() if p["gruppe"] == g]
+        print(g or "(ohne)", "::", " | ".join(namen[:: len(namen) // 12 + 1]))
 
 
 if __name__ == "__main__":

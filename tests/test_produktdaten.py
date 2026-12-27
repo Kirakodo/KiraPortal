@@ -40,6 +40,20 @@ def test_einordnen() -> None:
         ("", ("", "")),
     ):
         assert einordnen(tags) == erwartet, tags
+    pflanzen = "en:plant-based-foods-and-beverages,en:plant-based-foods,en:cereals-and-potatoes,"
+    assert einordnen(pflanzen + "en:cereals-and-their-products,en:flours") == ("Zutaten", "")
+    assert einordnen(pflanzen + "en:breads")[0] == "Brot & Backwaren"
+    assert einordnen("en:dairies,en:desserts,en:dairy-desserts,en:fermented-dairy-desserts,en:yogurts") == ("Milchprodukte & Eier", "gekühlt")
+
+
+def test_einordnen_nach_namen() -> None:
+    for name, erwartet in (
+        ("Rhabarberschorle", "Getränke"), ("Cremiger Joghurt", "Milchprodukte & Eier"), ("Holunderblütenessig", "Zutaten"), ("Basmatireis", "Zutaten"),
+        ("Kalamon Oliven in Wasser & Meersalz", "Gemüse"), ("Schweinefilet", "Fleisch & Wurst"), ("Apfelsaft", "Getränke"), ("Apfel Saft", "Getränke"),
+        ("Eistee Zitrone", "Getränke"), ("Kamillentee", "Kaffee & Tee"), ("Purple Passion", ""),
+    ):  # fmt: skip
+        assert einordnen("", name)[0] == erwartet, name
+    assert einordnen("", "Fettarme H-Milch")[1] == ""
 
 
 def test_produkt() -> None:

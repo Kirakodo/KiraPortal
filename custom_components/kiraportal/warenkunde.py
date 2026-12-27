@@ -11,30 +11,68 @@ LAENGE = {"name": 160, "marke": 80, "menge": 40, "gruppe": 40, "kategorien": 200
 TIEFGEKUEHLT = "tiefgekühlt"
 KUEHL = "gekühlt"
 
-# Die erste Gruppe, zu der ein Schlagwort passt, gilt. Die Schlagwörter stehen in den englischen Kategorien von Open Food Facts
+# Schlagwörter in den englischen Kategorien von Open Food Facts. Die genaueste Kategorie steht hinten und entscheidet
 _GRUPPEN = (
     ("Tiernahrung", r"pet-food|cat-food|dog-food|animal-food"),
     ("Babynahrung", r"baby-foods|baby-milks|infant-formulas"),
     ("Kaffee & Tee", r"coffees|(?<!iced-)teas\b|tea-bags|herbal-teas|instant-coffee|coffee-(?:pods|capsules)"),
-    ("Fertig Suppen", r"soups|broths|bouillons|noodle-soups"),
-    ("Fertig Soßen", r"sauces|ketchup|mayonnaises|mustards|dressings|pestos|gravies|dips"),
+    ("Fertig Suppen", r"soups|broths|bouillons"),
+    ("Fertig Soßen", r"sauces|ketchup|mayonnaises|mustards|dressings|pestos|gravies|dips|guacamoles|hummus"),
     ("Fertig Gerichte", r"meals|pizzas|sandwiches|lasagnas|prepared-salads|ravioli|filled-pastas|instant-noodles|breaded-products"),
-    ("Gewürze", r"spices|condiments-mix|seasonings|salts|peppers-spice|dried-herbs|culinary-plants|aromatic-herbs"),
-    ("Snacks", r"salty-snacks|crisps|chips-and-fries|crackers|popcorn|pretzels|appetizers|nuts-and-their-products|nuts\b"),
-    ("Süßigkeiten", r"chocolates|candies|confectioneries|biscuits|cakes|sweet-snacks|ice-creams|desserts|bars\b|chewing-gum"),
-    ("Getränke", r"beverages|waters|juices|sodas|beers|wines|alcoholic|syrups-for-drinks|drinks"),
+    ("Gewürze", r"spices|seasonings|salts|dried-herbs|aromatic-herbs|spice-mix"),
+    ("Snacks", r"salty-snacks|crisps|crackers|popcorn|pretzels|nuts\b"),
+    ("Süßigkeiten", r"chocolates|chocolate-(?!cereals)|candies|confectioneries|biscuits|cakes|sweet-snacks|ice-creams|desserts|bars\b|chewing-gum"),
+    ("Getränke", r"beverages|waters|juices|sodas|beers|wines|alcoholic|syrups|drinks|nectars"),
     ("Fisch", r"fishes|seafood|fish-fillets|tunas|salmons"),
     ("Fleisch & Wurst", r"meats|sausages|hams|poultries|charcuterie|salami"),
     ("Milchprodukte & Eier", r"dairies|cheeses|yogurts|milks|butters|creams\b|quarks|eggs"),
     ("Brot & Backwaren", r"breads|bakery|pastries|toasts|buns|rolls\b"),
-    ("Frühstück", r"breakfast-cereals|mueslis|jams|honeys|sweet-spreads|spreads|cereal-flakes"),
-    ("Obst", r"fruits\b(?!-and-vegetables)"),
-    ("Gemüse", r"vegetables\b|legumes|potatoes|mushrooms|tomatoes"),
-    ("Zutaten", r"flours|sugars|sweeteners|oils|fats|vinegars|pastas|rices?\b|cereals|baking|starches|yeasts|plant-based-foods|groceries|canned-foods"),
+    ("Frühstück", r"breakfast-cereals|mueslis|jams|marmalades|honeys|spreads|cereal-flakes"),
 )
-_GRUPPEN_RE = tuple((g, re.compile(rf"(?:^|[,\-:])(?:{r})")) for g, r in _GRUPPEN)
-_KALT = re.compile(r"refrigerated|fresh-meats|fresh-cheeses|cheeses|yogurts|butters|charcuterie|sausages|hams|quarks|chilled")
+# Zählen nur, wenn nichts Genaueres passt
+_GROB = (
+    ("Zutaten", r"flours|sugars|sweeteners|oils|fats|vinegars|pastas|noodles|rices?\b|cereals|baking|starches|yeasts"),
+    ("Obst", r"fruits\b"),
+    ("Gemüse", r"vegetables\b|legumes|potatoes|mushrooms|tomatoes|onions|olives|pickles"),
+)
+# Diese Oberbegriffe sagen nichts
+_ALLERLEI = {
+    "en:plant-based-foods-and-beverages", "en:plant-based-foods", "en:cereals-and-potatoes", "en:fruits-and-vegetables-based-foods", "en:snacks",
+}  # fmt: skip
+# Über die Hälfte der Produkte hat keine Kategorie. Dann hilft der Name: Im Deutschen steht das Entscheidende am Wortende
+_WORTE = (
+    ("Tiernahrung", r"katzenfutter|hundefutter|tiernahrung|\bdog|\bcat"),
+    ("Kaffee & Tee", r"kaffee|café|cafe|coffee|espresso|cappuccino|(?<!eis)tee|\btea|\bpads"),
+    ("Fertig Suppen", r"suppe|eintopf|brühe|bouillon|soup"),
+    ("Fertig Soßen", r"soße|sauce|ketchup|senf|mayonnaise|mayo|dressing|pesto|aioli|hummus|guacamole"),
+    ("Fertig Gerichte", r"pizza|lasagne|ravioli|tortellini|maultaschen|flammkuchen|burger|nuggets|gulasch|curry|salat|baguette|bolognese|frikadellen"),
+    ("Gewürze", r"gewürz|gewürzsalz|meersalz|salz|pfeffer|oregano|basilikum|paprika edelsüß|kräuter"),
+    ("Snacks", r"chips|nüsse|erdnüsse|cashewkerne|cashews|mandeln|pistazien|cracker|popcorn|salzstangen|flips|brezeln"),
+    ("Süßigkeiten", r"schokolade|chocolate|schoko|kekse?|cookies?|bonbons?|fruchtgummi|lakritz|riegel|bar|waffeln|pudding|\beis|kuchen|pralinen|gummibärchen"),
+    ("Getränke", r"saft|schorle|nektar|cola|limonade|limo|wasser|bier|pils|radler|(?<!sch)wein|sekt|drink|energy|smoothie|sirup|eistee|spezi|shake|juice"),
+    ("Fisch", r"lachs|thunfisch|fisch|garnelen|hering|matjes|forelle|fischstäbchen|makrele"),
+    ("Fleisch & Wurst", r"wurst|würstchen|schinken|salami|hähnchen|hähnchenbrust|putenbrust|hackfleisch|filet|steak|speck|bacon|schnitzel|aufschnitt|chicken"),
+    ("Milchprodukte & Eier", r"joghurt|jogurt|yogurt|käse|milch|quark|skyr|butter|sahne|mozzarella|gouda|feta|camembert|kefir|eier|frischkäse|parmesan"),
+    ("Brot & Backwaren", r"brot|brötchen|toast|wraps?|knäckebrot|ciabatta|croissants?"),
+    ("Frühstück", r"müsli|marmelade|konfitüre|honig|cornflakes|haferflocken|porridge|aufstrich|granola"),
+)
+_WORTE_GROB = (
+    ("Zutaten", r"mehl|zucker|öl|essig|nudeln|spaghetti|penne|tagliatelle|fusilli|reis|stärke|backpulver|hefe|couscous|bulgur"),
+    ("Obst", r"äpfel|apfel|bananen?|beeren|erdbeeren|himbeeren|ananas|mango|aprikosen|pfirsiche|orangen|trauben|kirschen|datteln|rosinen"),
+    ("Gemüse", r"tomaten|gurken|mais|bohnen|erbsen|linsen|zwiebeln|kartoffeln|möhren|karotten|spinat|kohl|oliven|champignons|gemüse|paprika|kichererbsen"),
+)
+
+
+def _bauen(gruppen: tuple[tuple[str, str], ...], muster: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
+    return tuple((g, re.compile(muster.format(r))) for g, r in gruppen)
+
+
+_TAGS = tuple(_bauen(g, r"(?:^|[\-:])(?:{})") for g in (_GRUPPEN, _GROB))
+_NAMEN = tuple(_bauen(g, r"(?:{})\b") for g in (_WORTE, _WORTE_GROB))
+_KALT = re.compile(r"refrigerated|fresh-meats|cheeses|yogurts|butters|charcuterie|sausages|hams|quarks|chilled")
 _FROST = re.compile(r"frozen|ice-creams")
+_HALTBAR = re.compile(r"canned|preserves|uht|powder|h-milch|haltbar|kondens|pulver|dose|konserve", re.IGNORECASE)
+_KALTE_GRUPPEN = {"Fleisch & Wurst", "Milchprodukte & Eier"}
 
 
 def ean(code: str) -> str:
@@ -51,11 +89,34 @@ def ean(code: str) -> str:
     return "" if len(kern) == 13 and kern[0] == "2" else kern  # 2… druckt jeder Laden selbst, etwa auf Käse von der Theke
 
 
-def einordnen(tags: str) -> tuple[str, str]:
-    """Gruppe und Lagerung aus den Kategorien, zum Beispiel „en:frozen-foods,en:pizzas“."""
+def _aus_tags(tags: list[str]) -> str:
+    for gruppen in _TAGS:
+        for t in reversed(tags):
+            for g, r in gruppen:
+                if r.search(t):
+                    return g
+    return ""
+
+
+def _aus_namen(name: str) -> str:
+    """Das erste passende Wort zählt, und was hinter „mit“ oder „in“ steht, erst danach: „Oliven in Wasser“ sind kein Getränk."""
+    ganz = name.lower()
+    for text in dict.fromkeys((re.split(r"\s(?:in|mit|with|aus|&|und)\s", ganz)[0], ganz)):
+        for gruppen in _NAMEN:
+            treffer = [(m.end(), i, g) for i, (g, r) in enumerate(gruppen) if (m := r.search(text))]
+            if treffer:
+                return min(treffer)[2]
+    return ""
+
+
+def einordnen(tags: str, name: str = "") -> tuple[str, str]:
+    """Gruppe und Lagerung aus den Kategorien, zum Beispiel „en:frozen-foods,en:pizzas“, sonst aus dem Namen."""
     t = tags.lower()
-    gruppe = next((g for g, r in _GRUPPEN_RE if r.search(t)), "")
-    return gruppe, TIEFGEKUEHLT if _FROST.search(t) else KUEHL if _KALT.search(t) else ""
+    gruppe = _aus_tags([x for x in t.split(",") if x not in _ALLERLEI]) or _aus_namen(name)
+    if _FROST.search(t) or "tiefgefroren" in name.lower() or "tiefkühl" in name.lower():
+        return gruppe, TIEFGEKUEHLT
+    kalt = _KALT.search(t) or gruppe in _KALTE_GRUPPEN
+    return gruppe, KUEHL if kalt and not _HALTBAR.search(t + " " + name) else ""
 
 
 def sauber(s: object, laenge: int) -> str:
@@ -67,13 +128,14 @@ def produkt(roh: dict[str, object], herkunft: str, vorgabe: str = "") -> dict[st
     code, name = ean(str(roh.get("code") or "")), sauber(roh.get("name"), LAENGE["name"])
     if not code or len(name) < 2:
         return None
-    gruppe, lagerung = einordnen(str(roh.get("tags") or ""))
+    gruppe, lagerung = einordnen(str(roh.get("tags") or ""), name)
+    menge = sauber(roh.get("menge"), LAENGE["menge"])
     kategorien = re.sub(r"\b[a-z]{2}:", "", str(roh.get("kategorien") or ""))
     return {
         "ean": code,
         "name": name,
         "marke": sauber(str(roh.get("marke") or "").split(",")[0], LAENGE["marke"]),
-        "menge": sauber(roh.get("menge"), LAENGE["menge"]),
+        "menge": "" if re.fullmatch(r"\d+\s*(?:pcs?|st|stück|unit)?\.?", menge, re.IGNORECASE) else menge,
         "gruppe": vorgabe or gruppe,
         "kategorien": sauber(re.sub(r"\s*,\s*", ", ", kategorien), LAENGE["kategorien"]),
         "lagerung": "" if vorgabe else lagerung,
