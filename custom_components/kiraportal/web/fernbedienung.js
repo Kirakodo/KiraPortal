@@ -48,7 +48,7 @@ button:hover { border-color: var(--tuerkis); } button:active, button.druck { bac
 button[aria-pressed=true] { border-color: var(--tuerkis); color: var(--tuerkis); } .wahl button[aria-pressed=true] { color: #0e1116; }
 .farbe { min-height: 2em; } .rot { background: #dc2626; } .gruen { background: #16a34a; } .gelb { background: #eab308; } .blau { background: #2563eb; }
 .reihe { display: flex; gap: .5em; padding: 2px; overflow-x: auto; scrollbar-width: none; } .reihe button { flex: none; min-height: 2.75em; padding: 0 1em; border-radius: 99px; }
-.gross { position: fixed; inset: 0; z-index: 20; display: grid; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: #0e1116; overflow: auto; font-size: clamp(13px, min(calc(100vw / 26), calc(100dvh / 42)), 48px); }
+.gross { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: #0e1116; overflow: auto; font-size: clamp(13px, min(calc(100vw / 26), calc(100dvh / 42)), 48px); }
 .gross .wahl { display: none; } .gross .geraet { width: 26em; max-width: 100%; margin: auto; background: transparent; border: 0; }
 @media (orientation: landscape) { .gross { font-size: clamp(12px, min(calc(100vw / 52), calc(100dvh / 25)), 48px); } .gross .geraet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1em 3em; width: 50em; } .gross .kopf, .gross .hinweis { grid-column: 1 / -1; } .gross .kreuz { max-width: 16em; } .gross .wippe { height: 15em; } .gross .mitte { grid-template-columns: 4em minmax(0, 1fr) 4em; } }
 `;

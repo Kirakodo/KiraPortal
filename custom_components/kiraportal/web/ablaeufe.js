@@ -51,13 +51,13 @@ button, input, select { font: inherit; color: inherit; } button { cursor: pointe
 input:not([type=checkbox]):not([type=color]), select { width: 100%; min-width: 0; min-height: 46px; padding: 0 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
 input[type=color] { width: 100%; min-width: 56px; height: 46px; padding: 4px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--tuerkis); }
-label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .88rem; } label.ja { display: flex; align-items: center; gap: 10px; min-height: 44px; color: inherit; font-size: 1rem; }
+.suchwahl { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; color: var(--leise); font-size: .88rem; } label.ja { display: flex; align-items: center; gap: 10px; min-height: 44px; color: inherit; font-size: 1rem; }
 .kasten { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 14px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .kasten.lauf { border-color: var(--tuerkis); }
 .reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .reihe > .weit { flex: 1; min-width: 140px; }
 .knopf { min-height: 44px; padding: 0 16px; white-space: nowrap; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .knopf:hover:enabled { border-color: var(--blau); }
 .knopf.haupt { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; } .knopf.rund { width: 44px; padding: 0; } .knopf.weg { color: #fca5a5; }
 .vorlagen { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.vorlage { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: center; padding: 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .vorlage:hover { border-color: var(--blau); }
+.vorlage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: center; padding: 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .vorlage:hover { border-color: var(--blau); }
 .vorlage span { grid-row: span 2; font-size: 1.7rem; } .vorlage b { align-self: end; } .vorlage small { align-self: start; line-height: 1.3; }
 .schritt { display: grid; gap: 12px; grid-template-columns: 150px minmax(0, 1fr); align-items: start; } .schritt canvas, .gross canvas { display: block; width: 100%; background: #07090d; border: 1px solid var(--rand); border-radius: 8px; }
 .kopf { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; } .kopf h3 { flex: 1; } .kopf .nr { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--tuerkis); color: #0e1116; font-weight: 700; font-size: .9rem; }
@@ -176,6 +176,18 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
       e.value = s[k];
       return e;
     }
+    /** Auswahl mit Suche darüber, für die vielen Designs. */
+    _suchwahl(s, k, liste, name) {
+      const wahl = this._wahl(s, k, liste.map((x) => [x.id, x.name]), name), Suche = customElements.get("kira-designs");
+      if (liste.length < 13 || !Suche?.finden) return wahl;
+      const alle = [...wahl.options], such = liste.map((x) => ({ id: x.id, name: x.name, such: Suche.glatt(`${x.name} ${x.such || ""}`) }));
+      const suche = el("input", { type: "search", placeholder: "Suchen, zum Beispiel Hase", "aria-label": name + " suchen", oninput: () => {
+        const w = Suche.glatt(suche.value), g = w ? Suche.finden(w, such) : null, t = g?.treffer[0];
+        wahl.replaceChildren(...(t ? [...(t.some((x) => x.id === s[k]) ? [] : [el("option", { value: s[k], textContent: !t.length ? "Nichts gefunden" : `${t.length} ${g.fast ? "ähnliche" : "Treffer"}, hier auswählen` })]), ...t.map((x) => el("option", { value: x.id, textContent: x.name }))] : alle));
+        wahl.value = s[k];
+      } });
+      return el("div", { className: "suchwahl" }, suche, wahl);
+    }
     _eingabe(s, k, w) { const e = el("input", { ...w, value: s[k], oninput: () => { s[k] = e.value; this._vorschauBald(); } }); return e; }
     _schritt(s, i) {
       const a = this._a, d = this._d, letzter = i === a.schritte.length - 1, felder = [];
@@ -189,7 +201,7 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
       if (s.typ === "tage") felder.push(this._feld("Bis zum", this._eingabe(s, "ziel", { type: "date" })), this._feld("Text dahinter", this._eingabe(s, "text", { type: "text", maxLength: 20 })), farbe(), hinter());
       if (s.typ === "wetter") felder.push(el("small", { className: "ganz", textContent: "Zeigt die Temperatur draußen, dazu Regen, Schnee oder Sterne." }));
       if (s.typ === "zufall") felder.push(el("small", { className: "ganz", textContent: "Nimmt eine deiner Szenen oder Designs mit Herz." }));
-      if (QUELLE[s.typ]) felder.push(this._feld(TYPEN[s.typ][0], this._wahl(s, FELD[s.typ], d[QUELLE[s.typ]].map((x) => [x.id, x.name]), TYPEN[s.typ][0]), true));
+      if (QUELLE[s.typ]) felder.push(this._feld(TYPEN[s.typ][0], this._suchwahl(s, FELD[s.typ], d[QUELLE[s.typ]], TYPEN[s.typ][0]), true));
       if ("sek" in s) felder.push(this._feld("Dauer", this._wahl(s, "sek", [...new Set([...DAUERN, ...(s.sek ? [s.sek] : [])])].sort((x, y) => x - y).map((x) => [x, lang(x)]).concat(letzter && !a.wiederholen || !s.sek ? [[0, "Bleibt stehen"]] : []), "Dauer")));
       const ruecken = (n) => { [a.schritte[i], a.schritte[i + n]] = [a.schritte[i + n], a.schritte[i]]; [this._filme[i], this._filme[i + n]] = [this._filme[i + n], this._filme[i]]; this._neu(); this._vorschauBald(); };
       const bild = leinwand(`Vorschau Schritt ${i + 1}`);

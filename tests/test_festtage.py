@@ -121,3 +121,27 @@ def test_umrechnen() -> None:
     assert [list(x) if x else None for x in abende(bloecke(woche))] == woche
     assert abende({"monday": [{"from": "08:00:00", "to": "09:00:00"}, {"from": "18:00:00", "to": "20:00:00"}]}) is None
     assert abende({"monday": [{"from": "00:00:00", "to": "24:00:00"}]}) is None
+
+
+async def test_viele_inhalte(hass, seite) -> None:
+    """Passt die Liste nicht in einen Text, geht sie in _2 bis _4 weiter. Der erste Text kommt zuletzt."""
+    texte = async_mock_service(hass, "input_text", "set_value")
+    farben = [f"f{i:06x}" for i in range(100)]
+    neu = {"aktion": "speichern", **EIGEN, "name": "N" * 30, "gruss": "FROHES FEST", "beginn": "2027-02-03", "wechsel": 5}
+    assert (await seite.ruf("events", {**neu, "bilder": farben[:21]}))[0] == 400
+    for n in ("_2", "_3", "_4"):
+        hass.states.async_set("input_text.lichtvorhang_ev_eigen1" + n, "")
+    assert [e["grenze"] for e in (await seite.ruf("events"))[1]["events"]] == [20, 20, 100]
+    assert (await seite.ruf("events", {**neu, "bilder": farben + ["fffffff"]}))[0] == 400
+    assert (await seite.ruf("events", {**neu, "bilder": ["e" + BILD] * 2 + farben}))[0] == 400
+    assert not texte
+    assert (await seite.ruf("events", {**neu, "bilder": farben}))[0] == 200
+    assert [t.data["entity_id"][-2:] for t in texte] == ["_4", "_3", "_2", "n1"]
+    assert all(len(t.data["value"]) <= 255 for t in texte)
+    anfang = texte[3].data["value"].split("|")
+    assert anfang[3] == "5"
+    assert anfang[5:] == ["FROHES FEST", "02-03 02-03", "N" * 30]
+    assert ",".join(x for x in (anfang[4], *(t.data["value"] for t in texte[2::-1])) if x).split(",") == farben
+    texte.clear()
+    assert (await seite.ruf("events", {**neu, "bilder": ["f000000"]}))[0] == 200
+    assert [t.data["value"] for t in texte[:3]] == ["", "", ""]

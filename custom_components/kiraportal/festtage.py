@@ -24,8 +24,9 @@ _HELFER = "lichtvorhang_ev_"  # input_boolean für an/aus, input_text für die E
 PLAN = "schedule.govee_vorhang_zeitplan"
 AUTOMATION = "automation.goovee_lichtvorhang"
 _TAGE = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_BILDER, _LAENGE = 20, 255
-_WECHSEL = (0, 10, 15, 30, 60)
+_BILDER, _BILDER_MEHR, _LAENGE = 20, 100, 255
+_MEHR = ("_2", "_3", "_4")  # weitere input_text für lange Listen, sie setzen die Bilder aus dem ersten fort
+_WECHSEL = (0, 5, 10, 15, 30, 60)
 _GEDULD = 2.0  # Sekunden, bis der Sensor eine Änderung übernommen haben sollte
 _FELDER = ("id", "name", "icon", "art", "eigen", "an", "immer", "von", "bis", "wechsel", "bilder", "gruss", "beginn", "ende", "tag", "jetzt")
 
@@ -106,11 +107,14 @@ class Festtage:
         self.hass, self.designs, self.entwuerfe, self.ablaeufe = hass, designs, entwuerfe, ablaeufe
 
     # ----- Events
+    def _mehr(self, i: str) -> bool:
+        return all(self.hass.states.get(f"input_text.{_HELFER}{i}{n}") for n in _MEHR)
+
     def _liste(self) -> list[dict[str, Any]]:
         z = self.hass.states.get(SENSOR)
         liste = z.attributes.get("liste") if z else None
         return [
-            {k: e.get(k) for k in _FELDER}
+            {k: e.get(k) for k in _FELDER} | {"grenze": _BILDER_MEHR if self._mehr(e["id"]) else _BILDER}
             for e in (liste if isinstance(liste, list) else [])
             if isinstance(e, dict)
             and re.fullmatch(r"[a-z0-9_]{1,30}", str(e.get("id")))
@@ -128,8 +132,8 @@ class Festtage:
             *("a" + x["id"] for x in self.ablaeufe.namen() if e["art"] != "ablauf"),
         }
 
-    async def _text(self, e: dict[str, Any], d: dict[str, Any]) -> str:
-        """Alle Einstellungen in einem Text: ignorieren|von|bis|Wechsel|Bilder|Gruß|MM-TT MM-TT|Name"""
+    async def _text(self, e: dict[str, Any], d: dict[str, Any]) -> list[str]:
+        """Alle Einstellungen in einem Text: ignorieren|von|bis|Wechsel|Bilder|Gruß|MM-TT MM-TT|Name. Was nicht hineinpasst, steht in den weiteren."""
         if not isinstance(d.get("immer"), bool):
             raise ValueError("Anfrage abgelehnt")
         immer, tage, name = d["immer"], "", ""
@@ -153,17 +157,25 @@ class Festtage:
             raise ValueError("An Silvester geht kein Ablauf, damit der Countdown sicher kommt.")
         if not bilder:
             raise ValueError("Bitte mindestens einen Inhalt auswählen.")
-        if len(bilder) > _BILDER:
-            raise ValueError(f"Höchstens {_BILDER} Inhalte je Event.")
+        bilder = list(dict.fromkeys(bilder))
+        if len(bilder) > e["grenze"]:
+            raise ValueError(f"Höchstens {e['grenze']} Inhalte je Event.")
         if e["eigen"]:
             name = re.sub(r"[|\s]+", " ", str(d.get("name") or "")).strip()[:30]
             if beginn := _tag(d.get("beginn")):
                 ende = _tag(d.get("ende")) if (d.get("ende") or "") >= d["beginn"] else beginn
                 tage = f"{beginn} {ende}"
-        text = "|".join([str(int(immer)), von or e["von"], bis or e["bis"], str(wechsel), ",".join(dict.fromkeys(bilder)), gruss(d.get("gruss")), tage, name])
-        if len(text) > _LAENGE:
+        vorn, hinten = [str(int(immer)), von or e["von"], bis or e["bis"], str(wechsel)], [gruss(d.get("gruss")), tage, name]
+        texte, rest = [], bilder
+        for platz in (_LAENGE - len("|".join([*vorn, "", *hinten])), *(_LAENGE for _ in _MEHR if e["grenze"] > _BILDER)):
+            n = len(rest)
+            while len(",".join(rest[:n])) > platz:
+                n -= 1
+            texte.append(",".join(rest[:n]))
+            rest = rest[n:]
+        if rest:
             raise ValueError("Das sind zu viele Inhalte. Bitte ein paar herausnehmen.")
-        return text
+        return ["|".join([*vorn, texte[0], *hinten]), *texte[1:]]
 
     # ----- Zeitplan
     def _sammlung(self) -> tuple[Any, dict[str, Any]] | None:
@@ -200,9 +212,9 @@ class Festtage:
         except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
             raise ValueError("Home Assistant hat die Änderung nicht übernommen.") from err
 
-    async def _uebernommen(self, vorher: Any) -> None:
+    async def _uebernommen(self, vorher: Any, i: str, bilder: Any = None) -> None:
         for _ in range(int(_GEDULD * 10)):
-            if self.hass.states.get(SENSOR) is not vorher:
+            if self.hass.states.get(SENSOR) is not vorher and (bilder is None or any(e["id"] == i and e["bilder"] == bilder for e in self._liste())):
                 return
             await asyncio.sleep(0.1)
 
@@ -214,12 +226,15 @@ class Festtage:
                 raise ValueError("Dieses Event gibt es nicht mehr.")
             vorher = self.hass.states.get(SENSOR)
             if aktion == "speichern":
-                await self._dienst("input_text.set_value", entity_id=f"input_text.{_HELFER}{e['id']}", value=await self._text(e, d))
+                texte = await self._text(e, d)
+                # Der erste Text kommt zuletzt, damit Home Assistant nie eine halbe Liste mit neuen Einstellungen sieht
+                for n, text in reversed([*zip(("", *_MEHR), texte, strict=False)]):
+                    await self._dienst("input_text.set_value", entity_id=f"input_text.{_HELFER}{e['id']}{n}", value=text)
             elif isinstance(d.get("an"), bool):
                 await self._dienst("input_boolean.turn_on" if d["an"] else "input_boolean.turn_off", entity_id=f"input_boolean.{_HELFER}{e['id']}")
             else:
                 raise ValueError("Anfrage abgelehnt")
-            await self._uebernommen(vorher)
+            await self._uebernommen(vorher, e["id"], list(dict.fromkeys(d["bilder"])) if aktion == "speichern" else None)
         elif aktion == "plan_schalten" and isinstance(d.get("an"), bool) and self.hass.states.get(AUTOMATION):
             await self._dienst("automation.turn_on" if d["an"] else "automation.turn_off", entity_id=AUTOMATION)
         elif aktion == "plan":

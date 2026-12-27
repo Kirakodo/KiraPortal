@@ -343,6 +343,12 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.36.0
+
+- **Events** nehmen bis zu 100 Inhalte statt 20 auf, wenn es in Home Assistant die Helfer `input_text.lichtvorhang_ev_<id>_2` bis `_4` gibt. Alle Treffer einer Suche lassen sich auf einmal hinzufügen, der Wechsel geht auch alle 5 Minuten
+- **Suche** nach Designs geht überall auch über Gruppe und Schlagwörter, jetzt auch in Abläufen. Passt nichts genau, zählen auch Wörter mit einem Tippfehler
+- Lange Namen ragen am Handy nicht mehr über den Rand, zweistellige Zahlen bei „Letzte 7 Tage“ nicht mehr aus ihrem Kästchen
+
 ### 0.35.0
 
 - **Blutzucker und Blutwerte** stehen jetzt bei den Messwerten, auch ohne Messgerät und ohne Werte. Eintragen geht von Hand. Der Reiter Blutwerte entfällt

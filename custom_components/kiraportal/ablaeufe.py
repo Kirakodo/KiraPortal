@@ -665,7 +665,10 @@ class Ablaeufe:
             "meldung": self._meldung,
             "effekte": [{"id": k, "titel": t} for k, (t, _) in pixel.EFFEKTE.items()],
             "szenen": [{"id": s["id"], "name": s["name"]} for s in await self.szenen()],
-            "designs": [{"id": e["nr"], "name": e["name"]} for e in (await self.designs.liste()).values()],
+            "designs": [
+                {"id": e["nr"], "name": e["name"], "such": f"{e['titel']} {self.designs.gruppe(e)} {e['suchworte']}"}
+                for e in (await self.designs.liste()).values()
+            ],
             "entwuerfe": await self.entwuerfe.namen(),
             "ablaeufe": [
                 {k: a[k] for k in ("id", "name", "wiederholen", "schritte", "plan")}

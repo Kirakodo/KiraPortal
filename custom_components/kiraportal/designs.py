@@ -107,7 +107,7 @@ class Designs:
                 "name": str(e.get("name") or titel or nr)[:80],
                 "titel": titel,
                 "art": art if isinstance(art, str) and art in arten else "sonstiges",
-                "suchworte": str(e.get("suchworte") or "")[:300],
+                "suchworte": str(e.get("suchworte") or "")[:1500],
                 "anzahl": anzahl if isinstance(anzahl, int) else 1,
             }
         self._stand, self._liste, self._arten = stand, neu, arten
@@ -115,6 +115,9 @@ class Designs:
     async def liste(self) -> dict[str, dict[str, Any]]:
         await self.hass.async_add_executor_job(self._einlesen)
         return self._liste
+
+    def gruppe(self, e: dict[str, Any]) -> str:
+        return self._arten.get(e["art"], "")
 
     async def lieblinge(self) -> list[str]:
         if self._lieb is None:

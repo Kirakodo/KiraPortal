@@ -96,9 +96,9 @@ h3 { margin: 0; font-size: 1rem; } p { margin: 0; color: var(--leise); font-size
 .film button { position: relative; flex: 0 0 92px; padding: 3px; background: var(--tief); border: 2px solid var(--rand); border-radius: 9px; }
 .film button[aria-pressed=true] { border-color: var(--tuerkis); } .film canvas { display: block; width: 100%; border-radius: 5px; } .film span { font-size: .75rem; color: var(--leise); }
 .sammlung { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.sammlung > div { display: grid; gap: 8px; padding: 8px; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; min-width: 0; }
+.sammlung > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; min-width: 0; }
 .sammlung canvas { display: block; width: 100%; border-radius: 7px; } .sammlung b { display: block; font-weight: 600; overflow-wrap: anywhere; } .sammlung small { color: var(--leise); }
-.sammlung .oeffnen { display: grid; gap: 6px; padding: 0; text-align: left; white-space: normal; background: none; border: 0; }
+.sammlung .oeffnen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; text-align: left; white-space: normal; background: none; border: 0; }
 .sammlung .knopf { flex: 1; min-height: 40px; padding: 0 8px; font-size: .85rem; }
 .meldung { position: fixed; pointer-events: none; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
 @media (min-width: 900px) { .haupt { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } .haupt > div { display: grid; } }

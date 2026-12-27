@@ -32,7 +32,23 @@ flagge: flag|fahne: flag|fussball: soccer football|football: football|basketball
       const en = w.length < 3 ? [] : WOERTER.filter(([d]) => d.startsWith(w) || (d.length > 2 && w.startsWith(d) && w.length - d.length < 3)).flatMap(([, e]) => e);
       return [w, en.length ? new RegExp(`(^| )(${en.join("|")})(s|es)?( |$)`) : null];
     });
-    return (text) => je.every(([w, en]) => (w.length < 3 ? ` ${text}`.includes(" " + w) : text.includes(w)) || en?.test(text));
+    const trifft = (text, [w, en]) => (w.length < 3 ? ` ${text}`.includes(" " + w) : text.includes(w)) || en?.test(text);
+    const genau = (text) => je.every((x) => trifft(text, x));
+    genau.fast = (text) => { const worte = text.split(" "); return je.every((x) => trifft(text, x) || (x[0].length > 4 && worte.some((t) => einsDaneben(x[0], t)))); };
+    return genau;
+  }
+  /** Ein Buchstabe falsch, zu viel, zu wenig oder mit dem Nachbarn vertauscht. */
+  function einsDaneben(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
+  /** Sucht in mehreren Listen aus { name, such }. Treffer im Namen zuerst. Nur wenn nirgends etwas passt, zählen auch Wörter mit einem Tippfehler. */
+  function finden(eingabe, ...listen) {
+    const passt = sucher(eingabe), vorn = (l) => { const n = new Map(l.map((x) => [x, passt(glatt(x.name))])); return l.sort((a, b) => n.get(b) - n.get(a)); };
+    const treffer = listen.map((l) => vorn(l.filter((x) => passt(x.such))));
+    return treffer.some((l) => l.length) ? { treffer, fast: false } : { treffer: listen.map((l) => l.filter((x) => passt.fast(x.such))), fast: true };
   }
   // Was gerade zur Jahreszeit passt: von, bis (Monat * 100 + Tag), Gruppe, Titel. Wie auf der Startseite in Home Assistant
   const ANLASS = [[1201, 1226, "weihnachten", "Weihnachten"], [1227, 1231, "silvester", "Silvester"], [101, 106, "silvester", "Neujahr"], [207, 214, "valentin", "Valentinstag"],
@@ -48,7 +64,7 @@ input { width: 100%; min-height: 48px; padding: 0 14px; background: var(--tief);
 .arten button[aria-pressed=true] { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); font-weight: 600; }
 .feld { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .feld > div { position: relative; min-width: 0; }
-.start { display: grid; gap: 8px; align-content: start; width: 100%; height: 100%; padding: 8px 8px 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 13px; }
+.start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; width: 100%; height: 100%; padding: 8px 8px 12px; text-align: left; background: var(--panel); border: 1px solid var(--rand); border-radius: 13px; }
 .start:hover { border-color: var(--blau); } .start:disabled { cursor: default; } .start.an { border-color: var(--tuerkis); box-shadow: inset 0 0 0 1px var(--tuerkis); } .start.laeuft { opacity: .6; }
 .bild { display: block; width: 100%; aspect-ratio: 40 / 26; object-fit: contain; image-rendering: pixelated; background: #07090d; border-radius: 8px; }
 .start b { padding-right: 34px; font-weight: 600; font-size: .93rem; line-height: 1.25; hyphens: auto; overflow-wrap: anywhere; } .start small { color: var(--leise); }
@@ -115,9 +131,9 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
         el("button", { type: "button", textContent: a.titel, "aria-pressed": String(a.id === this._art), onclick: () => { this._art = a.id; this._zahl = SEITE; this._reiter(); this._zeigen(); } })));
     }
     async _zeigen() {
-      const f = this._f, wort = glatt(f.suche.value), passt = sucher(wort), leer = !wort && this._knapp;
-      const alle = leer ? [] : this._alle.filter((x) => wort ? passt(x.such) : !this._art || (this._art === "herz" ? x.herz : x.art === this._art));
-      const sicht = alle.slice(0, this._zahl), eigene = wort ? this._entwuerfe.filter((x) => passt(x.such)).slice(0, SEITE) : [], szenen = wort ? this._szenen.filter((x) => passt(x.such)) : [];
+      const f = this._f, wort = glatt(f.suche.value), g = wort ? finden(wort, this._alle, this._entwuerfe, this._szenen) : null, leer = !wort && this._knapp;
+      const alle = leer ? [] : g ? g.treffer[0] : this._alle.filter((x) => !this._art || (this._art === "herz" ? x.herz : x.art === this._art));
+      const sicht = alle.slice(0, this._zahl), eigene = g ? g.treffer[1].slice(0, SEITE) : [], szenen = g ? g.treffer[2] : [];
       const zahl = alle.length + eigene.length + szenen.length;
       f.arten.hidden = Boolean(wort) || this._knapp;
       f.nichts.hidden = zahl > 0 || leer;
@@ -125,7 +141,7 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       f.hinweis.hidden = this._senden || !alle.length;
       f.mehr.hidden = alle.length <= this._zahl;
       f.titel.hidden = !wort || !alle.length;
-      f.titel.replaceChildren("Designs ", el("small", { textContent: alle.length }));
+      f.titel.replaceChildren(g?.fast ? "Ähnliche Designs " : "Designs ", el("small", { textContent: alle.length }));
       const gruppe = (titel, liste, was, bild) => liste.length ? el("div", { className: "gruppe" }, el("h3", {}, titel + " ", el("small", { textContent: liste.length })), el("div", { className: "feld" }, ...liste.map((x) => {
         const id = was + ":" + x.id, start = el("button", { type: "button", className: "start" + (id === this._laeuft ? " an" : ""), onclick: () => this._starten(x, start, { [was]: x.id }, id) }, bild(x), el("b", { textContent: x.name }));
         return el("div", {}, start);
@@ -200,6 +216,7 @@ p { margin: 0; color: var(--leise); } .mehr { justify-self: center; min-height: 
       this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), el("div", { className: "alles" }, f.meldung, f.suche, f.arten, f.hinweis, f.nichts, f.andere, f.titel, f.feld, f.mehr, f.szenen, f.vorschlag));
     }
   }
+  Object.assign(Designs, { finden, glatt }); // dieselbe Suche für Events und Abläufe
   customElements.define("kira-designs", Designs);
 
   // Karte für das Dashboard in Home Assistant

@@ -16,7 +16,7 @@
 * { box-sizing: border-box; } [hidden] { display: none !important; } h2, p { margin: 0; } ul { list-style: none; padding: 0; }
 button, input { font: inherit; color: inherit; } button { white-space: nowrap; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--tuerkis); outline-offset: 2px; }
-label { display: grid; gap: 6px; color: var(--leise); font-size: .9rem; }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; color: var(--leise); font-size: .9rem; }
 input { width: 100%; min-height: 48px; padding: 0 14px; font-size: 1rem; color: var(--text); background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; }
 input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(59,130,246,.3); }
 .haupt { min-height: 48px; padding: 0 16px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 600; } .haupt:hover { background: #1d4ed8; }
@@ -41,7 +41,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .bestandfeld section > .leicht { margin-top: 12px; }
 .bestandfeld li + li { border-top: 1px solid #222a36; }
 .produkt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.wer { display: grid; gap: 2px; min-height: 64px; align-content: center; padding: 10px 8px 10px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
+.wer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-height: 64px; align-content: center; padding: 10px 8px 10px 16px; text-align: left; white-space: normal; background: transparent; border: 0; }
 .wer:focus-visible, .haken:focus-visible { outline-offset: -3px; }
 .wer b { font-weight: 600; overflow-wrap: anywhere; }
 .wer small { color: var(--leise); }
@@ -55,7 +55,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
 .stufen button { width: 46px; height: 46px; padding: 0; font-size: 1.4rem; line-height: 1; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; }
 .stufen button:hover:enabled { border-color: var(--tuerkis); }
 .bestand button:disabled { opacity: .35; cursor: default; }
-.mehr { grid-column: 1 / -1; display: grid; gap: 12px; padding: 4px 16px 16px; color: var(--leise); }
+.mehr { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 16px; color: var(--leise); }
 .zwei > * { min-width: 0; }
 .zwei input { min-width: 0; padding: 0 10px; }
 @media (min-width: 761px) { .chips { flex-wrap: wrap; } }
