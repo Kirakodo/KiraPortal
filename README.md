@@ -307,13 +307,17 @@ Scannt ein Verwalter in der Bestandsliste ein Produkt, das Grocy noch nicht kenn
 
 - **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
 - **Was drin ist:** Produkte, die in Deutschland, Österreich oder der Schweiz verkauft werden, mit Name, Marke, Menge, Gruppe und Kategorien. Eine freie Liste mit allen Strichcodes der Welt gibt es nicht.
-- **Ansehen:** mit der App **phpMyAdmin**, Datenbank `homeassistant`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
-- **Einrichten:** nichts. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie jeden Sonntag). Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
+- **Ansehen:** mit der App **phpMyAdmin**, Datenbank `produktdatenbank`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
+- **Einrichten:** In der App MariaDB unter **Konfiguration** bei `databases` den Eintrag `produktdatenbank` anlegen und bei `rights` einem vorhandenen Benutzer geben (`database: produktdatenbank`, `username: …`), dann die App neu starten. Ohne diesen Eintrag landet die Tabelle in der Datenbank `homeassistant`. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie jeden Sonntag). Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
 - **Eintragen:** Heißt ein Produkt in Grocy schon so, kommt nur der Strichcode dazu. Gibt es eine zweite Größe, steht die Menge im Namen. Gefrorenes kommt ins Gefrierfach, Gekühltes in den Kühlschrank, alles andere dorthin, wo die Gruppe sonst liegt. Ändern geht unter **Mehr → Stammdaten**.
 
 Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts und Open Pet Food Facts und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Changelog
+
+### 0.24.3
+
+- Die Produkte liegen in einer eigenen Datenbank `produktdatenbank`, wenn es sie in MariaDB gibt
 
 ### 0.24.2
 

@@ -120,6 +120,8 @@ async def test_zugang(portal, grocy) -> None:  # noqa: F811
         },
     )
     assert await portal.ha_apps.mariadb() == {"host": "core-mariadb", "user": "ha", "password": "geheim", "database": "homeassistant"}
+    grocy.client.addons.addon_info.return_value.options["rights"].append({"database": "produktdatenbank", "username": "a"})
+    assert await portal.ha_apps.mariadb() == {"host": "core-mariadb", "user": "a", "password": "x", "database": "produktdatenbank"}
 
 
 async def test_liste_laden(hass, portal, aioclient_mock) -> None:

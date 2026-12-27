@@ -29,6 +29,7 @@ from .konten import Konto
 _LOGGER = logging.getLogger(__name__)
 # Seite im Portal -> Kurzname der App. Davor steht in Home Assistant noch die Quelle, etwa „a0d7b954_grocy“
 APPS = {"grocy": "grocy"}
+PRODUKTE = "produktdatenbank"  # Datenbank in der App MariaDB
 PFAD = "/api/hassio_ingress/"  # Die App baut diesen Pfad fest in ihre Links ein
 _FRISCH = 60
 _SITZUNG = 10 * 60  # Der Supervisor vergisst eine Anmeldung nach 15 Minuten ohne Aufruf
@@ -114,7 +115,8 @@ class HaApps:
         rechte = [(r.get("database"), r.get("username")) for r in info.options.get("rights") or [] if kennwort.get(r.get("username"))]
         if not rechte:
             return None
-        datenbank, name = next((r for r in rechte if r[0] == "homeassistant"), rechte[0])
+        # Am liebsten die eigene Datenbank. Gibt es sie nicht, die übliche aus der Vorgabe der App
+        datenbank, name = next((r for wunsch in (PRODUKTE, "homeassistant") for r in rechte if r[0] == wunsch), rechte[0])
         return {"host": info.hostname, "user": name, "password": kennwort[name], "database": datenbank}
 
     async def _helfer(self) -> str:
