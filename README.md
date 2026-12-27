@@ -315,6 +315,10 @@ Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open B
 
 ## Changelog
 
+### 0.24.1
+
+- Verwaltung: Die Benutzerliste war leer, wenn es in Home Assistant eine Person ohne Benutzer gibt
+
 ### 0.24.0
 
 - **Produktdatenbank:** Unbekannte Produkte trägt der Scanner in der Bestandsliste von selbst ein, mit Name, Gruppe, Lagerort und Strichcode. Die Daten liegen in MariaDB und sind in phpMyAdmin zu sehen

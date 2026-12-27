@@ -456,7 +456,7 @@ class KiraPortalPanel extends HTMLElement {
   }
 
   _leute(eigen) {
-    const d = this._d, offen = d.ordnung, da = new Set(d.benutzer.map((b) => b.id)), liste = d.benutzer.filter((b) => b.eigen === eigen && !da.has(b.zu)); // Zusammengefasste stehen bei ihrem Login
+    const d = this._d, offen = d.ordnung, da = new Set(d.benutzer.map((b) => b.id)), liste = d.benutzer.filter((b) => b.eigen === eigen && !(b.zu && da.has(b.zu))); // Zusammengefasste stehen bei ihrem Login
     if (eigen && !liste.length) return null;
     const s = el("section", {}, el("h2", { textContent: eigen ? "Nur fürs Portal" : "Aus Home Assistant" }),
       el("p", { textContent: eigen ? "Schalter aus: Der Benutzer ist gesperrt, bleibt aber gespeichert." : "Alle, die sich in Home Assistant anmelden dürfen. Neue legst du unter Einstellungen → Personen an. Name und Passwort gelten auch im Portal." }));
