@@ -34,6 +34,7 @@ LISTE="""{% set defs = """+DEF+""" %}
 {% for d in defs %}
 {% set roh = states('input_text.lichtvorhang_ev_' ~ d.id) %}
 {% set w = (roh if roh.split('|')|length == 8 else d.std).split('|') %}
+{% set mehr = [2,3,4]|map('string')|map('regex_replace','^','input_text.lichtvorhang_ev_' ~ d.id ~ '_')|map('states')|join(',') if roh.split('|')|length == 8 else '' %}
 {% set an = is_state('input_boolean.lichtvorhang_ev_' ~ d.id,'on') %}
 {% set immer = w[0] == '1' %}
 {% set r = namespace(a=none, b=none) %}
@@ -60,7 +61,7 @@ LISTE="""{% set defs = """+DEF+""" %}
 {% if d.art == 'ablauf' %}{% set v = 1078 %}{% set z = 1230 %}{% endif %}
 {% set heute = r.a is not none and r.a <= tag <= r.b %}
 {% set zeit = (v <= min < z) if (immer or d.art == 'ablauf') else true %}
-{% set ns.l = ns.l + [dict(id=d.id, name=(w[7] or d.name), icon=d.icon, art=d.art, eigen=(d.s=='eigen'), an=an, immer=immer, von=w[1], bis=w[2], wechsel=w[3]|int(30), bilder=w[4].split(',')|select('match','^([0-9]{4,6}|[ea][0-9a-f]{12}|f[0-9a-f]{6}|s[^,|]{1,40})$')|reject('match','^a' if d.art == 'ablauf' else '^$')|list, gruss=w[5], beginn=(r.a|string if r.a is not none else ''), ende=(r.b|string if r.b is not none else ''), tag=tag|string, jetzt=(an and heute and zeit and (immer or plan)))] %}
+{% set ns.l = ns.l + [dict(id=d.id, name=(w[7] or d.name), icon=d.icon, art=d.art, eigen=(d.s=='eigen'), an=an, immer=immer, von=w[1], bis=w[2], wechsel=w[3]|int(30), bilder=(w[4] ~ ',' ~ mehr).split(',')|select('match','^([0-9]{4,6}|[ea][0-9a-f]{12}|f[0-9a-f]{6}|s[^,|]{1,40})$')|reject('match','^a' if d.art == 'ablauf' else '^$')|list, gruss=w[5], beginn=(r.a|string if r.a is not none else ''), ende=(r.b|string if r.b is not none else ''), tag=tag|string, jetzt=(an and heute and zeit and (immer or plan)))] %}
 {% endfor %}
 {{ ns.l }}"""
 A="(state_attr('sensor.lichtvorhang_events','liste') or []) | selectattr('jetzt') | list | first | default({'id':'','art':''})"
@@ -98,6 +99,8 @@ P={
   "lichtvorhang_zeitplan_pause":{"name":"Lichtvorhang Zeitplan pausiert","icon":"mdi:clock-remove-outline"},
   "lichtvorhang_ablauf_laeuft":{"name":"Lichtvorhang Ablauf läuft","icon":"mdi:playlist-play"}},
 "input_text":{**{f"lichtvorhang_ev_{x[0]}":{"name":f"Lichtvorhang Event {x[1]} Einstellungen","max":255} for x in E},
+  # Fortsetzung der Inhalte, wenn das Hauptfeld voll ist
+  **{f"lichtvorhang_ev_{x[0]}_{n}":{"name":f"Lichtvorhang Event {x[1]} Inhalte {n}","max":255} for x in E for n in (2,3,4)},
   "lichtvorhang_event_lauf":{"name":"Lichtvorhang laufendes Event","max":100}},
 "shell_command":{"lichtvorhang_gruss":"python3 /config/govee/gruss.py {{ worte | string | upper | regex_replace('[^A-Z0-9 ]','') }}"},
 "script":{"lichtvorhang_sicher_an":{"alias":"Lichtvorhang sicher einschalten","icon":"mdi:power","mode":"queued","description":"Schaltet beide Vorhänge ein und prüft, ob sie wirklich an sind, bis zu 5 Versuche. Endet sonst mit einem Fehler.",
@@ -109,7 +112,7 @@ P={
      {"stop":"Der Lichtvorhang ist nicht an","error":True}],
     "else":[{"action":"persistent_notification.dismiss","data":{"notification_id":"lichtvorhang_an"}}]}]}},
 "template":[{"triggers":[{"trigger":"time_pattern","minutes":"/1"},{"trigger":"homeassistant","event":"start"},{"trigger":"event","event_type":"event_template_reloaded"},
-   {"trigger":"state","entity_id":[f"input_{k}.lichtvorhang_ev_{x[0]}" for x in E for k in("boolean","text")]+["schedule.govee_vorhang_zeitplan","automation.goovee_lichtvorhang"]}],
+   {"trigger":"state","entity_id":[f"input_{k}.lichtvorhang_ev_{x[0]}" for x in E for k in("boolean","text")]+[f"input_text.lichtvorhang_ev_{x[0]}_{n}" for x in E for n in (2,3,4)]+["schedule.govee_vorhang_zeitplan","automation.goovee_lichtvorhang"]}],
   "sensor":[{"name":"Lichtvorhang Events","unique_id":"lichtvorhang_events","icon":"mdi:calendar-star","state":"bereit","attributes":{"liste":LISTE}}]}],
 "automation":[
  {"id":"lichtvorhang_events","alias":"Lichtvorhang Events","description":"Zeigt an Festtagen passende Bilder. Prüft vor jedem Start, ob der Vorhang an ist. Einstellungen: Lichtvorhang, Unterseite Events.","mode":"single","max_exceeded":"silent",

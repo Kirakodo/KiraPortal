@@ -1,7 +1,7 @@
 // Unterseite „Events“: Festtage am Lichtvorhang ein- und ausschalten und einstellen.
 // Quelle ist sensor.lichtvorhang_events, gespeichert wird in input_boolean/input_text.lichtvorhang_ev_<id>.
 (() => {
-  const SENSOR = 'sensor.lichtvorhang_events', MAX = 20;
+  const SENSOR = 'sensor.lichtvorhang_events', MAX = 100;
   const el = (tag, w = {}, ...k) => {
     const e = document.createElement(tag);
     for (const [n, v] of Object.entries(w)) n.startsWith('on') ? e.addEventListener(n.slice(2), v) : n in e ? (e[n] = v) : e.setAttribute(n, v);
@@ -15,6 +15,29 @@
   /** Einstellungen als ein Text: ignorieren|von|bis|Wechsel|Inhalte|Gruß|MM-TT MM-TT|Name (höchstens 255 Zeichen).
    *  Inhalte: 0270 = Design, e<id> = eigenes Bild, a<id> = Ablauf, s<Name> = große Szene, f<rrggbb> = Farbe */
   const packen = (e, tage) => [e.immer ? 1 : 0, e.von, e.bis, e.wechsel, e.bilder.join(','), e.gruss, tage, e.eigen ? e.name.replace(/\|/g, ' ').trim().slice(0, 30) : ''].join('|');
+  /** Passt nicht alles ins Hauptfeld, geht es in den Feldern _2 bis _4 weiter. Jedes fasst 255 Zeichen */
+  const aufteilen = (e, tage, mehr) => {
+    const teile = [[]], platz = 255 - packen({ ...e, bilder: [] }, tage).length;
+    for (const i of e.bilder) {
+      const t = teile[teile.length - 1];
+      if ([...t, i].join(',').length <= (teile.length === 1 ? platz : 255)) t.push(i); else teile.push([i]);
+    }
+    if (teile.length > 1 + mehr) throw new Error('Das ist zu viel auf einmal. Bitte ein paar Inhalte herausnehmen.');
+    return [packen({ ...e, bilder: teile[0] }, tage), ...Array.from({ length: mehr }, (_, n) => (teile[n + 1] || []).join(','))];
+  };
+  /** Höchstens ein falsches Zeichen: vertauscht, fehlend, zu viel oder anders */
+  const fast = (a, b) => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    let j = 0; while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    const x = a.slice(i, a.length - j), y = b.slice(i, b.length - j);
+    return (x.length <= 1 && y.length <= 1) || (x.length === 2 && y.length === 2 && x[0] === y[1] && x[1] === y[0]);
+  };
+  const suchen = (alle, frage) => {
+    const w = glatt(frage).split(/\s+/).filter(Boolean), g = alle.filter((x) => w.every((t) => x.such.includes(t)));
+    if (g.length || !w.some((t) => t.length >= 5)) return g;
+    return alle.filter((x) => { const worte = x.such.split(/[^a-z0-9]+/); return w.every((t) => x.such.includes(t) || (t.length >= 5 && worte.some((y) => fast(t, y)))); });
+  };
   const gruss = (t) => glatt(t).toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean);
   const ARTEN = [['d', 'Designs'], ['e', 'Eigene Bilder'], ['s', 'Szenen'], ['f', 'Farben'], ['a', 'Abläufe']];
   const FARBEN = [['ffffff', 'Weiß'], ['ffb46b', 'Warmweiß'], ['ff0000', 'Rot'], ['ff7a00', 'Orange'], ['ffd000', 'Gelb'], ['00c030', 'Grün'], ['00c8c8', 'Türkis'], ['0050ff', 'Blau'], ['8000ff', 'Lila'], ['ff2090', 'Pink']];
@@ -34,7 +57,7 @@
 .form{display:grid;gap:16px;margin-top:16px;padding-top:16px;border-top:1px solid var(--rand)}.form p{margin:2px 0 0;color:var(--leise);font-size:.88rem}
 .felder{display:flex;flex-wrap:wrap;gap:12px}.felder label{display:grid;gap:4px;font-size:.88rem;color:var(--leise)}.felder input,.felder select,.suche{min-height:44px;padding:0 12px;font-size:16px;color:var(--primary-text-color);background:var(--flaeche);border:1px solid var(--rand);border-radius:10px;color-scheme:dark}.suche{width:100%}
 .wahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:380px;overflow:auto;margin-top:10px}.wahl button{position:relative;padding:3px;background:none;border:2px solid transparent;border-radius:9px;font-size:.76rem;text-align:left}.wahl button[aria-pressed=true]{border-color:var(--akzent)}.wahl span{display:block;height:2.4em;margin-top:3px;overflow:hidden;line-height:1.2}
-.gewaehlt{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin:10px 0 16px}.gewaehlt>div{padding:6px;border:1px solid var(--rand);border-radius:12px;font-size:.78rem}.gewaehlt .kachel{pointer-events:none}.gewaehlt img{display:block;width:100%;aspect-ratio:40/26;object-fit:contain;image-rendering:pixelated;background:#05070c;border-radius:6px}.gewaehlt span{display:block;height:2.4em;margin:4px 0;overflow:hidden;line-height:1.2}.gewaehlt nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.gewaehlt nav button{min-height:44px;padding:0;background:none;border:1px solid var(--rand);border-radius:8px}.gewaehlt nav button:disabled{opacity:.3}
+.gewaehlt{max-height:640px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin:10px 0 16px}.gewaehlt>div{padding:6px;border:1px solid var(--rand);border-radius:12px;font-size:.78rem}.gewaehlt .kachel{pointer-events:none}.gewaehlt img{display:block;width:100%;aspect-ratio:40/26;object-fit:contain;image-rendering:pixelated;background:#05070c;border-radius:6px}.gewaehlt span{display:block;height:2.4em;margin:4px 0;overflow:hidden;line-height:1.2}.gewaehlt nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.gewaehlt nav button{min-height:44px;padding:0;background:none;border:1px solid var(--rand);border-radius:8px}.gewaehlt nav button:disabled{opacity:.3}
 .reiter{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.reiter .kn[aria-pressed=true]{color:#fff;background:var(--akzent);border-color:var(--akzent)}.eigene{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}.eigene input{width:64px;height:44px;padding:2px;background:none;border:1px solid var(--rand);border-radius:10px}
 .knoepfe{display:flex;flex-wrap:wrap;gap:10px}
 .meldung{position:fixed;z-index:9;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));max-width:460px;margin:0 auto;padding:12px 16px;color:#fff;text-align:center;background:#1e3a8a;border-radius:12px;pointer-events:none}.meldung.schlecht{background:#991b1b}
@@ -56,12 +79,12 @@
       let d;
       try { d = await this._ws({ aktion: 'liste' }); } catch { setTimeout(() => this.isConnected && this._holen(), 6000); return; }
       this._designs = d.designs;
-      const alle = [...d.designs.map((x) => ({ i: x.nr, name: x.name, suche: x.suchworte })), ...(d.entwuerfe || []).map((x) => ({ i: 'e' + x.id, name: x.name })), ...(d.szenen || []).map((x) => ({ i: 's' + x.id, name: x.name, e: x.e, a: x.a, b: x.b })), ...FARBEN.map(([w, name]) => ({ i: 'f' + w, name }))];
+      const alle = [...d.designs.map((x) => ({ i: x.nr, name: x.name, suche: `${x.titel} ${x.suchworte || ''}` })), ...(d.entwuerfe || []).map((x) => ({ i: 'e' + x.id, name: x.name })), ...(d.szenen || []).map((x) => ({ i: 's' + x.id, name: x.name, suche: x.id, e: x.e, a: x.a, b: x.b })), ...FARBEN.map(([w, name]) => ({ i: 'f' + w, name }))];
       // Abläufe kann ein Event erst starten, wenn KiraPortal den Dienst dafür hat
       if (this._hass.services.kiraportal?.ablauf_starten) {
         try { alle.push(...(await this._hass.callWS({ type: 'kiraportal/ablaeufe', anfrage: { aktion: 'liste' } })).ablaeufe.map((x) => ({ i: 'a' + x.id, name: x.name }))); } catch { /* dann ohne Abläufe */ }
       }
-      this._inhalt = new Map(alle.map((x) => [x.i, x]));
+      this._inhalt = new Map(alle.map((x) => [x.i, { ...x, such: glatt(`${x.name} ${x.suche || ''}`) }]));
       if (!this._offen) this._zeigen();
     }
     _bauen() {
@@ -125,7 +148,7 @@
         const tag = (t, w, s) => el('label', {}, t, el('input', { type: 'date', value: w, onchange: (x) => s(x.target.value) }));
         form.append(el('div', {}, el('div', { className: 'felder' }, el('label', {}, 'Name', el('input', { type: 'text', value: e.name, maxLength: 30, onchange: (x) => { e.name = x.target.value; } })), tag('Erster Tag', von, (w) => { von = w; }), tag('Letzter Tag', bis, (w) => { bis = w; })), el('p', { textContent: 'Wiederholt sich jedes Jahr. Für einen einzigen Tag reicht „Erster Tag“.' })));
       }
-      const wechsel = el('select', { onchange: (x) => { e.wechsel = Number(x.target.value); } }, ...[[0, 'nie'], [10, 'alle 10 Minuten'], [15, 'alle 15 Minuten'], [30, 'alle 30 Minuten'], [60, 'jede Stunde']].filter(([w]) => !ablauf || w < 60).map(([w, t]) => el('option', { value: w, textContent: t, selected: w === e.wechsel })));
+      const wechsel = el('select', { onchange: (x) => { e.wechsel = Number(x.target.value); } }, ...[[0, 'nie'], [5, 'alle 5 Minuten'], [10, 'alle 10 Minuten'], [15, 'alle 15 Minuten'], [30, 'alle 30 Minuten'], [60, 'jede Stunde']].filter(([w]) => !ablauf || w < 60).map(([w, t]) => el('option', { value: w, textContent: t, selected: w === e.wechsel })));
       form.append(el('div', {}, el('div', { className: 'felder' }, el('label', {}, 'Inhalt wechseln', wechsel), ablauf ? null : el('label', {}, 'Gruß zum Start', el('input', { type: 'text', value: e.gruss, onchange: (x) => { e.gruss = x.target.value; } }))),
         el('p', { textContent: ablauf ? 'Deine Inhalte laufen von 23:00 bis 23:45 Uhr. Danach kommen immer Countdown und Neujahrsgruß.' : 'Der Gruß erscheint Wort für Wort: höchstens 4 Wörter mit je 6 Buchstaben. Leer heißt kein Gruß.' })));
       form.append(this._auswahl(e, ablauf));
@@ -141,9 +164,11 @@
             e.gruss = g.join(' ');
           }
           const tage = e.eigen && von ? `${von.slice(5)} ${(bis && bis >= von ? bis : von).slice(5)}` : '';
-          const text = packen(e, tage);
-          if (text.length > 255) throw new Error('Das ist zu viel auf einmal. Bitte ein paar Inhalte herausnehmen.');
-          await this._hass.callService('input_text', 'set_value', { entity_id: 'input_text.lichtvorhang_ev_' + e.id, value: text });
+          const feld = 'input_text.lichtvorhang_ev_' + e.id, mehr = [2, 3, 4].filter((n) => this._hass.states[`${feld}_${n}`]).length;
+          const [text, ...rest] = aufteilen(e, tage, mehr);
+          const setzen = (entity_id, value) => this._hass.callService('input_text', 'set_value', { entity_id, value });
+          for (const [n, t] of rest.entries()) if ((this._hass.states[`${feld}_${n + 2}`].state || '').replace(/^unknown$/, '') !== t) await setzen(`${feld}_${n + 2}`, t);
+          await setzen(feld, text);
           this._sagen(`${e.name} ist gespeichert.`); zu();
         } catch (f) { this._sagen(f?.message || 'Das Event wurde nicht gespeichert.', true); }
       } }), el('button', { className: 'kn', type: 'button', textContent: 'Abbrechen', onclick: zu })));
@@ -176,8 +201,7 @@
         for (const b of wahl.children) if (b.dataset.i) b.setAttribute('aria-pressed', String(e.bilder.includes(b.dataset.i)));
       };
       const fuellen = () => {
-        const w = glatt(suche.value).split(/\s+/).filter(Boolean), alle = [...this._inhalt.values()].filter((x) => this._art(x.i) === art);
-        const g = alle.filter((x) => w.every((t) => glatt(`${x.name} ${x.suche || ''}`).includes(t)));
+        const alle = [...this._inhalt.values()].filter((x) => this._art(x.i) === art), g = suchen(alle, suche.value);
         wahl.replaceChildren(...g.slice(0, 120).map((x) => el('button', { type: 'button', title: x.name, 'data-i': x.i, 'aria-pressed': String(e.bilder.includes(x.i)), onclick: () => um(x.i) }, this._kachel(x.i), el('span', { textContent: x.name }))));
         if (!g.length) wahl.append(el('p', { textContent: alle.length ? 'Nichts gefunden.' : art === 'e' ? 'Noch keine eigenen Bilder. Du machst sie im Designer.' : art === 'a' ? 'Noch keine Abläufe angelegt.' : 'Die Liste lädt noch.' }));
         else if (g.length > 120) wahl.append(el('p', { textContent: `Noch ${g.length - 120} weitere. Bitte suchen.` }));

@@ -128,6 +128,186 @@ input_text:
   lichtvorhang_ev_winter:
     name: Lichtvorhang Event Winter Einstellungen
     max: 255
+  lichtvorhang_ev_silvester_2:
+    name: Lichtvorhang Event Silvester Inhalte 2
+    max: 255
+  lichtvorhang_ev_silvester_3:
+    name: Lichtvorhang Event Silvester Inhalte 3
+    max: 255
+  lichtvorhang_ev_silvester_4:
+    name: Lichtvorhang Event Silvester Inhalte 4
+    max: 255
+  lichtvorhang_ev_neujahr_2:
+    name: Lichtvorhang Event Neujahr Inhalte 2
+    max: 255
+  lichtvorhang_ev_neujahr_3:
+    name: Lichtvorhang Event Neujahr Inhalte 3
+    max: 255
+  lichtvorhang_ev_neujahr_4:
+    name: Lichtvorhang Event Neujahr Inhalte 4
+    max: 255
+  lichtvorhang_ev_geburtstag_2:
+    name: Lichtvorhang Event Geburtstag Inhalte 2
+    max: 255
+  lichtvorhang_ev_geburtstag_3:
+    name: Lichtvorhang Event Geburtstag Inhalte 3
+    max: 255
+  lichtvorhang_ev_geburtstag_4:
+    name: Lichtvorhang Event Geburtstag Inhalte 4
+    max: 255
+  lichtvorhang_ev_eigen1_2:
+    name: Lichtvorhang Event Eigenes Event 1 Inhalte 2
+    max: 255
+  lichtvorhang_ev_eigen1_3:
+    name: Lichtvorhang Event Eigenes Event 1 Inhalte 3
+    max: 255
+  lichtvorhang_ev_eigen1_4:
+    name: Lichtvorhang Event Eigenes Event 1 Inhalte 4
+    max: 255
+  lichtvorhang_ev_eigen2_2:
+    name: Lichtvorhang Event Eigenes Event 2 Inhalte 2
+    max: 255
+  lichtvorhang_ev_eigen2_3:
+    name: Lichtvorhang Event Eigenes Event 2 Inhalte 3
+    max: 255
+  lichtvorhang_ev_eigen2_4:
+    name: Lichtvorhang Event Eigenes Event 2 Inhalte 4
+    max: 255
+  lichtvorhang_ev_valentin_2:
+    name: Lichtvorhang Event Valentinstag Inhalte 2
+    max: 255
+  lichtvorhang_ev_valentin_3:
+    name: Lichtvorhang Event Valentinstag Inhalte 3
+    max: 255
+  lichtvorhang_ev_valentin_4:
+    name: Lichtvorhang Event Valentinstag Inhalte 4
+    max: 255
+  lichtvorhang_ev_karneval_2:
+    name: Lichtvorhang Event Karneval Inhalte 2
+    max: 255
+  lichtvorhang_ev_karneval_3:
+    name: Lichtvorhang Event Karneval Inhalte 3
+    max: 255
+  lichtvorhang_ev_karneval_4:
+    name: Lichtvorhang Event Karneval Inhalte 4
+    max: 255
+  lichtvorhang_ev_stpatrick_2:
+    name: Lichtvorhang Event St. Patrick’s Day Inhalte 2
+    max: 255
+  lichtvorhang_ev_stpatrick_3:
+    name: Lichtvorhang Event St. Patrick’s Day Inhalte 3
+    max: 255
+  lichtvorhang_ev_stpatrick_4:
+    name: Lichtvorhang Event St. Patrick’s Day Inhalte 4
+    max: 255
+  lichtvorhang_ev_ostern_2:
+    name: Lichtvorhang Event Ostern Inhalte 2
+    max: 255
+  lichtvorhang_ev_ostern_3:
+    name: Lichtvorhang Event Ostern Inhalte 3
+    max: 255
+  lichtvorhang_ev_ostern_4:
+    name: Lichtvorhang Event Ostern Inhalte 4
+    max: 255
+  lichtvorhang_ev_vatertag_2:
+    name: Lichtvorhang Event Vatertag Inhalte 2
+    max: 255
+  lichtvorhang_ev_vatertag_3:
+    name: Lichtvorhang Event Vatertag Inhalte 3
+    max: 255
+  lichtvorhang_ev_vatertag_4:
+    name: Lichtvorhang Event Vatertag Inhalte 4
+    max: 255
+  lichtvorhang_ev_muttertag_2:
+    name: Lichtvorhang Event Muttertag Inhalte 2
+    max: 255
+  lichtvorhang_ev_muttertag_3:
+    name: Lichtvorhang Event Muttertag Inhalte 3
+    max: 255
+  lichtvorhang_ev_muttertag_4:
+    name: Lichtvorhang Event Muttertag Inhalte 4
+    max: 255
+  lichtvorhang_ev_kindertag_2:
+    name: Lichtvorhang Event Kindertag Inhalte 2
+    max: 255
+  lichtvorhang_ev_kindertag_3:
+    name: Lichtvorhang Event Kindertag Inhalte 3
+    max: 255
+  lichtvorhang_ev_kindertag_4:
+    name: Lichtvorhang Event Kindertag Inhalte 4
+    max: 255
+  lichtvorhang_ev_halloween_2:
+    name: Lichtvorhang Event Halloween Inhalte 2
+    max: 255
+  lichtvorhang_ev_halloween_3:
+    name: Lichtvorhang Event Halloween Inhalte 3
+    max: 255
+  lichtvorhang_ev_halloween_4:
+    name: Lichtvorhang Event Halloween Inhalte 4
+    max: 255
+  lichtvorhang_ev_nikolaus_2:
+    name: Lichtvorhang Event Nikolaus Inhalte 2
+    max: 255
+  lichtvorhang_ev_nikolaus_3:
+    name: Lichtvorhang Event Nikolaus Inhalte 3
+    max: 255
+  lichtvorhang_ev_nikolaus_4:
+    name: Lichtvorhang Event Nikolaus Inhalte 4
+    max: 255
+  lichtvorhang_ev_weihnachten_2:
+    name: Lichtvorhang Event Weihnachten Inhalte 2
+    max: 255
+  lichtvorhang_ev_weihnachten_3:
+    name: Lichtvorhang Event Weihnachten Inhalte 3
+    max: 255
+  lichtvorhang_ev_weihnachten_4:
+    name: Lichtvorhang Event Weihnachten Inhalte 4
+    max: 255
+  lichtvorhang_ev_advent_2:
+    name: Lichtvorhang Event Advent Inhalte 2
+    max: 255
+  lichtvorhang_ev_advent_3:
+    name: Lichtvorhang Event Advent Inhalte 3
+    max: 255
+  lichtvorhang_ev_advent_4:
+    name: Lichtvorhang Event Advent Inhalte 4
+    max: 255
+  lichtvorhang_ev_fruehling_2:
+    name: Lichtvorhang Event Frühling Inhalte 2
+    max: 255
+  lichtvorhang_ev_fruehling_3:
+    name: Lichtvorhang Event Frühling Inhalte 3
+    max: 255
+  lichtvorhang_ev_fruehling_4:
+    name: Lichtvorhang Event Frühling Inhalte 4
+    max: 255
+  lichtvorhang_ev_sommer_2:
+    name: Lichtvorhang Event Sommer Inhalte 2
+    max: 255
+  lichtvorhang_ev_sommer_3:
+    name: Lichtvorhang Event Sommer Inhalte 3
+    max: 255
+  lichtvorhang_ev_sommer_4:
+    name: Lichtvorhang Event Sommer Inhalte 4
+    max: 255
+  lichtvorhang_ev_herbst_2:
+    name: Lichtvorhang Event Herbst Inhalte 2
+    max: 255
+  lichtvorhang_ev_herbst_3:
+    name: Lichtvorhang Event Herbst Inhalte 3
+    max: 255
+  lichtvorhang_ev_herbst_4:
+    name: Lichtvorhang Event Herbst Inhalte 4
+    max: 255
+  lichtvorhang_ev_winter_2:
+    name: Lichtvorhang Event Winter Inhalte 2
+    max: 255
+  lichtvorhang_ev_winter_3:
+    name: Lichtvorhang Event Winter Inhalte 3
+    max: 255
+  lichtvorhang_ev_winter_4:
+    name: Lichtvorhang Event Winter Inhalte 4
+    max: 255
   lichtvorhang_event_lauf:
     name: Lichtvorhang laufendes Event
     max: 100
@@ -214,6 +394,66 @@ template:
     - input_text.lichtvorhang_ev_herbst
     - input_boolean.lichtvorhang_ev_winter
     - input_text.lichtvorhang_ev_winter
+    - input_text.lichtvorhang_ev_silvester_2
+    - input_text.lichtvorhang_ev_silvester_3
+    - input_text.lichtvorhang_ev_silvester_4
+    - input_text.lichtvorhang_ev_neujahr_2
+    - input_text.lichtvorhang_ev_neujahr_3
+    - input_text.lichtvorhang_ev_neujahr_4
+    - input_text.lichtvorhang_ev_geburtstag_2
+    - input_text.lichtvorhang_ev_geburtstag_3
+    - input_text.lichtvorhang_ev_geburtstag_4
+    - input_text.lichtvorhang_ev_eigen1_2
+    - input_text.lichtvorhang_ev_eigen1_3
+    - input_text.lichtvorhang_ev_eigen1_4
+    - input_text.lichtvorhang_ev_eigen2_2
+    - input_text.lichtvorhang_ev_eigen2_3
+    - input_text.lichtvorhang_ev_eigen2_4
+    - input_text.lichtvorhang_ev_valentin_2
+    - input_text.lichtvorhang_ev_valentin_3
+    - input_text.lichtvorhang_ev_valentin_4
+    - input_text.lichtvorhang_ev_karneval_2
+    - input_text.lichtvorhang_ev_karneval_3
+    - input_text.lichtvorhang_ev_karneval_4
+    - input_text.lichtvorhang_ev_stpatrick_2
+    - input_text.lichtvorhang_ev_stpatrick_3
+    - input_text.lichtvorhang_ev_stpatrick_4
+    - input_text.lichtvorhang_ev_ostern_2
+    - input_text.lichtvorhang_ev_ostern_3
+    - input_text.lichtvorhang_ev_ostern_4
+    - input_text.lichtvorhang_ev_vatertag_2
+    - input_text.lichtvorhang_ev_vatertag_3
+    - input_text.lichtvorhang_ev_vatertag_4
+    - input_text.lichtvorhang_ev_muttertag_2
+    - input_text.lichtvorhang_ev_muttertag_3
+    - input_text.lichtvorhang_ev_muttertag_4
+    - input_text.lichtvorhang_ev_kindertag_2
+    - input_text.lichtvorhang_ev_kindertag_3
+    - input_text.lichtvorhang_ev_kindertag_4
+    - input_text.lichtvorhang_ev_halloween_2
+    - input_text.lichtvorhang_ev_halloween_3
+    - input_text.lichtvorhang_ev_halloween_4
+    - input_text.lichtvorhang_ev_nikolaus_2
+    - input_text.lichtvorhang_ev_nikolaus_3
+    - input_text.lichtvorhang_ev_nikolaus_4
+    - input_text.lichtvorhang_ev_weihnachten_2
+    - input_text.lichtvorhang_ev_weihnachten_3
+    - input_text.lichtvorhang_ev_weihnachten_4
+    - input_text.lichtvorhang_ev_advent_2
+    - input_text.lichtvorhang_ev_advent_3
+    - input_text.lichtvorhang_ev_advent_4
+    - input_text.lichtvorhang_ev_fruehling_2
+    - input_text.lichtvorhang_ev_fruehling_3
+    - input_text.lichtvorhang_ev_fruehling_4
+    - input_text.lichtvorhang_ev_sommer_2
+    - input_text.lichtvorhang_ev_sommer_3
+    - input_text.lichtvorhang_ev_sommer_4
+    - input_text.lichtvorhang_ev_herbst_2
+    - input_text.lichtvorhang_ev_herbst_3
+    - input_text.lichtvorhang_ev_herbst_4
+    - input_text.lichtvorhang_ev_winter_2
+    - input_text.lichtvorhang_ev_winter_3
+    - input_text.lichtvorhang_ev_winter_4
     - schedule.govee_vorhang_zeitplan
     - automation.goovee_lichtvorhang
   sensor:
@@ -232,6 +472,7 @@ template:
         {% for d in defs %}
         {% set roh = states('input_text.lichtvorhang_ev_' ~ d.id) %}
         {% set w = (roh if roh.split('|')|length == 8 else d.std).split('|') %}
+        {% set mehr = [2,3,4]|map('string')|map('regex_replace','^','input_text.lichtvorhang_ev_' ~ d.id ~ '_')|map('states')|join(',') if roh.split('|')|length == 8 else '' %}
         {% set an = is_state('input_boolean.lichtvorhang_ev_' ~ d.id,'on') %}
         {% set immer = w[0] == '1' %}
         {% set r = namespace(a=none, b=none) %}
@@ -258,7 +499,7 @@ template:
         {% if d.art == 'ablauf' %}{% set v = 1078 %}{% set z = 1230 %}{% endif %}
         {% set heute = r.a is not none and r.a <= tag <= r.b %}
         {% set zeit = (v <= min < z) if (immer or d.art == 'ablauf') else true %}
-        {% set ns.l = ns.l + [dict(id=d.id, name=(w[7] or d.name), icon=d.icon, art=d.art, eigen=(d.s=='eigen'), an=an, immer=immer, von=w[1], bis=w[2], wechsel=w[3]|int(30), bilder=w[4].split(',')|select('match','^([0-9]{4,6}|[ea][0-9a-f]{12}|f[0-9a-f]{6}|s[^,|]{1,40})$')|reject('match','^a' if d.art == 'ablauf' else '^$')|list, gruss=w[5], beginn=(r.a|string if r.a is not none else ''), ende=(r.b|string if r.b is not none else ''), tag=tag|string, jetzt=(an and heute and zeit and (immer or plan)))] %}
+        {% set ns.l = ns.l + [dict(id=d.id, name=(w[7] or d.name), icon=d.icon, art=d.art, eigen=(d.s=='eigen'), an=an, immer=immer, von=w[1], bis=w[2], wechsel=w[3]|int(30), bilder=(w[4] ~ ',' ~ mehr).split(',')|select('match','^([0-9]{4,6}|[ea][0-9a-f]{12}|f[0-9a-f]{6}|s[^,|]{1,40})$')|reject('match','^a' if d.art == 'ablauf' else '^$')|list, gruss=w[5], beginn=(r.a|string if r.a is not none else ''), ende=(r.b|string if r.b is not none else ''), tag=tag|string, jetzt=(an and heute and zeit and (immer or plan)))] %}
         {% endfor %}
         {{ ns.l }}
 automation:
