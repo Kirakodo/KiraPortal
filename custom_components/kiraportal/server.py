@@ -41,6 +41,7 @@ from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
 from .live_seiten import LiveSeiten
+from .produktdaten import Produktdaten
 from .unterseiten import Unterseiten
 from .vorhang import Vorhang
 
@@ -124,7 +125,8 @@ class Portal:
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
         self.festtage = Festtage(hass, self.designs)
         self.ha_apps = HaApps(hass)
-        self.bestand = Bestand(self.ha_apps)
+        self.produktdaten = Produktdaten(hass, self.ha_apps)
+        self.bestand = Bestand(self.ha_apps, self.produktdaten)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
         self.unterseiten = Unterseiten(hass)
         self.protokoll: list[dict[str, Any]] = []

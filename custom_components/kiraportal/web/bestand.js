@@ -120,7 +120,7 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
           daten = d;
           stand = "";
           if (text) melden(text, befehl.aktion === "zurueck" ? null : d.buchung);
-          return true;
+          return d;
         } catch (e) {
           sagen(letzterFehler = grund(e));
           return false;

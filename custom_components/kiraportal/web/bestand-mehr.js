@@ -239,12 +239,12 @@
       } catch (e) { warnen(e.message); } finally { laeuft = null; video.hidden = true; knopf.textContent = "Kamera"; }
     }
     function notieren(text) { zuletzt.prepend(el("li", { textContent: text })); while (zuletzt.children.length > 6) zuletzt.lastChild.remove(); }
-    async function gelesen(c) {
+    async function gelesen(c, gesucht = false) {
       warnen("");
       code.value = "";
       navigator.vibrate?.(60);
       const [p, menge] = finden(k.daten().alle, c);
-      if (!p) return unbekannt(c);
+      if (!p) return !gesucht && k.daten().darf && /^\d{8,14}$/.test(c) ? nachschlagen(c) : unbekannt(c);
       if (p.nurlesen) return warnen(`„${p.name}“ wird mit Behälter gewogen. Das geht nur in Grocy selbst.`);
       if (sofort && ["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus)) {
         const n = modus === "dazu" || modus === "einkaufen" ? menge || 1 : Math.min(p.schritt, p.menge);
@@ -257,6 +257,17 @@
       const f = { frei: "dazu" }[modus] || modus;
       ergebnis.replaceChildren(el("div", { className: "treffer" }, el("h3", { textContent: p.name }), el("small", { textContent: p.menge ? k.mit(p.menge, p.einheit) + " da" : "Nicht da" }),
         buchen(k, p, modus === "frei" && p.menge ? "nehmen" : f, ["dazu", "einkaufen"].includes(modus) ? menge : 0, (t) => { ergebnis.replaceChildren(); notieren(t); code.focus(); }), modus === "frei" ? details(k, p) : null));
+    }
+    // Steht das Produkt in der Produktdatenbank, wird es gleich eingetragen. Danach geht es weiter wie bei jedem anderen
+    async function nachschlagen(c) {
+      ergebnis.replaceChildren(el("div", { className: "treffer" }, el("h3", { textContent: "Neues Produkt" }), el("p", { textContent: "Schaue in der Produktdatenbank nach …" })));
+      const r = await k.los({ aktion: "scan_anlegen", code: c });
+      if (!blatt.isConnected) return;
+      ergebnis.replaceChildren();
+      if (!r) warnen(k.fehler());
+      else if (r.angelegt) notieren(`${r.angelegt.name}: ${r.angelegt.neu ? "neu eingetragen" : "Strichcode gemerkt"}`);
+      if (r?.angelegt) return gelesen(c, true);
+      unbekannt(c);
     }
     function unbekannt(c) {
       const d = k.daten();

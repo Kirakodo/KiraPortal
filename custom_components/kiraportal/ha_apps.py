@@ -95,6 +95,28 @@ class HaApps:
             return {"fehler": f"Die App {titel} lässt sich so nicht öffnen."}
         return {"pfad": info.ingress_entry.rstrip("/") + "/"}
 
+    async def mariadb(self) -> dict[str, Any] | None:
+        """Zugang zur App MariaDB, so wie er dort in der Konfiguration steht. Ohne laufende App gibt es keinen."""
+        if not is_hassio(self.hass):
+            return None
+        from aiohasupervisor import SupervisorError  # noqa: PLC0415
+
+        try:
+            client = _supervisor(self.hass)
+            slug = next((a.slug for a in await client.addons.list() if a.slug == "core_mariadb"), None)
+            info = await client.addons.addon_info(slug) if slug else None
+        except (SupervisorError, TimeoutError) as err:
+            _LOGGER.debug("MariaDB: %s", err)
+            return None
+        if not info or info.state != "started":
+            return None
+        kennwort = {x.get("username"): x.get("password") for x in info.options.get("logins") or []}
+        rechte = [(r.get("database"), r.get("username")) for r in info.options.get("rights") or [] if kennwort.get(r.get("username"))]
+        if not rechte:
+            return None
+        datenbank, name = next((r for r in rechte if r[0] == "homeassistant"), rechte[0])
+        return {"host": info.hostname, "user": name, "password": kennwort[name], "database": datenbank}
+
     async def _helfer(self) -> str:
         """Ein Benutzer für alle, die Home Assistant nicht kennt.
 

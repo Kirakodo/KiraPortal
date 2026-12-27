@@ -66,6 +66,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
         entry.async_on_unload(partial(frontend.remove_extra_js_url, hass, karte))
 
     async def stopp(_event: Event) -> None:
+        portal.produktdaten.anhalten()
         await portal.ablaeufe.stoppen()
         await portal.sender.stoppen()
         await portal.stoppen()
@@ -75,6 +76,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: KiraPortalEntry) -> bool
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
     await portal.ablaeufe.starten(portal.vorhang.grosse_szenen)
     await portal.starten()
+    entry.async_on_unload(portal.produktdaten.starten(lambda: "grocy" in portal.einst["aktiv"]))
     await hass.config_entries.async_forward_entry_setups(entry, _PLATTFORMEN)
     return True
 
