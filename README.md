@@ -344,6 +344,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.37.1
+
+- Listen aus Google Tasks heißen in Home Assistant genau wie in Google, auch mit großen Buchstaben. Selbst vergebene Namen bleiben
+
 ### 0.37.0
 
 - **Google Tasks**: Neue, umbenannte und gelöschte Listen kommen nach etwa zwei Minuten von selbst in Home Assistant an
