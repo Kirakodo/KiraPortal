@@ -23,6 +23,9 @@ _DOMAIN = "gesundheit_plus"
 _TAGE = 365  # so weit reichen die Messwerte
 _WOCHE = 7  # Tage im Rückblick
 _REGION = re.compile(r"^[a-z]{2,20}(-[lr])?$")
+_BLUT = {"blood_glucose", "ketone", "uric_acid", "cholesterol", "hemoglobin", "hematocrit"}
+# Gesundheit+ speichert Blutzucker immer in mg/dL. Wer seinen Sensor auf mmol/L stellt, sieht und tippt auch hier mmol/L
+_ZUCKER = {"mg/dL": (1.0, 10, 600, 1), "mmol/L": (1 / 18, 0.6, 33.3, 0.1)}
 _OFFEN = {"due", "snoozed", "bereit"}
 _TEXTE = {
     "no_dose_due": "Dafür ist gerade keine Einnahme fällig.",
@@ -31,6 +34,7 @@ _TEXTE = {
     "value_required": "Bitte alle Werte eintragen.",
     "systolic_not_above_diastolic": "Der obere Wert muss höher sein als der untere.",
     "no_measurement": "Es gibt keinen Messwert mehr.",
+    "messgeraet_nicht_da": "Das Messgerät ist nicht in Reichweite. Schalte es ein und versuche es nochmal.",
     "no_intake": "Diese Einnahme gibt es nicht mehr.",
 }
 
@@ -60,11 +64,11 @@ class Gesundheit:
             (e for e in self.hass.config_entries.async_entries(_DOMAIN) if e.state is ConfigEntryState.LOADED and e.data.get("user_id") in ids), None
         )
 
-    async def _dienst(self, e: ConfigEntry, dienst: str, antwort: bool = False, **daten: Any) -> dict[str, Any]:
+    async def _dienst(self, e: ConfigEntry, dienst: str, antwort: bool = False, domain: str = _DOMAIN, **daten: Any) -> dict[str, Any]:
         """Im Namen der Person: Gesundheit+ prüft damit selbst noch einmal, wer etwas darf."""
         try:
             r = await self.hass.services.async_call(
-                _DOMAIN, dienst, daten, blocking=True, context=Context(user_id=e.data["user_id"]), return_response=antwort
+                domain, dienst, daten, blocking=True, context=Context(user_id=e.data["user_id"]), return_response=antwort
             )
         except HomeAssistantError as err:
             text = _TEXTE.get(err.translation_key or "") or ("" if err.translation_key else str(err))
@@ -137,6 +141,11 @@ class Gesundheit:
         z = self.hass.states.get(i) if i else None
         return z if z and z.state not in ("unknown", "unavailable") else None
 
+    def _zucker(self, e: ConfigEntry) -> str:
+        """Einheit, in der diese Person ihren Blutzucker sehen will."""
+        z = self._wert(f"{e.entry_id}_blood_glucose_last")
+        return "mmol/L" if z and z.attributes.get("unit_of_measurement") == "mmol/L" else "mg/dL"
+
     def _felder(self, e: ConfigEntry, key: str) -> list[dict[str, Any]]:
         """Eingabefelder einer Messwertart, zum Beispiel oberer und unterer Blutdruckwert."""
         ids = {s.subentry_id for s in e.subentries.values() if s.data.get("metric") == key}
@@ -154,6 +163,9 @@ class Gesundheit:
                 "max": a.get("max"),
                 "schritt": a.get("step"),
             })
+            if out[-1]["key"] == "blood_glucose":
+                einheit = self._zucker(e)
+                out[-1] |= {"einheit": einheit, **dict(zip(("min", "max", "schritt"), _ZUCKER[einheit][1:], strict=True))}
         return out
 
     async def _messwerte(self, e: ConfigEntry, plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -163,8 +175,10 @@ class Gesundheit:
         ab = dt_util.start_of_local_day() - timedelta(days=_TAGE)
         leute = (await self._dienst(e, "get_measurements", True, config_entry_id=e.entry_id, start=ab.isoformat()))["people"]
         reihen: dict[str, list[list[Any]]] = {}
+        zucker = _ZUCKER[self._zucker(e)][0]
         for m in (m for p in leute for m in p["measurements"]):
             if (wann := _zeit(m["measured_at"])) and (w := _zahl(m["value"])) is not None:
+                w *= zucker if m["metric"] == "blood_glucose" else 1
                 reihen.setdefault(m["metric"], []).append([int(wann.timestamp()), round(w, 2), *([m["context"]] if m.get("context") else [])])
         out = []
         for m in arten:
@@ -172,10 +186,64 @@ class Gesundheit:
             if felder:
                 stufe = self._wert(f"{e.entry_id}_{'bmi' if m['key'] == 'weight' else m['key']}_category")
                 bmi = self._wert(f"{e.entry_id}_bmi") if m["key"] == "weight" else None
-                out.append(
-                    {"key": m["key"], "name": m["name"], "felder": felder, "stufe": stufe.state if stufe else "", "bmi": _zahl(bmi.state) if bmi else None}
-                )
+                out.append({
+                    "key": m["key"],
+                    "name": m["name"],
+                    "felder": felder,
+                    "stufe": stufe.state if stufe else "",
+                    "bmi": _zahl(bmi.state) if bmi else None,
+                    "blut": m["key"] in _BLUT,
+                })
         return out
+
+    # ----- Blutmessgerät
+    def _geraete(self, e: ConfigEntry) -> list[ConfigEntry]:
+        alle = self.hass.config_entries.async_entries(_DOMAIN)
+        return [g for g in alle if g.data.get("art") == "messgeraet" and g.options.get("person") == e.entry_id]
+
+    def _geraet_teil(self, g: ConfigEntry, art: str, ende: str) -> str | None:
+        alle = er.async_entries_for_config_entry(er.async_get(self.hass), g.entry_id)
+        return next((x.entity_id for x in alle if x.domain == art and x.unique_id.endswith("_" + ende)), None)
+
+    async def _blut(self, e: ConfigEntry) -> dict[str, Any] | None:
+        """Messungen des Blutmessgeräts, auch die ohne Wertung (Kontrolle, falsche Uhr)."""
+        if not (geraete := self._geraete(e)) or not self.hass.services.has_service(_DOMAIN, "blutwerte"):
+            return None
+        einheit, liste = self._zucker(e), []
+        for w in (await self._dienst(e, "blutwerte", True, person=e.entry_id, anzahl=100))["blutwerte"]:
+            zucker = w["art"] == "blood_glucose"
+            liste.append({
+                "id": w["id"],
+                "wann": w["zeit"],
+                "art": w["art"],
+                "wert": None if w["wert"] is None else round(w["wert"] * (_ZUCKER[einheit][0] if zucker else 1), 2),
+                "einheit": einheit if zucker else w["einheit"] or "",
+                "roh": w["rohwert"],
+                "mahlzeit": w["mahlzeit"] or "",
+                "kontrolle": w["kontrolle"],
+                "uhr_falsch": w["uhr_falsch"],
+            })
+        out = []
+        for g in geraete:
+            stand = {k: self.hass.states.get(self._geraet_teil(g, "sensor", k) or "sensor.") for k in ("status", "gelesen")}
+            werte = {k: z.state if z and z.state not in ("unknown", "unavailable") else "" for k, z in stand.items()}
+            out.append({"id": g.entry_id, **werte})
+        return {"messungen": liste, "geraete": out}
+
+    async def _blut_befehl(self, e: ConfigEntry, d: dict[str, Any]) -> None:
+        if d["aktion"] == "blut_lesen":
+            g = next((g for g in self._geraete(e) if g.entry_id == d.get("geraet")), None)
+            if g is None:
+                raise ValueError("Anfrage abgelehnt")
+            if (knopf := self._geraet_teil(g, "button", "lesen")) is None:
+                raise GesundheitFehler("Das Messgerät lädt gerade noch.")
+            await self._dienst(e, "press", domain="button", entity_id=knopf)
+            return
+        # Der Dienst zum Löschen fragt nicht, wem die Messung gehört
+        eigene = await self._blut(e)
+        if eigene is None or not any(m["id"] == d.get("id") for m in eigene["messungen"]):
+            raise ValueError("Diese Messung gibt es nicht mehr.")
+        await self._dienst(e, "blutwert_loeschen", id=d["id"])
 
     async def _schmerz(self, e: ConfigEntry) -> dict[str, Any] | None:
         try:
@@ -195,6 +263,7 @@ class Gesundheit:
             "tage": tage,
             "bedarf": await self._bedarf(e, plan),
             "messwerte": await self._messwerte(e, plan),
+            "blut": await self._blut(e),
             "schmerz": await self._schmerz(e),
         }
 
@@ -231,6 +300,8 @@ class Gesundheit:
                 raise ValueError("Anfrage abgelehnt")
         elif aktion in ("messen", "messung_weg"):
             await self._messung(e, plan, d)
+        elif aktion in ("blut_weg", "blut_lesen"):
+            await self._blut_befehl(e, d)
         elif aktion == "schmerz":
             await self._schmerz_eintragen(e, d)
         else:
@@ -271,6 +342,8 @@ class Gesundheit:
         werte = {k: w for k, v in roh.items() if not isinstance(v, bool) and (w := _zahl(v)) is not None}
         if len(werte) != len(roh):
             raise ValueError("Bitte eine Zahl eintragen.")
+        if "blood_glucose" in werte:
+            werte["blood_glucose"] = round(werte["blood_glucose"] / _ZUCKER[self._zucker(e)][0], 1)
         await self._dienst(e, "add_measurement", config_entry_id=e.entry_id, metric=key, **({"value": werte[felder[0]]} if len(felder) == 1 else werte))
 
     async def _schmerz_eintragen(self, e: ConfigEntry, d: dict[str, Any]) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from types import MappingProxyType
 
-from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry, ConfigSubentryData
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -140,3 +140,64 @@ async def test_nur_die_eigene(hass, portal, plus, web, mama) -> None:
     await portal.aendern({"benutzer": {mama.id: {"an": True, "seiten": ["geraete"], "geraete": []}}})
     assert (await web.ruf("gesundheit"))[0] == 403
     assert (await web.ruf("gesundheit", {"aktion": "bedarf", "id": "bed"}))[0] == 403
+
+
+@pytest.mark.parametrize("einheit", ["mg/dL", "mmol/L"])
+async def test_blutwerte(hass, portal, plus, web, mama, einheit) -> None:
+    """Blutmessgerät: nur die eigenen Messungen, löschen und auslesen, auf Wunsch in mmol/L."""
+    e = hass.config_entries.async_get_entry("e-mama")
+    reg = er.async_get(hass)
+    daten = MappingProxyType({"metric": "blood_glucose"})
+    teil = ConfigSubentry(data=daten, subentry_id="mama-zucker", subentry_type="measurement", title="x", unique_id=None)
+    hass.config_entries.async_add_subentry(e, teil)
+    x = reg.async_get_or_create("number", PLUS, "e-mama_blood_glucose_input", config_entry=e, config_subentry_id="mama-zucker")
+    hass.states.async_set(x.entity_id, "1", {"min": 10, "max": 600, "step": 1, "unit_of_measurement": "mg/dL"})
+    x = reg.async_get_or_create("sensor", PLUS, "e-mama_blood_glucose_last", config_entry=e)
+    hass.states.async_set(x.entity_id, "6", {"unit_of_measurement": einheit})
+    for i in ("fremd", "mama"):
+        g = MockConfigEntry(domain=PLUS, entry_id="g-" + i, data={"art": "messgeraet"}, options={"person": "e-" + i}, state=ConfigEntryState.LOADED)
+        g.add_to_hass(hass)
+        for art, teil in (("sensor", "status"), ("sensor", "gelesen"), ("button", "lesen")):
+            x = reg.async_get_or_create(art, PLUS, f"{i}_{teil}", config_entry=g, suggested_object_id=f"{i}_{teil}")
+            hass.states.async_set(x.entity_id, "bereit" if teil == "status" else "unknown")
+    person = (await hass.services.async_call(PLUS, "einstellungen", {}, blocking=True, return_response=True))["personen"][1]
+    person["messwerte"].append({"key": "blood_glucose", "name": "Blutzucker", "erfassen": True})
+    wann = dt_util.start_of_local_day().isoformat()
+    zucker = {"metric": "blood_glucose", "value": 90, "measured_at": wann, "context": "fasting"}
+
+    async def messwerte(call):
+        return {"people": [{"measurements": [zucker]}]}
+
+    async def blutwerte(call):
+        plus.append((call.service, dict(call.data), call.context.user_id))
+        w = {"zeit": wann, "rohwert": 90, "mahlzeit": None, "kontrolle": False, "uhr_falsch": False, "umrechnung_belegt": True}
+        eins = {**w, "id": "b1", "art": "blood_glucose", "wert": 90.0, "einheit": "mg/dL"}
+        return {"blutwerte": [eins, {**w, "id": "b2", "art": "unbekannt_5", "wert": None, "einheit": None}]}
+
+    async def merken(call):
+        plus.append((call.service, dict(call.data), call.context.user_id))
+
+    hass.services.async_register(PLUS, "get_measurements", messwerte, supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(PLUS, "blutwerte", blutwerte, supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(PLUS, "blutwert_loeschen", merken)
+    hass.services.async_register("button", "press", merken)
+    await web.rein()
+    d = (await web.ruf("gesundheit"))[1]
+    m = d["messwerte"][-1]
+    wert, bis = (90, 600) if einheit == "mg/dL" else (5, 33.3)
+    feld = m["felder"][0]
+    assert (m["key"], m["blut"], feld["einheit"], feld["max"], feld["werte"][0][1:]) == ("blood_glucose", True, einheit, bis, [wert, "fasting"])
+    assert d["blut"]["geraete"] == [{"id": "g-mama", "status": "bereit", "gelesen": ""}]
+    assert [(x["id"], x["wert"], x["einheit"]) for x in d["blut"]["messungen"]] == [("b1", wert, einheit), ("b2", None, "")]
+
+    async def ruf(**befehl):
+        plus.clear()
+        st, _ = await web.ruf("gesundheit", befehl)
+        return st, [r for r in plus if r[0] in ("blutwert_loeschen", "press", "add_measurement")]
+
+    assert await ruf(aktion="blut_weg", id="b1") == (200, [("blutwert_loeschen", {"id": "b1"}, mama.id)])
+    assert await ruf(aktion="blut_lesen", geraet="g-mama") == (200, [("press", {"entity_id": "button.mama_lesen"}, mama.id)])
+    assert await ruf(aktion="messen", key="blood_glucose", werte={"blood_glucose": wert}) == (
+        200, [("add_measurement", {"config_entry_id": "e-mama", "metric": "blood_glucose", "value": 90.0}, mama.id)])  # fmt: skip
+    for falsch in ({"aktion": "blut_weg", "id": "fremd"}, {"aktion": "blut_weg"}, {"aktion": "blut_lesen", "geraet": "g-fremd"}, {"aktion": "blut_lesen"}):
+        assert await ruf(**falsch) == (400, []), falsch
