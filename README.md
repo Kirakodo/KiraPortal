@@ -152,8 +152,10 @@ Hat jemand zwei Benutzer, lassen sie sich zu einem Login zusammenfassen: unter *
 
 Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt alles Weitere: dazulegen mit Datum, Preis und Geschäft, verbrauchen, öffnen, zählen, umlagern, wegwerfen, dazu jede Packung einzeln und die letzten Buchungen.
 
-- **Scannen:** Ein Handscanner am PC oder ein Bluetooth-Scanner am Handy geht sofort, sobald die Seite offen ist. Er muss nach dem Code Enter senden, das ist die übliche Einstellung. Der Knopf **Scannen** öffnet die Auswahl (nachsehen, verbrauchen, einkaufen, öffnen, zählen, umlagern, Einkaufsliste) und die **Kamera**. In der Home-Assistant-App ist das der eingebaute Scanner der App. Im Browser braucht die Kamera https, also das Portal.
-- **Einkauf:** mehrere Listen, Punkte ändern oder streichen, Erledigtes mit einem Tipp in den Vorrat legen.
+- **Scannen:** Ein Handscanner am PC oder ein Bluetooth-Scanner am Handy geht sofort, sobald die Seite offen ist. Er muss nach dem Code Enter senden, das ist die übliche Einstellung. Der Knopf **Scannen** öffnet die Auswahl (nachsehen, Einkauf, Inventur, verbrauchen, öffnen, umlagern, Einkaufsliste) und die **Kamera**. In der Home-Assistant-App ist das der eingebaute Scanner der App. Im Browser braucht die Kamera https, also das Portal.
+- **Nach dem Einkaufen:** **Scannen → Einkauf** und alles nacheinander abscannen. Jeder Scan legt eine Packung in den Bestand, die Kamera macht von selbst mit dem nächsten weiter. Darunter steht, was schon drin ist, mit **−** und **+** zum Berichtigen. Unbekannte Strichcodes halten nicht auf, sie sammeln sich zum Zuordnen.
+- **Inventur:** **Scannen → Inventur** und alles scannen, was da ist, oder Mengen eintippen. Der Zwischenstand bleibt auf dem Gerät gespeichert. **Inventur abschließen** zeigt, was sich ändert und was im Bestand steht, aber nicht gezählt wurde. Erst danach wird gebucht, dann ersetzt die gezählte Menge den alten Bestand.
+- **Einkaufslisten:** mehrere Listen, Punkte ändern oder streichen, Erledigtes mit einem Tipp in den Vorrat legen.
 - **Rezepte und Speiseplan:** sehen, was fehlt, Fehlendes auf die Einkaufsliste setzen, kochen (bucht die Zutaten ab), Woche planen.
 - **Mehr:** Verlauf mit Rückgängig. Verwalter von Home Assistant ändern hier auch die Stammdaten (Produkte, Strichcodes, Orte, Geschäfte, Gruppen, Einheiten) und schreiben Rezepte. Alle anderen können buchen, aber keine Stammdaten ändern oder löschen.
 
@@ -305,15 +307,23 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 Scannt ein Verwalter in der Bestandsliste ein Produkt, das Grocy noch nicht kennt, trägt KiraPortal es von selbst ein: Name, Gruppe, Lagerort, Einheit und Strichcode. Danach geht es weiter wie bei jedem anderen Produkt, je nach gewählter Art also zum Beispiel gleich in den Vorrat.
 
-- **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
-- **Was drin ist:** Produkte, die in Deutschland, Österreich oder der Schweiz verkauft werden, mit Name, Marke, Menge, Gruppe und Kategorien. Eine freie Liste mit allen Strichcodes der Welt gibt es nicht.
-- **Ansehen:** mit der App **phpMyAdmin**, Datenbank `homeassistant`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
-- **Einrichten:** nichts. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie jeden Sonntag). Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
+- **Woher:** zuerst aus der Tabelle `produkte` in der App **MariaDB**, sonst aus dem Internet von Open Food Facts, bei Büchern (ISBN) von Open Library. Was im Internet gefunden wurde, kommt in die Tabelle dazu (`quelle` = `internet`). Steht es nirgends, fragt die Seite wie bisher.
+- **Was drin ist:** Lebensmittel, Drogerie und Tierfutter aus aller Welt, dazu Elektronik, Haushalt, Werkzeug und deutsche Bücher, mit Name und Marke, bei Lebensmitteln auch Menge, Gruppe und Kategorien. Von den Marktplätzen fehlt, was nach erfundenen Strichcodes aussieht. Viele Namen außerhalb der Lebensmittel sind französisch, denn die Quelle ist es auch. Eine freie Liste mit wirklich allen Strichcodes der Welt gibt es nicht.
+- **Platz:** Die Tabelle belegt ein bis zwei Gigabyte auf der Festplatte und steckt auch in jeder Sicherung, die MariaDB enthält.
+- **Ansehen:** mit der App **phpMyAdmin**, Datenbank `produktdatenbank`, Tabelle `produkte`. Stand und Anzahl stehen im Kommentar der Tabelle.
+- **Einrichten:** In der App MariaDB unter **Konfiguration** bei `databases` den Eintrag `produktdatenbank` anlegen und bei `rights` einem vorhandenen Benutzer geben (`database: produktdatenbank`, `username: …`), dann die App neu starten. Ohne diesen Eintrag landet die Tabelle in der Datenbank `homeassistant`. KiraPortal nimmt den Zugang aus der Konfiguration der App MariaDB und lädt die Liste zwei Minuten nach dem Start, danach täglich, falls es eine neue gibt (GitHub baut sie am 1. jedes Monats). Das Einspielen läuft im Hintergrund und kann eine Stunde dauern. Eigene Änderungen an Zeilen aus der Liste überschreibt die nächste.
 - **Eintragen:** Heißt ein Produkt in Grocy schon so, kommt nur der Strichcode dazu. Gibt es eine zweite Größe, steht die Menge im Namen. Gefrorenes kommt ins Gefrierfach, Gekühltes in den Kühlschrank, alles andere dorthin, wo die Gruppe sonst liegt. Ändern geht unter **Mehr → Stammdaten**.
 
-Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts und Open Pet Food Facts und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts, Open Pet Food Facts und [Nudger/open4goods](https://nudger.fr) und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Changelog
+
+### 0.24.3
+
+- **Einkauf einscannen:** alles hintereinander scannen, die Kamera bleibt dabei an, mit Liste zum Berichtigen
+- **Inventur:** zählen, prüfen und den Bestand auf einmal übernehmen
+- Die Produkte liegen in einer eigenen Datenbank `produktdatenbank`, wenn es sie in MariaDB gibt
+- **Viel mehr Produkte:** Lebensmittel weltweit, dazu Elektronik, Haushalt, Werkzeug und Bücher. Unbekannte Bücher schlägt der Scanner bei Open Library nach
 
 ### 0.24.2
 

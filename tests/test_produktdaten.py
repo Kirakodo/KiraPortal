@@ -120,6 +120,8 @@ async def test_zugang(portal, grocy) -> None:  # noqa: F811
         },
     )
     assert await portal.ha_apps.mariadb() == {"host": "core-mariadb", "user": "ha", "password": "geheim", "database": "homeassistant"}
+    grocy.client.addons.addon_info.return_value.options["rights"].append({"database": "produktdatenbank", "username": "a"})
+    assert await portal.ha_apps.mariadb() == {"host": "core-mariadb", "user": "a", "password": "x", "database": "produktdatenbank"}
 
 
 async def test_liste_laden(hass, portal, aioclient_mock) -> None:
@@ -164,3 +166,14 @@ async def test_nachschlagen(hass, portal, aioclient_mock) -> None:
         lesen.side_effect = OSError("weg")  # ohne Datenbank geht es über das Internet
         assert await p.suchen(COLA["ean"]) == neu
         assert await p.suchen("123") is None
+
+
+async def test_buch_nachschlagen(hass, portal, aioclient_mock) -> None:
+    nummer = "9783161484100"
+    aioclient_mock.get(pd.BUECHER, json={f"ISBN:{nummer}": {"title": "Pizza und Brot", "authors": [{"name": "A. Muster"}]}})
+    with patch.object(portal.ha_apps, "mariadb", AsyncMock(return_value=None)):
+        p = await portal.produktdaten.suchen(nummer)
+        assert (p["name"], p["marke"], p["gruppe"], p["lagerung"], p["herkunft"]) == ("Pizza und Brot", "A. Muster", "Bücher", "", "Open Library")
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(pd.BUECHER, json={})
+        assert await portal.produktdaten.suchen(nummer) is None

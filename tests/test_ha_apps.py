@@ -276,6 +276,20 @@ async def test_bestand_scannen_und_buchen(daten, web) -> None:
     assert not daten
 
 
+async def test_inventur_uebernehmen(daten, web) -> None:
+    """Eine Ablehnung hält die anderen Mengen nicht auf."""
+    await web.rein()
+    posten = [{"id": 1, "menge": 5}, {"id": 2, "menge": -1}, {"id": 2, "menge": 0}]
+    status, d = await web.ruf("grocy", {"aktion": "inventur_viele", "posten": posten})
+    assert (status, d["inventur"]) == (200, {"gebucht": 2, "fehler": [{"id": 2, "grund": "Diese Menge geht nicht."}]})
+    assert [(w, x["new_amount"]) for _, w, x in daten] == [("api/stock/products/1/inventory", 5), ("api/stock/products/2/inventory", 0)]
+    assert len(d["produkte"]) == 2  # der neue Stand kommt gleich mit
+    daten.clear()
+    for falsch in (None, [], [1], posten * 20):
+        assert (await web.ruf("grocy", {"aktion": "inventur_viele", "posten": falsch}))[0] == 400
+    assert not daten
+
+
 async def test_rezepte_und_speiseplan(daten, web) -> None:
     await web.rein()
     (r,) = (await web.ruf("grocy", {"aktion": "rezepte"}))[1]["rezepte"]

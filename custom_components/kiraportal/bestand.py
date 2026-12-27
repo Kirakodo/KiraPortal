@@ -322,6 +322,8 @@ class Bestand(Stamm, Rezepte):
                 daten = {"new_amount": round(float(w), 4), "best_before_date": _frist(d, produkt)}
                 daten |= _wahl(d, "ort", "location_id") | _wahl(d, "laden", "shopping_location_id") | _preis(d)
                 return self._buchung(await self._ruf(user, f"stock/products/{i}/inventory", daten))
+            case "inventur_viele":
+                return {"inventur": await self._inventur(d.get("posten"), user)}
             case "teil":
                 # Eine einzelne Packung berichtigen. Was nicht mitkommt, bleibt, wie es ist
                 i = _ganz(d, "id")
@@ -371,6 +373,20 @@ class Bestand(Stamm, Rezepte):
             case _:
                 raise ValueError("Anfrage abgelehnt")
         return {}
+
+    async def _inventur(self, posten: Any, user: User | Konto) -> dict[str, Any]:
+        """Viele gezählte Mengen auf einmal. Lehnt Grocy eine ab, werden die anderen trotzdem gebucht."""
+        if not isinstance(posten, list) or not 0 < len(posten) <= 50 or not all(isinstance(p, dict) for p in posten):
+            raise ValueError("Anfrage abgelehnt")
+        gebucht, fehler = 0, []
+        for p in posten:
+            try:
+                await self.befehl({"aktion": "inventur", "id": p.get("id"), "menge": p.get("menge")}, user)
+                gebucht += 1
+            except (GrocyFehler, ValueError) as e:
+                if str(e) != _GRUND["cannot equal the current stock"]:  # dann stimmt die Menge ja schon
+                    fehler.append({"id": p.get("id"), "grund": str(e)})
+        return {"gebucht": gebucht, "fehler": fehler}
 
     async def _aus_datenbank(self, code: str, user: User | Konto) -> dict[str, Any] | None:
         """Ein unbekanntes Produkt aus der Produktdatenbank eintragen, mit Gruppe, Lagerort, Einheit und Strichcode."""
