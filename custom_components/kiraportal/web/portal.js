@@ -144,7 +144,11 @@
         ich.ansichten = d.ansichten;
         if (id === "start") menue();
       },
-      gewechselt: (reiter) => { if (seite === id) history.replaceState(null, "", `#${id}/${reiter}`); },
+      gewechselt: (reiter) => {
+        if (seite !== id) return;
+        history.replaceState(null, "", `#${id}/${reiter}`);
+        if (veraltet && id === "gesundheit") location.reload(); // im Lichtvorhang könnte im Designer noch etwas Ungespeichertes stehen
+      },
       gefuellt: (ja) => { if (seite === id) stift.hidden = !ja; },
     };
   }

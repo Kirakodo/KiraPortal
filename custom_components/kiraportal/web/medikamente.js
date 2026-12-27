@@ -190,6 +190,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
       };
       return el("section", { className: "karte" }, el("h2", { textContent: "Medikationsplan" }),
         el("div", { className: "reihe" }, el("a", { className: "knopf haupt", href: PDF + "?laden", download: "", textContent: "PDF speichern" }), el("a", { className: "knopf", href: PDF, target: "_blank", rel: "noopener", textContent: "Öffnen und drucken" }), teilbar ? knopf("Senden", senden) : null),
+        el("details", { open: auf.has(" plan"), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken(" plan", ev.currentTarget.open); } }, el("summary", { style: "color:inherit", textContent: `Plan ansehen (${p.zeilen.length} ${p.zeilen.length === 1 ? "Medikament" : "Medikamente"})` }),
         el("div", { className: "kopf" }, el("p", { textContent: `für ${p.person}${geb ? `, geb. am ${geb}` : ""}` }), knopf(geb ? "Geburtsdatum ändern" : "Geburtsdatum eintragen", () => {
           const e = el("input", { type: "date", value: p.geburtsdatum || "" });
           const f = fenster((f) => [el("h2", { textContent: "Geburtsdatum" }), el("label", {}, "Steht nur auf dem Medikationsplan", e), ende(f)]);
@@ -200,7 +201,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         z.spalten ? el("div", { className: "viertel" }, ...z.spalten.map((x, i) => el("div", { className: x === "0" ? "null" : "" }, el("b", { textContent: x }), el("small", { textContent: SPALTEN[i] })))) : el("p", { textContent: z.text }),
         z.hinweise.length || z.grund ? el("small", { textContent: [z.hinweise.join("; "), z.grund ? `Grund: ${z.grund}` : ""].filter(Boolean).join(" · ") }) : null))),
         p.zeilen.length ? null : el("p", { textContent: "Noch keine laufenden Medikamente." }), p.pausiert.length ? el("p", { textContent: `Zurzeit pausiert: ${p.pausiert.join(", ")}` }) : null,
-        el("small", { textContent: `Dosis und Zeiten kommen aus deinen Erinnerungen. ${p.hinweis}` }));
+        el("small", { textContent: `Dosis und Zeiten kommen aus deinen Erinnerungen. ${p.hinweis}` })));
     }
     const ende = (f) => el("div", { className: "reihe ende" }, knopf("Abbrechen", f.zu), el("button", { className: "knopf haupt", textContent: "Speichern" }));
     function angaben(z) {

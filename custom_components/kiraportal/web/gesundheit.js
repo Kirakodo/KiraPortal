@@ -122,7 +122,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
     _ordnen() {
       const d = this._d, t = this._teile;
       this._an.setzen([["fragen", "Fragen zu Medikamenten", "heute"], ["dosen", "Tabletten heute", "heute"], ["bedarf", "Bei Bedarf", "heute"], ["woche", "Letzte 7 Tage", "heute"], ["blut", "Blutwerte", "heute"],
-        ["medikamente", "Medikamente", "medikamente"], ["plan", "Medikationsplan", "medikamente"],
+        ["plan", "Medikationsplan", "medikamente"], ["medikamente", "Medikamente", "medikamente"],
         ...d.messwerte.filter((m) => !m.blut).map((m) => ["m-" + m.key, m.name, "messwerte"]),
         ...d.messwerte.filter((m) => m.blut).map((m) => ["m-" + m.key, m.name, "blutwerte"]), ["messungen", "Messungen vom Gerät", "blutwerte"], ["messgeraet", "Messgerät", "blutwerte"], ["schmerz", "Schmerz-Tagebuch", "tagebuch"]]
         .filter(([id]) => t[id]?.e).map(([id, titel, reiter]) => ({ id, titel, reiter, e: t[id].e })), "In Gesundheit+ ist noch nichts eingerichtet.");
