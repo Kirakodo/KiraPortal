@@ -22,6 +22,7 @@ SEITEN = {
     "listen": "Listen",
     "vorhang": "Lichtvorhang",
     "fernbedienung": "Fernbedienungen",
+    "gesundheit": "Gesundheit",
 }
 
 VORGABE: dict[str, Any] = {

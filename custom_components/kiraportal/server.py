@@ -37,6 +37,7 @@ from .dyndns import eigene_ipv6
 from .entwuerfe import Entwuerfe
 from .fernbedienung import Fernbedienung
 from .festtage import Festtage
+from .gesundheit import Gesundheit, GesundheitFehler
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
@@ -56,6 +57,7 @@ _DATEIEN = {
     "/zxing.js": ("zxing.js", "text/javascript"),
     "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
+    "/gesundheit.js": ("gesundheit.js", "text/javascript"),
     "/events.js": ("events.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
@@ -120,6 +122,7 @@ class Portal:
         self.entwuerfe = Entwuerfe(hass)
         self.designs = Designs(hass)
         self.fernbedienung = Fernbedienung(hass)
+        self.gesundheit = Gesundheit(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
@@ -234,6 +237,8 @@ class Portal:
                 app.router.add_get("/api/" + seite, self._haus)
             app.router.add_get("/api/fernbedienung", self._fernbedienung)
             app.router.add_post("/api/fernbedienung", self._fernbedienung)
+            app.router.add_get("/api/gesundheit", self._gesundheit)
+            app.router.add_post("/api/gesundheit", self._gesundheit)
             app.router.add_get("/api/vorhang", self._vorhang)
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
@@ -598,6 +603,19 @@ class Portal:
             return web.json_response({"fehler": text}, status=400 if ok is None else 502)
         return web.json_response({} if "taste" in d else self.fernbedienung.stand())
 
+    def _ids(self, user: User | Konto) -> set[str]:
+        """Der Benutzer und alle, die mit ihm zusammengefasst sind."""
+        return {user.id, *(i for i, b in self.einst["benutzer"].items() if b.get("zu") == user.id)}
+
+    async def _gesundheit(self, r: web.Request) -> web.Response:
+        ids = self._ids(await self._wer(r, "gesundheit"))
+        try:
+            return web.json_response(await self.gesundheit.befehl(await r.json(), ids) if r.method == "POST" else await self.gesundheit.stand(ids))
+        except GesundheitFehler as err:
+            return web.json_response({"fehler": str(err)}, status=502 if r.method == "POST" else 200)
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+
     async def _vorhang(self, r: web.Request) -> web.Response:
         await self._wer(r, "vorhang")
         if r.method == "POST":
@@ -681,6 +699,8 @@ class Portal:
                 kurz[s] = await self.haus.kurz(s, self.einst["quellen"].get(s, []))
             elif s == "fernbedienung":
                 kurz[s] = self.fernbedienung.kurz()
+            elif s == "gesundheit":
+                kurz[s] = await self.gesundheit.kurz(self._ids(user))
             elif s == "vorhang":
                 kurz[s] = await self.vorhang.kurz()
             elif s.startswith("lp-"):

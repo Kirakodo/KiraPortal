@@ -1,0 +1,142 @@
+"""Gesundheit+ im Portal: jeder nur die eigene Person."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from types import MappingProxyType
+
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+PLUS = "gesundheit_plus"
+
+
+def med(i, **m):
+    return {"id": i, "name": i.title(), "dosierung": "1 Stück", "zeiten": ["12:00"], "wochentage": list(range(7)), "frueher": 60, "verpasst_nach": 120,
+            "aktiv": True, "status": f"sensor.{i}_status", "verpasst": []} | m  # fmt: skip
+
+
+@pytest.fixture
+async def plus(hass, portal, mama, freezer):
+    freezer.move_to(dt_util.start_of_local_day() + timedelta(hours=11, minutes=30))
+    rufe: list[tuple[str, dict, str | None]] = []
+    leute = []
+    for i, user in (("fremd", "jemand"), ("mama", mama.id)):
+        e = MockConfigEntry(domain=PLUS, entry_id="e-" + i, data={"user_id": user}, state=ConfigEntryState.LOADED, subentries_data=[
+            ConfigSubentryData(data=MappingProxyType({"metric": k}), subentry_id=f"{i}-{k}", subentry_type="measurement", title=k, unique_id=None)
+            for k in ("weight", "blood_pressure")
+        ])  # fmt: skip
+        e.add_to_hass(hass)
+        leute.append(e)
+    e = leute[1]
+    reg = er.async_get(hass)
+    for sub, felder in (("weight", ("weight",)), ("blood_pressure", ("systolic", "diastolic"))):
+        for f in felder:
+            x = reg.async_get_or_create("number", PLUS, f"{e.entry_id}_{f}_input", config_entry=e, config_subentry_id="mama-" + sub)
+            hass.states.async_set(x.entity_id, "1", {"min": 20, "max": 400, "step": 1, "unit_of_measurement": "kg"})
+    reg.async_get_or_create("sensor", PLUS, "bed_intakes_today", config_entry=e, suggested_object_id="bed")
+    heute = dt_util.start_of_local_day()
+    doses = [("alt", heute - timedelta(days=1), "taken"), ("frueh", heute + timedelta(hours=8), "missed"), ("jetzt", heute + timedelta(hours=11), "due")]
+    messwert = {"key": "weight", "name": "Gewicht", "erfassen": True}
+    bedarf = {"id": "bed", "name": "Bedarf", "dosierung": "", "max_tage": 10, "max_tag": 2, "tage_monat": 3, "monat": 4, "letzte": None}
+    person = {
+        "medikamente": [med("alt", aktiv=False), med("frueh", zeiten=["08:00"]), med("jetzt", zeiten=["11:00"]), med("bald"), med("abend", zeiten=["20:00"])],
+        "bedarf": [bedarf],
+        "messwerte": [messwert, {**messwert, "key": "blood_pressure", "name": "Blutdruck"}, {**messwert, "key": "waist", "erfassen": False}],
+    }
+    antworten = {
+        "einstellungen": {"personen": [{"id": x.entry_id, **person} for x in leute]},
+        "get_history": {"people": [{"doses": [
+            {"medication_id": i, "medication_name": i, "scheduled": dt_util.as_utc(t).isoformat(), "status": s, "resolved_at": None} for i, t, s in doses
+        ]}]},
+        "get_intakes": {"people": [{"intakes": [{"id": "i1", "medication_id": "bed", "taken_at": heute.isoformat()}]}]},
+        "get_measurements": {"people": [{"measurements": [{"metric": "weight", "value": 80.04, "measured_at": heute.isoformat(), "context": "fasting"}]}]},
+        "schmerz_eintraege": {"eintraege": [], "heute": "x"},
+    }  # fmt: skip
+
+    async def dienst(call):
+        rufe.append((call.service, dict(call.data), call.context.user_id))
+        if call.data.get("metric") == "blood_pressure":
+            raise ServiceValidationError(translation_domain=PLUS, translation_key="systolic_not_above_diastolic")
+        return antworten.get(call.service)
+
+    for name in antworten:
+        hass.services.async_register(PLUS, name, dienst, supports_response=SupportsResponse.ONLY)
+    for name in ("mark_taken", "snooze", "skip", "log_intake", "delete_intake", "add_measurement", "delete_measurement", "schmerz_eintragen"):
+        hass.services.async_register(PLUS, name, dienst, supports_response=SupportsResponse.OPTIONAL)
+    await portal.aendern({"aktiv": ["gesundheit", "geraete"], "benutzer": {mama.id: {"an": True, "seiten": ["gesundheit"], "geraete": []}}})
+    yield rufe
+
+
+async def test_zeigen(hass, portal, plus, web, mama) -> None:
+    await web.rein()
+    st, d = await web.ruf("gesundheit")
+    assert st == 200, d
+    assert [(x["name"], x["status"]) for x in d["dosen"]] == [("Frueh", "missed"), ("Jetzt", "due"), ("Bald", "bereit"), ("Abend", "spaeter")]
+    assert [(t["genommen"], t["verpasst"]) for t in d["tage"][-2:]] == [(1, 0), (0, 1)]
+    assert (d["bedarf"][0]["heute"][0]["id"], [m["key"] for m in d["messwerte"]]) == ("i1", ["weight", "blood_pressure"])
+    assert d["messwerte"][0]["felder"][0]["werte"][0][1:] == [80.04, "fasting"]
+    assert [f["key"] for f in d["messwerte"][1]["felder"]] == ["systolic", "diastolic"]
+    assert {(r[1].get("config_entry_id") or r[1].get("person"), r[2]) for r in plus if r[0] != "einstellungen"} == {("e-mama", mama.id)}
+    assert (await web.ruf("start"))[1]["kurz"]["gesundheit"] == {"offen": 1, "spaeter": 2, "alle": 4}
+
+
+async def test_eintragen(hass, plus, web) -> None:
+    await web.rein()
+    ids = {x["name"]: x["id"] for x in (await web.ruf("gesundheit"))[1]["dosen"]}
+    heute = dt_util.now().date().isoformat()
+
+    async def ruf(**befehl):
+        plus.clear()
+        st, d = await web.ruf("gesundheit", befehl)
+        return st, d.get("fehler"), [(n, w) for n, w, _ in plus if n not in ("einstellungen", "schmerz_eintraege") and not n.startswith("get_")]
+
+    st, _, r = await ruf(aktion="genommen", dosen=[ids["Jetzt"], ids["Bald"], ids["Frueh"]])
+    assert (st, [(n, w["entity_id"], "taken_at" in w) for n, w in r]) == (200, [
+        ("mark_taken", "sensor.jetzt_status", True), ("mark_taken", "sensor.bald_status", True), ("mark_taken", "sensor.frueh_status", False)])  # fmt: skip
+    assert (await ruf(aktion="spaeter", dosen=[ids["Jetzt"]]))[2] == [("snooze", {"entity_id": "sensor.jetzt_status"})]
+    assert (await ruf(aktion="auslassen", dosen=[ids["Bald"]]))[2] == [("skip", {"entity_id": "sensor.bald_status"})]
+    assert (await ruf(aktion="bedarf", id="bed"))[2] == [("log_intake", {"entity_id": "sensor.bed"})]
+    assert (await ruf(aktion="bedarf_weg", id="bed", einnahme="i1"))[2] == [("delete_intake", {"entity_id": "sensor.bed", "intake_id": "i1"})]
+    assert (await ruf(aktion="messen", key="weight", werte={"weight": 81.5}))[2] == [
+        ("add_measurement", {"config_entry_id": "e-mama", "metric": "weight", "value": 81.5})]  # fmt: skip
+    assert (await ruf(aktion="messung_weg", key="weight"))[2] == [("delete_measurement", {"config_entry_id": "e-mama", "metric": "weight"})]
+    assert (await ruf(aktion="schmerz", werte={"knie-r": 4}, notiz="x", datum=heute))[2] == [
+        ("schmerz_eintragen", {"person": "e-mama", "werte": {"knie-r": 4}, "notiz": "x", "datum": heute})]  # fmt: skip
+    st, text, _ = await ruf(aktion="messen", key="blood_pressure", werte={"systolic": 80, "diastolic": 120})
+    assert (st, text) == (502, "Der obere Wert muss höher sein als der untere.")
+    for falsch in (
+        {"aktion": "genommen", "dosen": [ids["Abend"]]}, {"aktion": "genommen", "dosen": ["x@y"]}, {"aktion": "genommen", "dosen": []}, {"aktion": "genommen"},
+                {"aktion": "auslassen", "dosen": [ids["Jetzt"], ids["Bald"]]}, {"aktion": "spaeter", "dosen": [ids["Bald"]]},
+        {"aktion": "auslassen", "dosen": [ids["Frueh"]]},
+        {"aktion": "bedarf", "id": "fremd"}, {"aktion": "bedarf_weg", "id": "bed"}, {"aktion": "bedarf_weg", "id": "bed", "einnahme": 1},
+        {"aktion": "messen", "key": "waist", "werte": {"waist": 90}}, {"aktion": "messen", "key": "weight", "werte": {"pulse": 3}},
+        {"aktion": "messen", "key": "weight", "werte": {"weight": "nan"}}, {"aktion": "messen", "key": "weight", "werte": {"weight": True}},
+        {"aktion": "messen", "key": []},
+        {"aktion": "schmerz", "werte": {"../x": 1}, "datum": heute}, {"aktion": "schmerz", "werte": {"kopf": 11}, "datum": heute},
+        {"aktion": "schmerz", "werte": {}, "datum": "2020-01-01"}, {"aktion": "schmerz", "werte": {}}, {"aktion": "weg"}, {},
+    ):  # fmt: skip
+        st, _, r = await ruf(**falsch)
+        assert (st, r) == (400, []), falsch
+
+
+async def test_nur_die_eigene(hass, portal, plus, web, mama) -> None:
+    await web.rein()
+    e = hass.config_entries.async_get_entry("e-mama")
+    hass.config_entries.async_update_entry(e, data={"user_id": "papa"})
+    plus.clear()
+    assert "keine Person" in (await web.ruf("gesundheit"))[1]["fehler"]
+    assert (await web.ruf("gesundheit", {"aktion": "bedarf", "id": "bed"}))[0] == 502
+    assert (await web.ruf("start"))[1]["kurz"]["gesundheit"] == {}
+    assert plus == []
+    # Papa ist mit Mama zusammengefasst: dann gehört seine Person dazu
+    await portal.aendern({"benutzer": {**portal.einst["benutzer"], "papa": {"zu": mama.id}}})
+    assert (await web.ruf("gesundheit"))[1]["dosen"]
+    await portal.aendern({"benutzer": {mama.id: {"an": True, "seiten": ["geraete"], "geraete": []}}})
+    assert (await web.ruf("gesundheit"))[0] == 403
+    assert (await web.ruf("gesundheit", {"aktion": "bedarf", "id": "bed"}))[0] == 403

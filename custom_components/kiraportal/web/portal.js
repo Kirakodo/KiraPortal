@@ -39,6 +39,7 @@
     listen: "M10 6h10M10 12h10M10 18h10M4 6l1.200 1.200L7.500 5M4 12l1.200 1.200L7.500 11M4 18l1.200 1.200L7.500 17",
     vorhang: "M3 4h18M5 4v16M9 4v11M12 4v16M15 4v11M19 4v16",
     fernbedienung: "M8 3h8v18H8zM12 6.500v.01M10.500 11h3M12 9.500v3M10.500 16h.01M13.500 16h.01",
+    gesundheit: "M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20ZM6 12h3l1.500-2.500 2.500 4.500 1.500-2H18",
     stift: "M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3",
     info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.500M12 7.500v.01",
     notiz: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
@@ -131,7 +132,7 @@
     grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen }, events: { sek: 30, bauen: eventsBauen },
+    gesundheit: { sek: 60, bauen: gesundheitBauen }, fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen }, events: { sek: 30, bauen: eventsBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -190,6 +191,7 @@
     if (id.startsWith("us-")) return "Ansehen";
     if (id === "vorhang") return !k.da ? "Nicht erreichbar" : !k.an ? "Aus" : k.szene || "An";
     if (id === "fernbedienung") return k.an?.length ? `An: ${k.an.join(", ")}` : "Alle Fernseher aus";
+    if (id === "gesundheit") return k.alle == null ? "Ansehen" : k.offen ? `${k.offen} jetzt fällig` : k.spaeter ? `Heute noch ${k.spaeter}` : k.alle ? "Für heute alles erledigt" : "Heute nichts geplant";
     if (id === "grocy") return [k.bald ? `${k.bald} bald aufbrauchen` : "", k.einkauf ? `${k.einkauf} auf der Einkaufsliste` : ""].filter(Boolean).join(" · ") || "Vorräte und Einkauf";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
@@ -512,6 +514,13 @@
   function fernbedienungBauen(main) {
     const feld = el("kira-fernbedienung");
     feld.api = (befehl) => hol("fernbedienung", befehl);
+    main.append(feld);
+    return (d) => { feld.daten = d; };
+  }
+  // ----- Gesundheit+. Was die Seite kann, steht in gesundheit.js
+  function gesundheitBauen(main) {
+    const feld = el("kira-gesundheit");
+    feld.api = (befehl) => hol("gesundheit", befehl);
     main.append(feld);
     return (d) => { feld.daten = d; };
   }
