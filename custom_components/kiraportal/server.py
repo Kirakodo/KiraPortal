@@ -29,6 +29,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .ablaeufe import Ablaeufe
+from .ansichten import setzen
 from .bestand import Bestand
 from .const import DOMAIN, SEITEN, VORGABE, GrocyFehler
 from .daten import Daten
@@ -58,6 +59,7 @@ _DATEIEN = {
     "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
     "/gesundheit.js": ("gesundheit.js", "text/javascript"),
+    "/anordnung.js": ("anordnung.js", "text/javascript"),
     "/events.js": ("events.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
@@ -232,6 +234,7 @@ class Portal:
             app.router.add_post("/api/abmelden", self._abmelden)
             app.router.add_get("/api/ich", self._ich)
             app.router.add_get("/api/start", self._start)
+            app.router.add_post("/api/ansicht", self._ansicht)
             app.router.add_get("/api/live", self._live)
             app.router.add_get("/api/geraete", self._geraete)
             for seite in self.haus.seiten:
@@ -582,7 +585,23 @@ class Portal:
     # ----- Seiten
     def _profil(self, user: User | Konto) -> dict[str, Any]:
         rechte, offen = self.rechte(user) or {"seiten": []}, self.offen()
-        return {"name": user.name or "", "nachricht": self.einst["nachricht"], "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]]}
+        return {"name": user.name or "", "nachricht": self.einst["nachricht"], "seiten": [{"id": s, **offen[s]} for s in rechte["seiten"]],
+                "ansichten": self.einst["ansichten"].get(user.id, {})}  # fmt: skip
+
+    async def _ansicht(self, r: web.Request) -> web.Response:
+        """Jeder richtet sich seine Seiten selbst ein, nur für sich."""
+        user = await self._wer(r)
+        try:
+            d = await r.json()
+            if not isinstance(d, dict) or not isinstance(d.get("seite"), str) or "ansicht" not in d:
+                raise ValueError("Anfrage abgelehnt")
+            if d["seite"] != "start":
+                await self._wer(r, d["seite"])
+            alle = setzen(self.einst["ansichten"], user.id, d["seite"], d["ansicht"])
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+        await self.aendern({"ansichten": alle})
+        return web.json_response({"ansichten": alle.get(user.id, {})})
 
     async def _ich(self, r: web.Request) -> web.Response:
         return web.json_response(self._profil(await self._wer(r)))

@@ -150,7 +150,7 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
                 **_freigaben(p, ""),
             })
     return {
-        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten", "unterseiten")},
+        "einst": {k: v for k, v in p.einst.items() if k not in ("benutzer", "konten", "live_seiten", "unterseiten", "ansichten")},
         "live_seiten": [
             {k: s[k] for k in ("id", "titel", "an")}
             | {"adressen": p.live_seiten.adressen(s["key"], p.einst["adresse"]), "geraete": p.live_seiten.stand(s["id"])}
@@ -280,7 +280,8 @@ async def konto(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection,
             leute[i] = {"an": True, "seiten": [], "geraete": [], "alias": []}
         elif "pw" in neu:
             p.abmelden(i)
-    await p.aendern({"konten": konten, "benutzer": leute})
+    ansichten = {u: a for u, a in p.einst["ansichten"].items() if aktion != "loeschen" or u != i}
+    await p.aendern({"konten": konten, "benutzer": leute, "ansichten": ansichten})
     verbindung.send_result(msg["id"], await _stand(hass, p))
 
 

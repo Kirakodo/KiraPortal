@@ -85,6 +85,7 @@ button[aria-pressed=true] { border-color: var(--tuerkis); color: var(--tuerkis);
       if (this._f()?.an && this._warten) { this._warten = false; this._text = ""; }
       this._malen();
     }
+    set ordnung(ids) { this._ordnung = ids; this._stand = ""; this._malen(); }
     _f() {
       const alle = this._d?.fernseher || [];
       return alle.find((f) => f.id === this._tv) || alle.find((f) => f.an) || alle[0];
@@ -162,11 +163,13 @@ button[aria-pressed=true] { border-color: var(--tuerkis); color: var(--tuerkis);
       if (f.stumm) links.querySelector("[data-taste=stumm]").setAttribute("aria-pressed", "true");
       const reihe = (name, liste, an, tun) => liste.length ? el("div", { className: "reihe", role: "group", "aria-label": name }, ...liste.map((x) => el("button", { type: "button", "aria-pressed": x === an, textContent: x, onclick: () => tun(x) }))) : null;
       const rest = el("div", { className: "rest" + (f.an ? "" : " aus"), inert: !f.an },
-        ...(this._ziffern ? [el("div", { className: "drei" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => t(String(n), String(n), String(n))), el("i"), t("0", "0", "0"))] : [
-          el("div", { className: "vier" }, t("menue", "Menü", "Menü"), t("guide", "Programmführer", "Guide"), t("info", "Info", "Info"), t("beenden", "Beenden", "Exit")),
-          el("div", { className: "vier" }, t("spulen_zurueck", "Zurückspulen", "spulen_zurueck"), t("abspielen", "Abspielen", "abspielen"), t("pause", "Pause", "pause"), t("spulen_vor", "Vorspulen", "spulen_vor")),
-          el("div", { className: "vier" }, ...[["rot", "Rot"], ["gruen", "Grün"], ["gelb", "Gelb"], ["blau", "Blau"]].map(([id, n]) => t(id, `Taste ${n}`, "", "farbe " + id)))]),
-        reihe("Quelle", f.quellen, f.quelle, (quelle) => this._ruf({ quelle })), reihe("Apps", f.apps, null, (app) => this._ruf({ app })));
+        ...[...(this._ziffern ? [["ziffern", el("div", { className: "drei" }, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => t(String(n), String(n), String(n))), el("i"), t("0", "0", "0"))]] : []), ...[
+          ["menue", el("div", { className: "vier" }, t("menue", "Menü", "Menü"), t("guide", "Programmführer", "Guide"), t("info", "Info", "Info"), t("beenden", "Beenden", "Exit"))],
+          ["spulen", el("div", { className: "vier" }, t("spulen_zurueck", "Zurückspulen", "spulen_zurueck"), t("abspielen", "Abspielen", "abspielen"), t("pause", "Pause", "pause"), t("spulen_vor", "Vorspulen", "spulen_vor"))],
+          ["farben", el("div", { className: "vier" }, ...[["rot", "Rot"], ["gruen", "Grün"], ["gelb", "Gelb"], ["blau", "Blau"]].map(([id, n]) => t(id, `Taste ${n}`, "", "farbe " + id)))],
+          ["quellen", reihe("Quelle", f.quellen, f.quelle, (quelle) => this._ruf({ quelle }))], ["apps", reihe("Apps", f.apps, null, (app) => this._ruf({ app }))],
+        ].filter(([id]) => (!this._ziffern || !["menue", "spulen", "farben"].includes(id)) && (!this._ordnung || this._ordnung.includes(id)))
+          .sort(([a], [b]) => this._ordnung ? this._ordnung.indexOf(a) - this._ordnung.indexOf(b) : 0)].map((x) => x[1]).filter(Boolean));
       const weg = [...this._feld.querySelectorAll(".reihe")].map((r) => r.scrollLeft);
       this._feld.replaceChildren(...(alle.length > 1 ? [el("div", { className: "wahl", role: "group", "aria-label": "Fernseher" }, ...alle.map((x) => el("button", { type: "button", "aria-pressed": x === f, onclick: () => { this._tv = x.id; this._text = ""; this._warten = false; this._malen(); } }, el("i", { className: x.an ? "an" : "" }), x.name)))] : []),
         el("div", { className: "geraet" }, kopf, text ? el("p", { className: "hinweis" + (this._text && !this._warten ? " fehler" : ""), role: "status", textContent: text }) : null, links, rest));

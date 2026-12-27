@@ -109,18 +109,18 @@
     ich = profil;
     const main = el("main");
     const nav = el("nav");
-    menue = () => nav.replaceChildren(...[{ id: "start", titel: "Start" }, ...ich.seiten.filter((s) => art(s.id))].map((s) =>
+    menue = () => nav.replaceChildren(...[{ id: "start", titel: "Start" }, ...geordnet(ich.seiten).filter((s) => art(s.id))].map((s) =>
       el("button", { type: "button", "data-seite": s.id, "aria-current": s.id === seite ? "page" : "false", onclick: () => gehe(s.id) }, symbol(s.bild || s.id), s.titel)));
-    gehe = (id) => zeigen(id, main, nav);
+    gehe = (id, reiter) => zeigen(id, main, nav, reiter);
     menue();
     app.replaceChildren(
-      el("header", {}, el("img", { src: "/logo.svg", alt: "" }), el("h1", { textContent: "KiraPortal" }), el("span", { textContent: ich.name }),
+      el("header", {}, el("img", { src: "/logo.svg", alt: "" }), el("h1", { textContent: "KiraPortal" }), el("span", { textContent: ich.name }), stift,
         el("button", { type: "button", className: "leicht", textContent: "Abmelden", onclick: async () => {
-          try { await ruf("abmelden", {}); login(); } catch { sagen("Keine Verbindung. Du bist noch angemeldet."); }
+          try { await ruf("abmelden", {}); anordnung = null; login(); } catch { sagen("Keine Verbindung. Du bist noch angemeldet."); }
         } })),
       meldung, main, nav);
-    const wunsch = location.hash.slice(1);
-    gehe(art(wunsch) && ich.seiten.some((s) => s.id === (UNTER[wunsch] || wunsch)) ? wunsch : "start");
+    const [wunsch, reiter] = location.hash.slice(1).split("/");
+    gehe(art(wunsch) && ich.seiten.some((s) => s.id === (UNTER[wunsch] || wunsch)) ? wunsch : "start", reiter);
   }
 
   function sagen(text) {
@@ -130,27 +130,70 @@
 
   let gehe = () => {}, menue = () => {};
   const UNTER = { designer: "vorhang", designs: "vorhang", ablaeufe: "vorhang", events: "vorhang", grocyapp: "grocy" }; // Unterseite -> Seite, zu der sie gehört
+  // ----- Jeder stellt sich seine Seiten selbst zusammen, siehe anordnung.js
+  let anordnung = null, startReiter = "";
+  const stift = el("button", { type: "button", className: "leicht stift", hidden: true, "aria-label": "Seite anpassen", title: "Seite anpassen", onclick: () => anordnung?.bearbeiten() }, symbol("stift"));
+  const anpassbar = (a) => { anordnung = a; stift.hidden = !a; };
+  function wahlFuer(id) {
+    return {
+      gespeichert: ich.ansichten?.[id],
+      speichern: async (ansicht) => {
+        const { ok, status, d } = await ruf("ansicht", { seite: id, ansicht });
+        if (status === 401) login("Bitte neu anmelden.");
+        if (!ok) throw new Error(d.fehler || "Das hat nicht geklappt.");
+        ich.ansichten = d.ansichten;
+        if (id === "start") menue();
+      },
+      gewechselt: (reiter) => { if (seite === id) history.replaceState(null, "", `#${id}/${reiter}`); },
+      gefuellt: (ja) => { if (seite === id) stift.hidden = !ja; },
+    };
+  }
+  /** Eine Seite aus Bereichen in main hängen. */
+  function bereicheBauen(main, wahl = {}) {
+    const a = window.kiraAnordnung({ ...wahlFuer(seite), ...wahl });
+    if (startReiter) a.oeffne(startReiter);
+    main.append(a.feld);
+    anpassbar(a);
+    return a;
+  }
+  /** Seiten, die sich selbst malen: Nur Reihenfolge und Sichtbarkeit ihrer Teile lassen sich ändern. */
+  function teileOrdnen(main, feld, teile) {
+    const a = window.kiraAnordnung({ ...wahlFuer(seite), nurListe: true, anwenden: (ids) => { feld.ordnung = ids; }, offen: (an) => { feld.hidden = an; } });
+    main.append(a.feld);
+    a.setzen(teile.map(([id, titel]) => ({ id, titel })));
+    anpassbar(a);
+  }
+  // Das Menü folgt der Reihenfolge der Startseite
+  function geordnet(seiten) {
+    const platz = window.kiraAnordnung.platz(seiten, [{ id: "alles", titel: "Übersicht" }], ich.ansichten?.start).reiter.flatMap((r) => r.bereiche);
+    return [...seiten].sort((a, b) => platz.indexOf(a.id) - platz.indexOf(b.id));
+  }
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
     grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    gesundheit: { sek: 60, bauen: gesundheitBauen }, fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen }, events: { sek: 30, bauen: eventsBauen },
+    gesundheit: { sek: 60, bauen: gesundheitBauen }, fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
-  const art = (id) => id.startsWith("lp-") ? SEITEN.live : id.startsWith("us-") ? UNTERSEITE : Object.hasOwn(SEITEN, id) ? SEITEN[id] : null;
-  function zeigen(id, main, nav) {
+  const art = (id) => UNTER[id] === "vorhang" ? SEITEN.vorhang : id.startsWith("lp-") ? SEITEN.live : id.startsWith("us-") ? UNTERSEITE : Object.hasOwn(SEITEN, id) ? SEITEN[id] : null;
+  function zeigen(id, main, nav, reiter = "") {
+    let bereich = "";
+    if (UNTER[id] === "vorhang") { bereich = id; id = "vorhang"; } // früher eigene Seiten, jetzt Reiter
     clearInterval(takt);
     const nr = ++aufbau;
+    startReiter = reiter;
+    anpassbar(null);
     seite = id;
-    history.replaceState(null, "", "#" + id);
+    history.replaceState(null, "", "#" + id + (reiter ? "/" + reiter : ""));
     if (veraltet) return location.reload();
     for (const b of nav.children) b.dataset.seite === (UNTER[id] || id) ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
     document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocyapp");
     main.replaceChildren();
     const malen = art(id).bauen(main);
+    if (bereich) anordnung?.zu(bereich);
     const laden = async () => {
       if (document.hidden) return;
       try {
@@ -206,47 +249,46 @@
   }
   function startBauen(main) {
     const h = new Date().getHours();
-    const feld = el("div", { className: "kacheln" }), nachricht = el("p", { className: "nachricht", hidden: true });
+    const nachricht = el("p", { className: "nachricht", hidden: true });
     main.append(el("div", { className: "gruss" }, el("h2", { textContent: `${h < 5 || h >= 18 ? "Guten Abend" : h < 11 ? "Guten Morgen" : "Hallo"}${ich.name ? ", " + ich.name : ""}` }),
-      el("p", { textContent: new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) })), nachricht, feld);
+      el("p", { textContent: new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) })), nachricht);
+    const a = bereicheBauen(main, { min: 230, voll: true });
     return (d) => {
       nachricht.textContent = d.nachricht;
       nachricht.hidden = !d.nachricht;
       if (JSON.stringify(d.seiten) !== JSON.stringify(ich.seiten)) { ich.seiten = d.seiten; menue(); }
-      feld.replaceChildren(...d.seiten.map((s) => {
+      const kachel = (s) => {
         const innen = [el("span", { className: "bild" }, symbol(s.bild || s.id)), el("b", { textContent: s.titel })];
         if (s.url) return el("a", { className: "kachel", href: s.url, target: "_blank", rel: "noopener noreferrer" }, ...innen, el("small", { textContent: "Öffnet einen neuen Tab" }));
         return el("button", { type: "button", className: "kachel" + (d.kurz[s.id]?.sos?.length ? " sos" : ""), onclick: () => gehe(s.id) }, ...innen,
           el("small", { textContent: kurzText(s.id, d.kurz[s.id]) }));
-      }));
+      };
+      a.setzen(d.seiten.map((s) => ({ id: s.id, titel: s.titel, e: kachel(s) })));
     };
   }
 
   // ----- Seiten aus Home Assistant
   const leer = (text) => el("p", { className: "leer", textContent: text });
   function wetterBauen(main) {
-    const feld = el("div", { className: "karten breit" });
-    main.append(feld);
-    return ({ orte }) => feld.replaceChildren(...(orte.length ? orte.map((o) => el("section", { className: "karte" }, el("h2", { textContent: o.name }),
+    const a = bereicheBauen(main, { min: 300, voll: true });
+    return ({ orte }) => a.setzen(orte.map((o) => ({ id: o.name, titel: o.name, e: el("section", { className: "karte" }, el("h2", { textContent: o.name }),
       el("div", { className: "gross" }, el("b", { textContent: o.grad == null ? "–" : `${zahl(o.grad)}°` }), el("span", { textContent: LAGEN[o.lage] || "" })),
       el("p", { textContent: [o.feuchte != null ? `Luftfeuchte ${zahl(o.feuchte)} %` : "", o.wind != null ? `Wind ${zahl(o.wind)} ${o.wind_einheit}` : ""].filter(Boolean).join(" · ") }),
       el("ul", { className: "tage" }, ...o.tage.map((t) => el("li", {}, el("span", { textContent: datum(t.tag).toLocaleDateString("de-DE", { weekday: "short" }) }),
         el("span", { textContent: (LAGEN[t.lage] || "") + (t.regen ? ` · ${zahl(t.regen)} %` : "") }),
-        el("b", { textContent: [t.min, t.max].filter((x) => x != null).map((x) => `${Math.round(x)}°`).join(" / ") })))))) : [leer("Noch kein Ort ausgewählt.")]));
+        el("b", { textContent: [t.min, t.max].filter((x) => x != null).map((x) => `${Math.round(x)}°`).join(" / ") }))))) })), "Noch kein Ort ausgewählt.");
   }
   function familieBauen(main) {
-    const feld = el("div", { className: "karten" });
-    main.append(feld);
-    return ({ leute }) => feld.replaceChildren(...(leute.length ? leute.map((p) => el("section", { className: "karte person" },
+    const a = bereicheBauen(main, { min: 260, voll: true });
+    return ({ leute }) => a.setzen(leute.map((p) => ({ id: p.name, titel: p.name, e: el("section", { className: "karte person" },
       el("span", { className: "kreis" + (p.da ? " da" : ""), textContent: p.name.trim().slice(0, 1).toUpperCase() }),
-      el("div", {}, el("h2", { textContent: p.name }), el("p", { className: p.da ? "an" : "", textContent: p.ort })))) : [leer("Noch niemand ausgewählt.")]));
+      el("div", {}, el("h2", { textContent: p.name }), el("p", { className: p.da ? "an" : "", textContent: p.ort }))) })), "Noch niemand ausgewählt.");
   }
   function raeumeBauen(main) {
-    const feld = el("div", { className: "karten" });
-    main.append(feld);
-    return ({ raeume, einheit }) => feld.replaceChildren(...(raeume.length ? raeume.map((x) => el("section", { className: "karte" }, el("h2", { textContent: x.name }),
+    const a = bereicheBauen(main, { min: 260, voll: true });
+    return ({ raeume, einheit }) => a.setzen(raeume.map((x) => ({ id: x.name, titel: x.name, e: el("section", { className: "karte" }, el("h2", { textContent: x.name }),
       el("div", { className: "gross" }, el("b", { textContent: x.grad == null ? "–" : `${zahl(x.grad)} ${einheit}` })),
-      x.feuchte == null ? null : el("p", { textContent: `Luftfeuchte ${zahl(x.feuchte)} %` }))) : [leer("Noch kein Raum ausgewählt.")]));
+      x.feuchte == null ? null : el("p", { textContent: `Luftfeuchte ${zahl(x.feuchte)} %` })) })), "Noch kein Raum ausgewählt.");
   }
   function kalenderBauen(main) {
     const feld = el("div", { className: "spalte" });
@@ -377,15 +419,13 @@
 
   function vorhangBauen(main) {
     const bild = el("canvas", { className: "vorschau", role: "img" }), zeigen = vorschau(bild);
-    const titel = el("h2"), hinweis = el("p"), feld = el("div", { className: "szenen" });
+    const titel = el("h2"), hinweis = el("p");
     const an = el("button", { type: "button", textContent: "An", onclick: () => los({ an: true }) }), ab = el("button", { type: "button", textContent: "Aus", onclick: () => los({ an: false }) });
     const wert = el("b"), regler = el("input", { type: "range", min: 1, max: 100, "aria-label": "Helligkeit",
       oninput: () => { wert.textContent = regler.value + " %"; }, onchange: () => los({ hell: Number(regler.value) }) });
     const bedienung = el("div", { className: "schalten" }, el("div", { className: "anaus" }, an, ab), el("label", {}, el("span", {}, "Helligkeit ", wert), regler));
     const suche = el("kira-designs", { "nur-suche": "", vorschlaege: "" });
     suche.api = (befehl) => hol("designs", befehl);
-    const zahlFans = el("small");
-    const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Designs" }), zahlFans);
     const nochmal = el("button", { type: "button", className: "leicht", hidden: true, textContent: "Bild nochmal senden", onclick: async () => {
       const g = letzter.gross;
       nochmal.disabled = true;
@@ -393,24 +433,39 @@
       try { await hol("designs", { aktion: "starten", ...(g.design ? { nr: g.design } : g.entwurf ? { entwurf: g.entwurf } : { szene: g.id }) }); sagen(""); } catch (e) { sagen(e.message || "Keine Verbindung."); }
       nochmal.disabled = false;
     } });
-    const plan = el("kira-zeitplan", { hidden: true }), zahlEvents = el("small");
+    const plan = el("kira-zeitplan"), events = el("kira-events");
     plan.api = (befehl) => hol("events", befehl);
-    const events = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("events") }, el("span", { className: "bild" }, symbol("kalender")), el("b", { textContent: "Events" }), zahlEvents);
+    events.api = plan.api;
+    events.designs = (befehl) => hol("designs", befehl);
     let planAb = 0;
     async function planen() { // Zeitplan und Events ändern sich selten
       if (Date.now() < planAb) return;
-      planAb = Date.now() + 55000;
+      planAb = Date.now() + 28000;
       try {
-        const d = await hol("events", { aktion: "liste" }), an = d.events.filter((e) => e.an).length;
+        const d = await hol("events", { aktion: "liste" });
         plan.daten = d.plan;
-        events.hidden = !d.events.length;
-        zahlEvents.textContent = `Festtage automatisch, ${an} von ${d.events.length} an`;
+        events.daten = d;
+        festtage = !!d.events.length;
+        zeiten = !!d.plan;
+        ordnen();
       } catch { /* die nächste Runde holt es nach */ }
     }
-    main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, nochmal, bedienung),
-      suche, fans, events,
-      el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })),
-      el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Text und mehr" })), plan, feld));
+    const teil = (was) => { const e = el("kira-" + was); e.api = (befehl) => hol(was, befehl); if (was === "ablaeufe") e.bilder = window.kiraVorhangBilder(hol); return e; };
+    const steuern = el("section", { className: "karte vorhang" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, nochmal, bedienung);
+    const a = bereicheBauen(main, { min: 400, reiter: [{ id: "steuern", titel: "Steuern" }, { id: "designs", titel: "Designs" }, { id: "eigene", titel: "Eigene Bilder" }, { id: "ablaeufe", titel: "Abläufe" }, { id: "events", titel: "Events" }] });
+    const szenen = new Map(); // Gruppe -> { e }, "" sind die Szenen ohne Vorschau
+    let festtage = false, zeiten = false;
+    function ordnen() {
+      const d = letzter, thema = (g) => g.knoepfe[0]?.gross && !g.lieblinge;
+      a.setzen([{ id: "steuern", titel: "Vorschau und Schalter", reiter: "steuern", e: steuern }, { id: "suche", titel: "Suche und Vorschläge", reiter: "steuern", e: suche },
+        ...(d?.gruppen || []).filter((g) => !thema(g)).map((g) => ({ id: "g-" + g.titel, titel: g.lieblinge ? "Lieblingsszenen" : g.titel, reiter: "steuern", e: szenen.get(g.titel).e })),
+        ...(d?.designs ? [{ id: "designs", titel: "Designs", reiter: "designs", breit: true, kopf: true, e: () => teil("designs") }] : []),
+        ...(szenen.has("") ? [{ id: "szenen", titel: "Szenen ohne Vorschau", reiter: "designs", breit: true, e: szenen.get("").e }] : []),
+        { id: "designer", titel: "Eigene Bilder malen", reiter: "eigene", breit: true, kopf: true, e: () => teil("designer") },
+        { id: "ablaeufe", titel: "Abläufe", reiter: "ablaeufe", breit: true, kopf: true, e: () => teil("ablaeufe") },
+        ...(!zeiten ? [] : [{ id: "zeitplan", titel: "Zeitplan", reiter: "events", breit: true, e: plan }]),
+        ...(festtage ? [{ id: "events", titel: "Events", reiter: "events", breit: true, kopf: true, e: () => events }] : [])]);
+    }
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
     async function los(befehl, knopf) {
@@ -464,9 +519,7 @@
       for (const x of bedienung.querySelectorAll("button, input")) x.disabled = !d.da;
       if (document.activeElement !== regler || !regler.matches(":active")) { regler.value = d.hell ?? 100; wert.textContent = d.hell == null ? "" : d.hell + " %"; }
       nochmal.hidden = !(d.an && d.gross);
-      fans.hidden = !d.designs;
-      zahlFans.textContent = `${d.designs} Bilder und Animationen`;
-      const stand = JSON.stringify(d.gruppen);
+      const stand = JSON.stringify([d.gruppen, d.designs]);
       if (stand !== gruppen) {
         gruppen = stand;
         const knopf = (k) => {
@@ -485,11 +538,13 @@
             el("summary", {}, el("h2", { textContent: g.titel }), el("small", { textContent: `${g.knoepfe.length} Szenen` })), innen);
         };
         const thema = (g) => g.knoepfe[0]?.gross && !g.lieblinge, themen = d.gruppen.filter(thema);
-        feld.replaceChildren(...d.gruppen.filter((g) => !thema(g)).map(gruppe),
-          ...(themen.length ? [el("div", { className: "ohnebild" }, el("h2", { textContent: "Szenen ohne Vorschau" }), el("p", { textContent: "Fertige Szenen von Govee. Wie sie aussehen, zeigt erst der Vorhang." }), ...themen.map(gruppe))] : []));
+        szenen.clear();
+        for (const g of d.gruppen.filter((g) => !thema(g))) szenen.set(g.titel, { e: el("div", { className: "szenen" }, gruppe(g)) });
+        if (themen.length) szenen.set("", { e: el("div", { className: "szenen" }, el("div", { className: "ohnebild" }, el("h2", { textContent: "Szenen ohne Vorschau" }), el("p", { textContent: "Fertige Szenen von Govee. Wie sie aussehen, zeigt erst der Vorhang." }), ...themen.map(gruppe))) });
+        ordnen();
       }
       const laeuft = d.teile.map((t) => t.an ? t.effekt : ""), alle = JSON.stringify(laeuft), eine = laeuft[0] && new Set(laeuft).size === 1 ? JSON.stringify([laeuft[0]]) : "";
-      for (const b of feld.querySelectorAll("button")) {
+      for (const b of [...szenen.values()].flatMap((x) => [...x.e.querySelectorAll("button")])) {
         const s = b.dataset.szene;
         if (s) b.setAttribute("aria-pressed", d.gross ? d.an && s === "gross:" + d.gross.id : s !== "[]" && laeuft.every(Boolean) && (s === alle || s === eine));
         b.disabled = s != null && !d.da;
@@ -498,16 +553,6 @@
     return (d) => { planen(); if (!arbeit) malen(d); };
   }
 
-  // Unterseiten des Lichtvorhangs. Was sie können, steht in designer.js und designs.js
-  function designerBauen(main) { return unterBauen(main, "designer", "Eigene Bilder"); }
-  function designsBauen(main) { return unterBauen(main, "designs", "Designs"); }
-  function ablaeufeBauen(main) { return unterBauen(main, "ablaeufe", "Abläufe"); }
-  function eventsBauen(main) {
-    unterBauen(main, "events", "Events");
-    const feld = main.querySelector("kira-events");
-    feld.designs = (befehl) => hol("designs", befehl);
-    return (d) => { feld.daten = d; };
-  }
   async function hol(wo, befehl) {
     const { ok, status, d } = await ruf(wo, befehl);
     if (status === 401) login("Bitte neu anmelden.");
@@ -518,6 +563,7 @@
   function fernbedienungBauen(main) {
     const feld = el("kira-fernbedienung");
     feld.api = (befehl) => hol("fernbedienung", befehl);
+    teileOrdnen(main, feld, [["menue", "Menü, Guide, Info, Exit"], ["spulen", "Abspielen und Spulen"], ["farben", "Farbtasten"], ["quellen", "Quellen"], ["apps", "Apps"]]);
     main.append(feld);
     return (d) => { feld.daten = d; };
   }
@@ -525,29 +571,22 @@
   function gesundheitBauen(main) {
     const feld = el("kira-gesundheit");
     feld.api = (befehl) => hol("gesundheit", befehl);
+    const reiter = startReiter;
+    feld.anordnung = wahlFuer("gesundheit");
+    feld.bereit = (a) => { if (a && reiter) a.oeffne(reiter); anpassbar(a); };
     main.append(feld);
     return (d) => { feld.daten = d; };
   }
-  function unterBauen(main, was, titel) {
-    const feld = el("kira-" + was);
-    feld.api = (befehl) => hol(was, befehl);
-    if (was === "ablaeufe") feld.bilder = window.kiraVorhangBilder(hol);
-    main.append(el("div", { className: "designer" }, el("div", { className: "kopfzeile" }, el("h2", { textContent: titel }), el("button", { type: "button", className: "leicht", textContent: "Zum Lichtvorhang", onclick: () => gehe("vorhang") })), feld));
-    return () => {};
-  }
-
   function listenBauen(main) {
-    const feld = el("div", { className: "karten" });
-    main.append(feld);
-    return ({ listen }) => feld.replaceChildren(...(listen.length ? listen.map((l) => el("section", { className: "karte" }, el("h2", { textContent: l.name }),
-      l.punkte.length ? el("ul", { className: "punkte" }, ...l.punkte.map((p) => el("li", { textContent: p }))) : el("p", { textContent: "Nichts offen." }))) : [leer("Noch keine Liste ausgewählt.")]));
+    const a = bereicheBauen(main, { min: 260, voll: true });
+    return ({ listen }) => a.setzen(listen.map((l) => ({ id: l.name, titel: l.name, e: el("section", { className: "karte" }, el("h2", { textContent: l.name }),
+      l.punkte.length ? el("ul", { className: "punkte" }, ...l.punkte.map((p) => el("li", { textContent: p }))) : el("p", { textContent: "Nichts offen." })) })), "Noch keine Liste ausgewählt.");
   }
 
   // ----- Eigene Unterseiten
   function unterseiteBauen(main, id) {
-    const feld = el("div", { className: "spalte" });
-    main.append(feld);
-    let stand = "", neu = [];
+    const a = bereicheBauen(main, { min: 340, breite: 720 });
+    let stand = null, neu = [];
     const wert = (w) => w.art === "zahl" ? `${Number(w.wert).toLocaleString("de-DE", { maximumFractionDigits: 2 })} ${w.einheit}`
       : w.art === "zeit" ? `${tagName(datum(w.wert))}, ${uhr(datum(w.wert))}` : `${w.wert} ${w.einheit}`;
     // Je Baustein: Aufbau und, wenn sich etwas ändern kann, was bei neuen Daten passiert
@@ -581,8 +620,11 @@
         stand = jetzt;
         const teile = bausteine.map((b) => bauen[b.art](b));
         neu = teile.map((t) => t[1]);
-        feld.replaceChildren(...teile.map((t, i) => el("section", { className: "karte" }, bausteine[i].titel && bausteine[i].art !== "link" ? el("h2", { textContent: bausteine[i].titel }) : null, t[0])));
-        if (!bausteine.length) feld.append(leer("Hier steht noch nichts."));
+        const namen = { text: "Text", bild: "Bild", link: "Knopf", werte: "Werte", karte: "Karte", kamera: "Kamera" };
+        a.setzen(teile.map((t, i) => {
+          const b = bausteine[i], titel = b.titel || namen[b.art];
+          return { id: `${b.art}-${titel}`, titel, breit: true, e: el("section", { className: "karte" }, b.titel && b.art !== "link" ? el("h2", { textContent: b.titel }) : null, t[0]) };
+        }), "Hier steht noch nichts.");
       }
       bausteine.forEach((b, i) => neu[i]?.(b));
     };
@@ -652,6 +694,7 @@
       return d;
     };
     feld.oeffnen = () => gehe("grocyapp");
+    teileOrdnen(main, feld, [["vorrat", "Vorrat"], ["einkauf", "Einkauf"], ["rezepte", "Rezepte"], ["mehr", "Mehr"]]);
     main.append(feld);
     return (d) => { feld.daten = d; };
   }
@@ -670,10 +713,9 @@
 
   // ----- Geräte
   function geraeteBauen(main) {
-    const feld = el("div", { className: "karten" });
-    main.append(feld);
+    const a = bereicheBauen(main, { min: 260, voll: true });
     return ({ geraete }) => {
-      feld.replaceChildren(...geraete.map((g) => {
+      a.setzen(geraete.map((g) => {
         const k = el("section", { className: "karte" }, el("h2", { textContent: g.name }), el("p", { textContent: g.modell || "ThinkKira" }),
           el("div", { className: "werte" },
             el("span", { className: g.online ? "an" : "aus", textContent: g.online ? "Verbunden" : g.online === false ? "Nicht zu Hause erreichbar" : "Unterwegs" }),
@@ -683,9 +725,8 @@
           i.style.width = g.akku + "%";
           k.append(el("div", { className: "balken" }, i));
         }
-        return k;
-      }));
-      if (!geraete.length) feld.append(el("p", { className: "leer", textContent: "Für dich ist noch kein Gerät freigegeben." }));
+        return { id: g.id || g.name, titel: g.name, e: k };
+      }), "Für dich ist noch kein Gerät freigegeben.");
     };
   }
 

@@ -96,7 +96,14 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
     } }, neu, el("button", { className: "haupt", textContent: "Aufschreiben" }));
     const toast = el("div", { className: "bestandtoast", role: "status", hidden: true });
     const ganz = el("button", { type: "button", className: "leicht ganz", textContent: "Vollständiges Grocy öffnen", onclick: () => wirt.oeffnen?.() });
-    main.append(el("div", { className: "bestand" }, meldung, el("div", { className: "anaus", role: "tablist" }, vorrat, einkauf, kochen, rest), oben, filterZeile, zettel, unter, feld, breit, ganz), toast);
+    const leiste = el("div", { className: "anaus", role: "tablist" }, vorrat, einkauf, kochen, rest), REITER = { vorrat, einkauf, rezepte: kochen, mehr: rest };
+    wirt.ordnen = (ids) => { // Reihenfolge und Auswahl der Reiter. Zuerst offen ist der vorderste
+      const alt = [...leiste.children], neu = ids.length ? ids : Object.keys(REITER);
+      leiste.replaceChildren(...neu.map((id) => REITER[id]).filter(Boolean));
+      if (!daten || !neu.includes(tab)) tab = neu[0];
+      if (daten && alt.some((b, i) => b !== leiste.children[i])) malen();
+    };
+    main.append(el("div", { className: "bestand" }, meldung, leiste, oben, filterZeile, zettel, unter, feld, breit, ganz), toast);
 
     let toastUhr = 0;
     function melden(text, buchung) {
@@ -254,10 +261,12 @@ input:focus { border-color: var(--blau); outline: 0; box-shadow: 0 0 0 3px rgba(
       const wurzel = this.attachShadow({ mode: "open" });
       wurzel.append(el("style", { textContent: STIL + (window.kiraBestandMehr?.STIL || "") }));
       this._neu = bauen(this, wurzel);
+      if (this._ordnung) this.ordnen(this._ordnung);
       this.hoeren(true);
       if (this._d) this._neu(this._d);
     }
     disconnectedCallback() { this.hoeren?.(false); }
+    set ordnung(ids) { this._ordnung = ids; this.ordnen?.(ids); }
     set daten(d) {
       this._d = d;
       this._neu?.(d);

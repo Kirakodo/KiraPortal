@@ -46,6 +46,12 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 
 Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/ThinkKiraHA). Sie kennt die Position nur, solange sie das Gerät erreicht. Für unterwegs unter **Einstellungen** die **Adresse der Live-Seite** mit `?k=…` eintragen.
 
+## Reiter und eigene Anordnung
+
+Große Seiten sind in Reiter aufgeteilt: die Gesundheit in Heute, Messwerte und Tagebuch, der Lichtvorhang in Steuern, Designs, Eigene Bilder, Abläufe und Events.
+
+Mit dem **Stift** oben rechts stellt sich jeder seine Seiten selbst zusammen: Bereiche am Griff ziehen oder mit den Pfeilen verschieben, ausblenden, am PC halb oder ganz breit zeigen, auf einen anderen Reiter legen, Reiter anlegen, umbenennen und auflösen. Das gilt nur für den eigenen Benutzer, dafür auf allen seinen Geräten. **Zurücksetzen** bringt die Seite in den Zustand vom Anfang. Auf der Startseite geht es um die Kacheln, das Menü unten folgt ihrer Reihenfolge. Bei der Bestandsliste sind es die Reiter, bei den Fernbedienungen die Tastenreihen. Live-Karte, Kalender und das vollständige Grocy lassen sich nicht umstellen. Was später neu dazukommt, erscheint neben den Bereichen, zu denen es gehört.
+
 ## Fernbedienungen
 
 Die Seite zeigt jeden Fernseher aus den Integrationen Samsung Smart TV und LG webOS TV, benannt nach seinem Bereich. Der Knopf mit den vier Ecken macht die Fernbedienung so groß wie den Bildschirm, im Querformat zweispaltig, und hält den Bildschirm an. Lautstärke, Sender und Pfeile lassen sich gedrückt halten. Einschalten geht, wenn der Fernseher in Home Assistant dafür eingerichtet ist (zum Beispiel mit Wake on LAN). Gib die Seite nur Personen frei, die deine Fernseher auch von unterwegs schalten dürfen.
@@ -64,7 +70,7 @@ Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge z
 
 Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst passende Bilder zeigt. Jedes Event lässt sich ein- und ausschalten. Unter **Einstellen** stehen Bilder, Bildwechsel, Gruß, „Zeitplan ignorieren“ und bei eigenen Events Name und Tage. Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`.
 
-Der **Zeitplan** `schedule.govee_vorhang_zeitplan` steht auf der Seite des Lichtvorhangs. Dort lassen sich die Zeiten je Wochentag ändern und die Automation `automation.goovee_lichtvorhang` ein- und ausschalten.
+Der **Zeitplan** `schedule.govee_vorhang_zeitplan` steht im selben Reiter. Dort lassen sich die Zeiten je Wochentag ändern und die Automation `automation.goovee_lichtvorhang` ein- und ausschalten.
 
 ### Eigene Bilder
 
@@ -330,6 +336,11 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.27.0
+
+- **Reiter:** Gesundheit und Lichtvorhang sind in Reiter aufgeteilt, die Unterseiten des Lichtvorhangs sind jetzt dort
+- **Eigene Anordnung:** Mit dem Stift oben Bereiche verschieben, ausblenden, breiter machen und auf andere oder eigene Reiter legen, je Benutzer und mit Zurücksetzen
 
 ### 0.26.0
 
