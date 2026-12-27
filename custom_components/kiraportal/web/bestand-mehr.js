@@ -81,7 +81,8 @@
     return true;
   }
   const laden = (adresse) => new Promise((ja, nein) => document.head.append(el("script", { src: adresse, onload: ja, onerror: () => nein(new Error("Der Scanner ließ sich nicht laden.")) })));
-  async function kamera(wirt, video) {
+  /** Liest, bis „gefunden“ falsch liefert. Derselbe Strichcode zählt erst wieder, wenn er kurz aus dem Bild war. */
+  async function kamera(wirt, video, gefunden) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Die Kamera geht hier nur in der Home-Assistant-App oder im Portal, denn der Browser verlangt dafür eine sichere Adresse (https).");
     let strom;
     try {
@@ -105,16 +106,18 @@
         const r = new window.ZXing.BrowserMultiFormatReader();
         lesen = async () => { try { return r.decode(video).getText(); } catch { return null; } };
       }
-      const code = (async () => {
-        for (let zuletzt = ""; laeuft;) {
-          const c = await lesen().catch(() => null);
-          if (c && c === zuletzt) return c; // zweimal dasselbe gelesen, dann stimmt es
-          zuletzt = c || zuletzt;
+      const ende = (async () => {
+        for (let zuletzt = "", fertig = "", gesehen = 0; laeuft;) {
+          const c = await lesen().catch(() => null), t = performance.now();
+          if (c && c === fertig && t - gesehen < 1500) gesehen = t;
+          else if (c && c === zuletzt) { // zweimal dasselbe gelesen, dann stimmt es
+            [fertig, gesehen, zuletzt] = [c, t, ""];
+            if (!gefunden(c)) return;
+          } else zuletzt = c || zuletzt;
           await new Promise((w) => setTimeout(w, 120));
         }
-        return null;
       })();
-      return { code: code.finally(stopp), stopp };
+      return { ende: ende.finally(stopp), stopp };
     } catch (e) {
       stopp();
       throw e;
@@ -208,55 +211,209 @@
   }
 
   // ----- Scannen
-  const MODI = [["frei", "Nachsehen"], ["nehmen", "Verbrauchen"], ["dazu", "Einkaufen"], ["oeffnen", "Öffnen"], ["zaehlen", "Zählen"], ["umlagern", "Umlagern"], ["einkaufen", "Einkaufsliste"]];
+  const MODI = [["frei", "Nachsehen"], ["dazu", "Einkauf"], ["inventur", "Inventur"], ["nehmen", "Verbrauchen"], ["oeffnen", "Öffnen"], ["umlagern", "Umlagern"], ["einkaufen", "Einkaufsliste"]];
+  const ERKLAERT = { dazu: "Scanne den Einkauf nacheinander ab. Jeder Scan legt eine Packung in den Bestand, drei gleiche also dreimal scannen.", inventur: "Scanne alles, was da ist, oder tippe die Menge ein. In den Bestand kommt es erst, wenn du die Inventur abschließt." };
   const merken = { lesen: (n, sonst) => { try { return localStorage.getItem("kira-scan-" + n) ?? sonst; } catch { return sonst; } }, setzen: (n, w) => { try { localStorage.setItem("kira-scan-" + n, w); } catch { /* dann eben nicht */ } } };
+  const rund = (n) => Math.round(n * 1000) / 1000;
+  /** Die laufende Inventur bleibt gespeichert, falls die Seite zwischendurch zugeht. */
+  function zaehlungLesen() {
+    try {
+      const z = JSON.parse(merken.lesen("inventur", "null"));
+      if (z && Date.now() - z.seit < 7 * 864e5 && Array.isArray(z.posten) && Array.isArray(z.offen)) return z;
+    } catch { /* dann von vorn */ }
+    return { seit: Date.now(), ort: 0, posten: [], offen: [] };
+  }
   function scannen(k, erster) {
-    let modus = erster ? "frei" : merken.lesen("modus", "frei"), sofort = merken.lesen("sofort", "1") === "1", laeuft = null;
-    const video = el("video", { muted: true, playsInline: true, hidden: true }), hinweis = el("p", { className: "fehler", hidden: true });
+    let modus = erster ? "frei" : merken.lesen("modus", "frei"), sofort = merken.lesen("sofort", "1") === "1", laeuft = null, schlange = Promise.resolve(), abschluss = false;
+    if (!MODI.some(([m]) => m === modus)) modus = "frei";
+    let zaehlung = zaehlungLesen();
+    const kauf = [], offen = []; // was in diesem Einkauf schon gebucht ist, und Strichcodes, die niemand kennt
+    const video = el("video", { muted: true, playsInline: true, hidden: true }), hinweis = el("p", { className: "fehler", role: "alert", hidden: true });
     const code = el("input", { "data-code": "", placeholder: "Scannen oder Nummer eintippen", "aria-label": "Strichcode", autocomplete: "off", inputMode: "numeric", maxLength: 80 });
-    const oben = el("div"), ergebnis = el("div", { className: "ergebnis" }), zuletzt = el("ul", { className: "zuletzt" });
-    const jetzt = el("input", { type: "checkbox", checked: sofort, onchange: () => { sofort = jetzt.checked; merken.setzen("sofort", sofort ? "1" : "0"); } }), schalter = el("label", { className: "ja" }, jetzt, "Beim Scannen sofort buchen");
+    const oben = el("div"), erklaerung = el("p", { className: "leise" }), ergebnis = el("div", { className: "ergebnis" }), zuletzt = el("ul", { className: "zuletzt" }), reihe = el("div", { className: "ergebnis" });
+    const jetzt = el("input", { type: "checkbox", checked: sofort, onchange: () => { sofort = jetzt.checked; merken.setzen("sofort", sofort ? "1" : "0"); modi(); } }), schalter = el("label", { className: "ja" }, jetzt, "Beim Scannen sofort buchen");
+    const bis = el("input", { type: "date" }), bisFeld = el("label", {}, "Haltbar bis, nur für den nächsten Scan (freiwillig)", bis);
     const knopf = haupt("Kamera", () => kameraAn());
     const blatt = el("dialog", { className: "blatt", "aria-label": "Scannen" }, el("div", { className: "kopf" }, el("h2", { textContent: "Scannen" }), leicht("Schließen", () => blatt.close())),
-      oben, schalter, el("form", { className: "zettel", onsubmit: (e) => { e.preventDefault(); const c = code.value.trim(); code.value = ""; if (c) gelesen(c); } }, code, knopf), video, hinweis, ergebnis, zuletzt);
+      oben, erklaerung, schalter, el("form", { className: "zettel", onsubmit: (e) => { e.preventDefault(); const c = code.value.trim(); code.value = ""; if (c) gelesen(c); } }, code, knopf), bisFeld, video, hinweis, ergebnis, reihe, zuletzt);
     blatt.addEventListener("close", () => { laeuft?.stopp(); blatt.remove(); k.blatt = null; });
     const warnen = (t) => { hinweis.textContent = t || ""; hinweis.hidden = !t; };
+    const bucht = () => sofort && ["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus);
+    /** Dann geht es nach jedem Scan gleich mit dem nächsten weiter. */
+    const amStueck = () => bucht() || modus === "inventur";
     function modi() {
-      oben.replaceChildren(chips(MODI, modus, (m) => { modus = m; merken.setzen("modus", m); modi(); }));
+      oben.replaceChildren(chips(MODI, modus, (m) => { modus = m; abschluss = false; merken.setzen("modus", m); ergebnis.replaceChildren(); warnen(""); modi(); }));
       schalter.hidden = !["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus);
+      bisFeld.hidden = modus !== "dazu" || !sofort;
+      erklaerung.textContent = ERKLAERT[modus] || "";
+      erklaerung.hidden = !ERKLAERT[modus];
+      reiheMalen();
     }
     async function kameraAn() {
       warnen("");
       if (laeuft) return laeuft.stopp();
-      if (appScanner(k.wirt.hass, gelesen, () => code.focus())) return;
+      if (appScanner(k.wirt.hass, async (c) => {
+        await gelesen(c);
+        // Der Scanner der App liest einen Code und geht zu. Kurz das Ergebnis zeigen, dann geht er wieder auf
+        if (amStueck() && hinweis.hidden) setTimeout(() => { if (blatt.isConnected && amStueck() && !abschluss) kameraAn(); }, 900);
+      }, () => code.focus())) return;
       try {
         video.hidden = false;
         knopf.textContent = "Kamera aus";
-        laeuft = await kamera(k.wirt, video);
+        laeuft = await kamera(k.wirt, video, (c) => { gelesen(c); return amStueck(); });
         if (!blatt.isConnected) laeuft.stopp();
-        const c = await laeuft.code;
-        if (c) gelesen(c);
+        await laeuft.ende;
       } catch (e) { warnen(e.message); } finally { laeuft = null; video.hidden = true; knopf.textContent = "Kamera"; }
     }
     function notieren(text) { zuletzt.prepend(el("li", { textContent: text })); while (zuletzt.children.length > 6) zuletzt.lastChild.remove(); }
-    async function gelesen(c, gesucht = false) {
-      warnen("");
-      code.value = "";
+    const fremd = () => modus === "inventur" ? zaehlung.offen : offen;
+    const sichern = () => merken.setzen("inventur", JSON.stringify(zaehlung));
+    const produkt = (id) => k.daten().alle.find((p) => p.id === id);
+    function zaehlen(p, n, dazu) {
+      let z = zaehlung.posten.find((x) => x.id === p.id);
+      if (!z) zaehlung.posten.unshift(z = { id: p.id, n: 0 });
+      z.n = Math.max(0, rund(dazu ? z.n + n : n));
+      if (dazu) zaehlung.posten = [z, ...zaehlung.posten.filter((x) => x !== z)];
+      sichern();
+    }
+    async function dazulegen(p, n, haltbar) {
+      const r = await k.los({ aktion: "dazu", id: p.id, menge: n, ...(haltbar ? { bis: haltbar } : {}) }, `${p.name}: ${k.mit(n, p.einheit)} dazugelegt`);
+      if (!r) return warnen(k.fehler());
+      let z = kauf.find((x) => x.id === p.id);
+      if (z) kauf.splice(kauf.indexOf(z), 1);
+      kauf.unshift(z ||= { id: p.id, teile: [] });
+      z.teile.push({ n, nr: r.buchung });
+      reiheMalen();
+    }
+    async function zuruecknehmen(z) {
+      const t = z.teile.at(-1);
+      if (!t?.nr) return warnen("Diese Buchung lässt sich nur im Verlauf zurücknehmen.");
+      if (!await k.los({ aktion: "zurueck", buchung: t.nr }, "Rückgängig gemacht")) return warnen(k.fehler());
+      z.teile.splice(z.teile.indexOf(t), 1);
+      if (!z.teile.length) kauf.splice(kauf.indexOf(z), 1);
+      reiheMalen();
+    }
+    /** Ein Knopf für eine Buchung. Er sperrt sich, bis sie durch ist. */
+    const einmal = (text, titel, tun) => { const b = el("button", { type: "button", className: "leicht", textContent: text, "aria-label": titel, onclick: async () => { b.disabled = true; warnen(""); await tun(); b.disabled = false; } }); return b; };
+    const zeile = (titel, klein, ...rest) => el("li", { className: "zeile" }, el("span", {}, el("b", { textContent: titel }), klein ? el("small", { textContent: klein }) : null), ...rest);
+    function reiheMalen() {
+      if (!k.daten().produkte) return;
+      const codes = fremd(), ohne = codes.length && ["dazu", "inventur"].includes(modus) ? [el("h3", { textContent: "Noch kein Produkt dazu" }), el("ul", {}, ...codes.map((c) => zeile(c, "Unbekannter Strichcode",
+        ...(k.daten().darf ? [leicht("Zuordnen", () => { unbekannt(c); ergebnis.scrollIntoView({ block: "center" }); })] : []), leicht("Weg", () => { vergessen(c); reiheMalen(); }))))] : [];
+      if (modus === "dazu") {
+        const summe = kauf.reduce((s, z) => s + z.teile.length, 0);
+        return reihe.replaceChildren(...ohne, ...(kauf.length ? [el("h3", { textContent: `Dieser Einkauf: ${kauf.length} ${kauf.length === 1 ? "Produkt" : "Produkte"}, ${summe}-mal gescannt` }), el("ul", {}, ...kauf.map((z) => {
+          const p = produkt(z.id);
+          return p ? zeile(p.name, `${k.mit(rund(z.teile.reduce((s, t) => s + t.n, 0)), p.einheit)} dazugelegt, jetzt ${k.mit(p.menge, p.einheit)} da`,
+            einmal("−", `${p.name}: letzten Scan zurücknehmen`, () => zuruecknehmen(z)), einmal("+", `${p.name}: noch eine dazu`, () => dazulegen(p, z.teile.at(-1).n))) : "";
+        }))] : []));
+      }
+      if (modus !== "inventur") return reihe.replaceChildren();
+      if (abschluss) return reihe.replaceChildren(...abschliessen());
+      const posten = zaehlung.posten.filter((z) => produkt(z.id));
+      reihe.replaceChildren(...ohne, ...(posten.length ? [el("h3", { textContent: `Gezählt: ${posten.length} ${posten.length === 1 ? "Produkt" : "Produkte"}` }), el("ul", {}, ...posten.map((z) => {
+        const p = produkt(z.id);
+        const feld = el("input", { type: "number", className: "kurz", inputMode: "decimal", min: 0, step: "any", value: z.n, "aria-label": `${p.name}: gezählte Menge`, onchange: () => { zaehlen(p, Number(feld.value) || 0); feld.value = z.n; } });
+        return zeile(p.name, `bisher ${k.mit(p.menge, p.einheit)}${p.orte.length > 1 ? ", liegt an mehreren Orten: bitte alles zusammen zählen" : ""}`, feld, leicht("Weg", () => { zaehlung.posten = zaehlung.posten.filter((x) => x !== z); sichern(); reiheMalen(); }));
+      })), haupt("Inventur abschließen", () => { laeuft?.stopp(); abschluss = true; ergebnis.replaceChildren(); reiheMalen(); reihe.scrollIntoView({ block: "start" }); }),
+      sicher("Inventur verwerfen", "Alles Gezählte verwerfen?", () => { neueZaehlung(); reiheMalen(); })] : []));
+    }
+    function neueZaehlung() { zaehlung = { seit: Date.now(), ort: 0, posten: [], offen: [] }; sichern(); }
+    // ----- Letzter Schritt der Inventur: zeigen, was sich ändert, und erst dann buchen
+    function abschliessen() {
+      const d = k.daten(), posten = zaehlung.posten.map((z) => [produkt(z.id), z.n]).filter(([p]) => p), anders = posten.filter(([p, n]) => rund(p.menge) !== n);
+      const da = new Set(posten.map(([p]) => p.id)), leeren = new Set();
+      const ort = auswahl(d.orte, zaehlung.ort, "Ganze Wohnung"), fehlt = el("div", { className: "ergebnis" }), buchenKnopf = haupt("", () => uebernehmen());
+      const beschriften = () => { buchenKnopf.textContent = `${anders.length + leeren.size} ${anders.length + leeren.size === 1 ? "Änderung" : "Änderungen"} übernehmen`; buchenKnopf.disabled = false; };
+      function fehlende() {
+        leeren.clear();
+        const o = Number(ort.value) || 0;
+        const rest = d.alle.filter((p) => p.menge > 0 && !p.nurlesen && !da.has(p.id) && (!o || (p.orte.length === 1 && p.orte[0] === o)));
+        const haken = rest.map((p) => { const h = el("input", { type: "checkbox", onchange: () => { h.checked ? leeren.add(p.id) : leeren.delete(p.id); beschriften(); } }); return [p, h]; });
+        fehlt.replaceChildren(...(rest.length ? [el("h3", { textContent: `Nicht gezählt: ${rest.length}` }), el("p", { className: "leise", textContent: "Das steht im Bestand, wurde aber nicht gescannt. Hake an, was wirklich nicht mehr da ist, der Rest bleibt unverändert." }),
+          leicht("Alle anhaken", () => { haken.forEach(([p, h]) => { h.checked = true; leeren.add(p.id); }); beschriften(); }),
+          el("ul", {}, ...haken.map(([p, h]) => el("li", {}, el("label", { className: "ja zeile" }, h, el("span", {}, el("b", { textContent: p.name }), el("small", { textContent: `${k.mit(p.menge, p.einheit)} laut Bestand` }))))))] : []));
+        beschriften();
+      }
+      ort.addEventListener("change", () => { zaehlung.ort = Number(ort.value) || 0; sichern(); fehlende(); });
+      async function uebernehmen() {
+        const alles = [...anders.map(([p, n]) => ({ id: p.id, menge: n })), ...[...leeren].map((id) => ({ id, menge: 0 }))], fehler = [];
+        buchenKnopf.disabled = true;
+        warnen("");
+        let n = 0;
+        for (let i = 0; i < alles.length; i += 20) { // in Päckchen, damit man sieht, wie weit es ist
+          buchenKnopf.textContent = `Übernehme ${i} von ${alles.length} …`;
+          const teil = alles.slice(i, i + 20), r = await k.los({ aktion: "inventur_viele", posten: teil });
+          if (!r) { warnen(k.fehler() + " Das Gezählte ist noch da, du kannst es nochmal versuchen."); return beschriften(); }
+          n += r.inventur.gebucht;
+          fehler.push(...r.inventur.fehler);
+        }
+        const schlecht = new Set(fehler.map((f) => f.id)), rest = zaehlung.posten.filter((z) => schlecht.has(z.id)), unbekannte = zaehlung.offen;
+        neueZaehlung();
+        zaehlung.posten = rest;
+        zaehlung.offen = unbekannte;
+        sichern();
+        abschluss = false;
+        if (fehler.length) warnen("Nicht übernommen: " + fehler.map((f) => `${produkt(f.id)?.name || "Produkt"} (${f.grund})`).join(", "));
+        notieren(`Inventur übernommen: ${n} ${n === 1 ? "Änderung" : "Änderungen"}, ${posten.length - anders.length} stimmten schon`);
+        reiheMalen();
+      }
+      fehlende();
+      return [el("h3", { textContent: "Inventur abschließen" }), anders.length ? el("ul", {}, ...anders.map(([p, n]) => zeile(p.name, `${k.mit(p.menge, p.einheit)} → ${k.mit(n, p.einheit)}`))) : leer("Alles Gezählte stimmt schon mit dem Bestand überein."),
+        ...(zaehlung.offen.length ? [el("p", { className: "leise", textContent: `Unbekannte Strichcodes sind nicht dabei: ${zaehlung.offen.length}` })] : []),
+        el("label", {}, "Was wurde gezählt?", ort), fehlt, el("div", { className: "knoepfe" }, buchenKnopf, leicht("Weiter zählen", () => { abschluss = false; reiheMalen(); }))];
+    }
+    /** Ein Scan nach dem anderen, auch wenn der Handscanner schneller ist als Grocy. */
+    function gelesen(c, gesucht = false) {
       navigator.vibrate?.(60);
+      code.value = ""; // jetzt gleich, denn später steht dort schon der nächste
+      schlange = schlange.then(() => auswerten(c, gesucht)).catch((e) => warnen(e.message));
+      return schlange;
+    }
+    function vergessen(c) {
+      const l = fremd(), i = l.indexOf(c);
+      if (i >= 0) l.splice(i, 1);
+      sichern();
+    }
+    async function auswerten(c, gesucht) {
+      if (!blatt.isConnected) return;
+      warnen("");
       const [p, menge] = finden(k.daten().alle, c);
-      if (!p) return !gesucht && k.daten().darf && /^\d{8,14}$/.test(c) ? nachschlagen(c) : unbekannt(c);
+      if (!p) return !gesucht && k.daten().darf && /^\d{8,14}$/.test(c) ? nachschlagen(c) : fehlt(c);
+      vergessen(c);
       if (p.nurlesen) return warnen(`„${p.name}“ wird mit Behälter gewogen. Das geht nur in Grocy selbst.`);
-      if (sofort && ["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus)) {
+      if (modus === "inventur") {
+        abschluss = false;
+        ergebnis.replaceChildren();
+        zaehlen(p, menge || 1, true);
+        return reiheMalen();
+      }
+      if (bucht()) {
         const n = modus === "dazu" || modus === "einkaufen" ? menge || 1 : Math.min(p.schritt, p.menge);
         if (!n) return warnen(`„${p.name}“ ist laut Bestandsliste nicht da.`);
-        const text = `${p.name}: ${k.mit(n, p.einheit)} ${{ nehmen: "verbraucht", dazu: "dazugelegt", oeffnen: "geöffnet", einkaufen: "auf der Einkaufsliste" }[modus]}`;
         ergebnis.replaceChildren();
+        if (modus === "dazu") {
+          const haltbar = bis.value;
+          bis.value = "";
+          return dazulegen(p, n, haltbar);
+        }
+        const text = `${p.name}: ${k.mit(n, p.einheit)} ${{ nehmen: "verbraucht", oeffnen: "geöffnet", einkaufen: "auf der Einkaufsliste" }[modus]}`;
         if (await k.los({ aktion: modus, id: p.id, menge: n }, text)) notieren(text); else warnen(k.fehler());
         return;
       }
       const f = { frei: "dazu" }[modus] || modus;
       ergebnis.replaceChildren(el("div", { className: "treffer" }, el("h3", { textContent: p.name }), el("small", { textContent: p.menge ? k.mit(p.menge, p.einheit) + " da" : "Nicht da" }),
         buchen(k, p, modus === "frei" && p.menge ? "nehmen" : f, ["dazu", "einkaufen"].includes(modus) ? menge : 0, (t) => { ergebnis.replaceChildren(); notieren(t); code.focus(); }), modus === "frei" ? details(k, p) : null));
+    }
+    /** Beim Einkauf und bei der Inventur hält ein unbekannter Strichcode nicht auf, er kommt auf einen Merkzettel. */
+    function fehlt(c) {
+      if (!amStueck() || !["dazu", "inventur"].includes(modus)) return unbekannt(c);
+      const l = fremd();
+      if (!l.includes(c)) l.unshift(c);
+      sichern();
+      navigator.vibrate?.([120, 80, 120]);
+      ergebnis.replaceChildren();
+      reiheMalen();
     }
     // Steht das Produkt in der Produktdatenbank, wird es gleich eingetragen. Danach geht es weiter wie bei jedem anderen
     async function nachschlagen(c) {
@@ -266,8 +423,8 @@
       ergebnis.replaceChildren();
       if (!r) warnen(k.fehler());
       else if (r.angelegt) notieren(`${r.angelegt.name}: ${r.angelegt.neu ? "neu eingetragen" : "Strichcode gemerkt"}`);
-      if (r?.angelegt) return gelesen(c, true);
-      unbekannt(c);
+      if (r?.angelegt) return auswerten(c, true);
+      fehlt(c);
     }
     function unbekannt(c) {
       const d = k.daten();
@@ -493,6 +650,7 @@ summary { min-height: 44px; display: flex; align-items: center; cursor: pointer;
 .blatt { width: min(620px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 16px; color: var(--text); background: #0e141d; border: 1px solid var(--rand); border-radius: 16px; overflow-y: auto; } .blatt[open] { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; } .blatt::backdrop { background: rgba(0, 0, 0, .65); }
 .blatt h2 { font-size: 1.15rem; } .blatt video { width: 100%; max-height: 45dvh; object-fit: cover; background: #000; border-radius: 12px; }
 .treffer { padding: 14px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .treffer > h3 { font-size: 1.1rem; margin: 0; } .treffer > small { margin-top: -8px; color: var(--leise); } .zuletzt:empty { display: none; } .zuletzt li { padding: 10px 16px; color: var(--leise); } .zuletzt li:first-child { color: var(--tuerkis); }
+.leise { color: var(--leise); margin: 0; } input.kurz { flex: none; width: 84px; min-width: 0; padding: 0 10px; } .blatt .zeile .leicht { flex: none; min-width: 44px; }
 `;
   window.kiraBestandMehr = { STIL, tastatur, buchen, details, scannen, stamm, verlauf, rezepte, chips, sicher };
 })();
