@@ -53,6 +53,12 @@ Die Seite zeigt jeden Fernseher aus den Integrationen Samsung Smart TV und LG we
 
 Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge zusammen. Die Szenen- und Farbknöpfe liest KiraPortal aus dem Dashboard `licht-vorhang`: Ein neuer Knopf dort erscheint auch im Portal. Übernommen werden nur Knöpfe, die diesen Vorhang schalten. Große Szenen über beide Vorhänge kommen aus der Karte `lichtvorhang-szenen-card`, das Herz merkt sich Lieblinge für alle, auch im Dashboard.
 
+### Events und Zeitplan
+
+Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst passende Bilder zeigt. Jedes Event lässt sich ein- und ausschalten. Unter **Einstellen** stehen Bilder, Bildwechsel, Gruß, „Zeitplan ignorieren“ und bei eigenen Events Name und Tage. Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`.
+
+Der **Zeitplan** `schedule.govee_vorhang_zeitplan` steht auf der Seite des Lichtvorhangs. Dort lassen sich die Zeiten je Wochentag ändern und die Automation `automation.goovee_lichtvorhang` ein- und ausschalten.
+
 ### Eigene Bilder
 
 Unter **Eigene Bilder** lassen sich Bilder und Animationen für zwei Vorhänge nebeneinander malen (40 x 26 Punkte, bis zu 5 Bilder, mehr spielt der Vorhang nicht ab). Im Dashboard geht das mit einer Karte:
@@ -290,6 +296,13 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.22.0
+
+- Lichtvorhang: neue Seite **Events** zum Schalten und Einstellen der Festtage
+- Lichtvorhang: Zeitplan ansehen, ändern und ein- oder ausschalten
+- Lichtvorhang: Lieblinge und passende Designs zur Jahreszeit stehen gleich auf der Seite
+- Lichtvorhang: „Bild nochmal senden“, falls der Vorhang etwas anderes zeigt
 
 ### 0.21.1
 

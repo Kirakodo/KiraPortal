@@ -36,6 +36,7 @@ from .designs import Designs
 from .dyndns import eigene_ipv6
 from .entwuerfe import Entwuerfe
 from .fernbedienung import Fernbedienung
+from .festtage import Festtage
 from .ha_apps import APPS, PFAD, HaApps
 from .haus import Haus
 from .konten import Konto, aus, stimmt
@@ -54,6 +55,7 @@ _DATEIEN = {
     "/zxing.js": ("zxing.js", "text/javascript"),
     "/ablaeufe.js": ("ablaeufe.js", "text/javascript"),
     "/designer.js": ("designer.js", "text/javascript"),
+    "/events.js": ("events.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
@@ -115,6 +117,7 @@ class Portal:
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
+        self.festtage = Festtage(hass, self.designs)
         self.ha_apps = HaApps(hass)
         self.bestand = Bestand(self.ha_apps)
         self.live_seiten = LiveSeiten(hass, lambda: self.einst["live_seiten"])
@@ -230,6 +233,8 @@ class Portal:
             app.router.add_post("/api/designer", self._designer)
             app.router.add_get("/api/ablaeufe", self._ablaeufe)
             app.router.add_post("/api/ablaeufe", self._ablaeufe)
+            app.router.add_get("/api/events", self._events)
+            app.router.add_post("/api/events", self._events)
             app.router.add_post("/api/designs", self._designs)
             app.router.add_get("/api/designs", self._designs)
             for seite in APPS:
@@ -612,6 +617,14 @@ class Portal:
         try:
             befehl = await r.json() if r.method == "POST" else {"aktion": "liste"}
             return web.json_response(await self.ablaeufe.befehl(befehl, user.id, user.name or "", False))
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+
+    async def _events(self, r: web.Request) -> web.Response:
+        """Events an Festtagen und der Zeitplan des Lichtvorhangs."""
+        await self._wer(r, "vorhang")
+        try:
+            return web.json_response(await self.festtage.befehl(await r.json() if r.method == "POST" else {"aktion": "liste"}))
         except ValueError as err:
             return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 

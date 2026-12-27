@@ -1,0 +1,218 @@
+"""Was am Lichtvorhang von selbst passiert: Events an Festtagen und der Zeitplan.
+
+Beides läuft in Home Assistant. KiraPortal zeigt es an und ändert nur genau diese Helfer und diesen einen Zeitplan.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date
+import re
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+import voluptuous as vol
+
+from .designs import Designs
+
+SENSOR = "sensor.lichtvorhang_events"  # Attribut „liste“: jedes Event mit Einstellungen und berechneten Tagen
+_HELFER = "lichtvorhang_ev_"  # input_boolean für an/aus, input_text für die Einstellungen
+PLAN = "schedule.govee_vorhang_zeitplan"
+AUTOMATION = "automation.goovee_lichtvorhang"
+_TAGE = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_BILDER, _LAENGE = 20, 255
+_WECHSEL = (0, 10, 15, 30, 60)
+_GEDULD = 2.0  # Sekunden, bis der Sensor eine Änderung übernommen haben sollte
+_FELDER = ("id", "name", "icon", "art", "eigen", "an", "immer", "von", "bis", "wechsel", "bilder", "gruss", "beginn", "ende", "tag", "jetzt")
+
+type Woche = list[tuple[str, str] | None]  # je Tag an und aus. „aus“ kann nach Mitternacht liegen
+
+
+def _uhr(w: Any) -> bool:
+    return isinstance(w, str) and bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", w))
+
+
+def _tag(w: Any) -> str:
+    """„2027-02-03“ wird „02-03“."""
+    try:
+        return f"{date.fromisoformat(w):%m-%d}" if w else ""
+    except (TypeError, ValueError) as err:
+        raise ValueError("Das Datum stimmt nicht.") from err
+
+
+def gruss(text: Any) -> str:
+    """So, wie der Vorhang ihn zeigen kann: Großbuchstaben und Ziffern, je Wort ein Bild."""
+    text = str(text or "").upper()
+    for a, b in (("Ä", "AE"), ("Ö", "OE"), ("Ü", "UE"), ("ß", "SS")):
+        text = text.replace(a, b)
+    worte = re.sub(r"[^A-Z0-9 ]", "", text).split()
+    if len(worte) > 4 or any(len(w) > 6 for w in worte):
+        raise ValueError("Der Gruß darf höchstens 4 Wörter mit je 6 Buchstaben haben.")
+    return " ".join(worte)
+
+
+def abende(plan: dict[str, Any]) -> Woche | None:
+    """Wochenplan in Abende. Ein Ende nach Mitternacht steht in Home Assistant als eigener Block am nächsten Tag."""
+    je = [[(str(b["from"])[:5], str(b["to"])[:5]) for b in plan.get(t) or []] for t in _TAGE]
+    rest, out = [list(b) for b in je], []
+    for i, b in enumerate(je):
+        ende = next((x for x in b if x[1] == "24:00" and x[0] != "00:00"), None)
+        if ende is None:
+            out.append(None)
+            continue
+        naechster = rest[(i + 1) % 7]
+        morgen = next((x for x in naechster if x[0] == "00:00" and x[1] != "24:00"), None)
+        if morgen:
+            naechster.remove(morgen)
+        rest[i] = [x for x in rest[i] if x[1] != "24:00"]
+        out.append((ende[0], morgen[1] if morgen else "00:00"))
+    for i, b in enumerate(rest):
+        for x in b:
+            if out[i] or x[1] == "24:00":
+                return None  # mehr als eine Leuchtzeit am Tag kann diese Ansicht nicht ändern
+            out[i] = x
+    return out
+
+
+def bloecke(woche: Any) -> dict[str, list[dict[str, str]]]:
+    if not isinstance(woche, list) or len(woche) != 7:
+        raise ValueError("Anfrage abgelehnt")
+    plan: dict[str, list[dict[str, str]]] = {t: [] for t in _TAGE}
+    for i, x in enumerate(woche):
+        if x is None:
+            continue
+        if not isinstance(x, list) or len(x) != 2 or not all(map(_uhr, x)) or x[0] == x[1]:
+            raise ValueError("Bitte bei jedem Tag zwei verschiedene Zeiten eintragen.")
+        an, aus = x
+        if aus > an:
+            plan[_TAGE[i]].append({"from": an + ":00", "to": aus + ":00"})
+            continue
+        plan[_TAGE[i]].append({"from": an + ":00", "to": "24:00:00"})
+        if aus != "00:00":
+            plan[_TAGE[(i + 1) % 7]].append({"from": "00:00:00", "to": aus + ":00"})
+    for b in plan.values():
+        b.sort(key=lambda x: x["from"])
+        if any(y["from"] < x["to"] for x, y in zip(b, b[1:], strict=False)):
+            raise ValueError("Die Zeiten von zwei Tagen überschneiden sich.")
+    return plan
+
+
+class Festtage:
+    def __init__(self, hass: HomeAssistant, designs: Designs) -> None:
+        self.hass, self.designs = hass, designs
+
+    # ----- Events
+    def _liste(self) -> list[dict[str, Any]]:
+        z = self.hass.states.get(SENSOR)
+        liste = z.attributes.get("liste") if z else None
+        return [
+            {k: e.get(k) for k in _FELDER}
+            for e in (liste if isinstance(liste, list) else [])
+            if isinstance(e, dict)
+            and re.fullmatch(r"[a-z0-9_]{1,30}", str(e.get("id")))
+            and all(self.hass.states.get(f"{art}.{_HELFER}{e['id']}") for art in ("input_boolean", "input_text"))
+        ]
+
+    async def _text(self, e: dict[str, Any], d: dict[str, Any]) -> str:
+        """Alle Einstellungen in einem Text: ignorieren|von|bis|Wechsel|Bilder|Gruß|MM-TT MM-TT|Name"""
+        if not isinstance(d.get("immer"), bool):
+            raise ValueError("Anfrage abgelehnt")
+        immer, tage, name = d["immer"], "", ""
+        if e["art"] == "ablauf":  # Silvester hat feste Zeiten
+            d = e
+        von, bis = (d.get("von"), d.get("bis")) if _uhr(d.get("von")) and _uhr(d.get("bis")) else (None, None)
+        if e["art"] != "ablauf" and immer:
+
+            def lage(t: str) -> int:  # der Tag wechselt um 5 Uhr
+                return (int(t[:2]) * 60 + int(t[3:]) - 300) % 1440
+
+            if not von or lage(bis) <= lage(von):
+                raise ValueError("„Bis“ muss nach „Von“ liegen und spätestens 04:59 Uhr sein.")
+        wechsel, bilder = d.get("wechsel"), d.get("bilder")
+        if wechsel not in _WECHSEL or isinstance(wechsel, bool) or not isinstance(bilder, list):
+            raise ValueError("Anfrage abgelehnt")
+        bekannt = {*e["bilder"], *(await self.designs.liste())}
+        if not all(isinstance(n, str) and n in bekannt for n in bilder):
+            raise ValueError("Eines der Bilder gibt es nicht mehr.")
+        if not bilder:
+            raise ValueError("Bitte mindestens ein Bild auswählen.")
+        if len(bilder) > _BILDER:
+            raise ValueError(f"Höchstens {_BILDER} Bilder je Event.")
+        if e["eigen"]:
+            name = re.sub(r"[|\s]+", " ", str(d.get("name") or "")).strip()[:30]
+            if beginn := _tag(d.get("beginn")):
+                ende = _tag(d.get("ende")) if (d.get("ende") or "") >= d["beginn"] else beginn
+                tage = f"{beginn} {ende}"
+        text = "|".join([str(int(immer)), von or e["von"], bis or e["bis"], str(wechsel), ",".join(dict.fromkeys(bilder)), gruss(d.get("gruss")), tage, name])
+        if len(text) > _LAENGE:
+            raise ValueError("Das sind zu viele Bilder. Bitte ein paar herausnehmen.")
+        return text
+
+    # ----- Zeitplan
+    def _sammlung(self) -> tuple[Any, dict[str, Any]] | None:
+        """Der Speicher der Zeitpläne. Home Assistant gibt ihn nur über den Befehl seiner Oberfläche heraus."""
+        befehl = self.hass.data.get("websocket_api", {}).get("schedule/list")
+        speicher = getattr(getattr(befehl[0], "__self__", None), "storage_collection", None) if befehl else None
+        if speicher is None:
+            return None
+        eintrag = er.async_get(self.hass).async_get(PLAN)
+        i = eintrag.unique_id if eintrag else PLAN.split(".")[1]
+        return next(((speicher, x) for x in speicher.async_items() if x.get("id") == i), None)
+
+    def _plan(self) -> dict[str, Any] | None:
+        z, auto = self.hass.states.get(PLAN), self.hass.states.get(AUTOMATION)
+        if z is None:
+            return None
+        wechsel = z.attributes.get("next_event")
+        s = self._sammlung()
+        return {
+            "leuchtet": z.state == "on",
+            "wechsel": wechsel.isoformat() if hasattr(wechsel, "isoformat") else wechsel,
+            "an": auto.state == "on" if auto else None,
+            "woche": abende(s[1]) if s else None,
+        }
+
+    # ----- Befehle
+    def stand(self) -> dict[str, Any]:
+        return {"events": self._liste(), "plan": self._plan()}
+
+    async def _dienst(self, name: str, **daten: Any) -> None:
+        try:
+            async with asyncio.timeout(15):
+                await self.hass.services.async_call(*name.split("."), daten, blocking=True)
+        except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
+            raise ValueError("Home Assistant hat die Änderung nicht übernommen.") from err
+
+    async def _uebernommen(self, vorher: Any) -> None:
+        for _ in range(int(_GEDULD * 10)):
+            if self.hass.states.get(SENSOR) is not vorher:
+                return
+            await asyncio.sleep(0.1)
+
+    async def befehl(self, d: Any) -> dict[str, Any]:
+        aktion = d.get("aktion") if isinstance(d, dict) else None
+        if aktion in ("schalten", "speichern"):
+            e = next((x for x in self._liste() if x["id"] == d.get("id")), None)
+            if e is None:
+                raise ValueError("Dieses Event gibt es nicht mehr.")
+            vorher = self.hass.states.get(SENSOR)
+            if aktion == "speichern":
+                await self._dienst("input_text.set_value", entity_id=f"input_text.{_HELFER}{e['id']}", value=await self._text(e, d))
+            elif isinstance(d.get("an"), bool):
+                await self._dienst("input_boolean.turn_on" if d["an"] else "input_boolean.turn_off", entity_id=f"input_boolean.{_HELFER}{e['id']}")
+            else:
+                raise ValueError("Anfrage abgelehnt")
+            await self._uebernommen(vorher)
+        elif aktion == "plan_schalten" and isinstance(d.get("an"), bool) and self.hass.states.get(AUTOMATION):
+            await self._dienst("automation.turn_on" if d["an"] else "automation.turn_off", entity_id=AUTOMATION)
+        elif aktion == "plan":
+            neu, s = bloecke(d.get("woche")), self._sammlung()
+            if s is None or abende(s[1]) is None:
+                raise ValueError("Dieser Zeitplan lässt sich nur in Home Assistant ändern.")
+            speicher, alt = s
+            await speicher.async_update_item(alt["id"], {k: alt[k] for k in ("name", "icon") if k in alt} | neu)
+        elif aktion != "liste":
+            raise ValueError("Anfrage abgelehnt")
+        return self.stand()

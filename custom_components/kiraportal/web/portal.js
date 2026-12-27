@@ -125,13 +125,13 @@
   }
 
   let gehe = () => {}, menue = () => {};
-  const UNTER = { designer: "vorhang", designs: "vorhang", ablaeufe: "vorhang", grocyapp: "grocy" }; // Unterseite -> Seite, zu der sie gehört
+  const UNTER = { designer: "vorhang", designs: "vorhang", ablaeufe: "vorhang", events: "vorhang", grocyapp: "grocy" }; // Unterseite -> Seite, zu der sie gehört
   const SEITEN = {
     start: { sek: 60, bauen: startBauen }, live: { sek: 15, bauen: liveBauen }, geraete: { sek: 30, bauen: geraeteBauen },
     grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen },
+    fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen }, designer: { sek: 3600, bauen: designerBauen }, designs: { sek: 3600, bauen: designsBauen }, ablaeufe: { sek: 3600, bauen: ablaeufeBauen }, events: { sek: 30, bauen: eventsBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -376,14 +376,35 @@
     const wert = el("b"), regler = el("input", { type: "range", min: 1, max: 100, "aria-label": "Helligkeit",
       oninput: () => { wert.textContent = regler.value + " %"; }, onchange: () => los({ hell: Number(regler.value) }) });
     const bedienung = el("div", { className: "schalten" }, el("div", { className: "anaus" }, an, ab), el("label", {}, el("span", {}, "Helligkeit ", wert), regler));
-    const suche = el("kira-designs", { "nur-suche": "" });
+    const suche = el("kira-designs", { "nur-suche": "", vorschlaege: "" });
     suche.api = (befehl) => hol("designs", befehl);
     const zahlFans = el("small");
     const fans = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("designs") }, el("span", { className: "bild" }, symbol("stern")), el("b", { textContent: "Designs" }), zahlFans);
-    main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, bedienung),
-      suche, fans,
+    const nochmal = el("button", { type: "button", className: "leicht", hidden: true, textContent: "Bild nochmal senden", onclick: async () => {
+      const g = letzter.gross;
+      nochmal.disabled = true;
+      sagen(`„${g.name}“ wird nochmal gesendet …`);
+      try { await hol("designs", { aktion: "starten", ...(g.design ? { nr: g.design } : g.entwurf ? { entwurf: g.entwurf } : { szene: g.id }) }); sagen(""); } catch (e) { sagen(e.message || "Keine Verbindung."); }
+      nochmal.disabled = false;
+    } });
+    const plan = el("kira-zeitplan", { hidden: true }), zahlEvents = el("small");
+    plan.api = (befehl) => hol("events", befehl);
+    const events = el("button", { type: "button", className: "kachel", hidden: true, onclick: () => gehe("events") }, el("span", { className: "bild" }, symbol("kalender")), el("b", { textContent: "Events" }), zahlEvents);
+    let planAb = 0;
+    async function planen() { // Zeitplan und Events ändern sich selten
+      if (Date.now() < planAb) return;
+      planAb = Date.now() + 55000;
+      try {
+        const d = await hol("events", { aktion: "liste" }), an = d.events.filter((e) => e.an).length;
+        plan.daten = d.plan;
+        events.hidden = !d.events.length;
+        zahlEvents.textContent = `Festtage automatisch, ${an} von ${d.events.length} an`;
+      } catch { /* die nächste Runde holt es nach */ }
+    }
+    main.append(el("div", { className: "spalte vorhang" }, el("section", { className: "karte" }, el("div", { className: "kopfzeile" }, titel, el("small", { textContent: "Vorschau" })), bild, hinweis, nochmal, bedienung),
+      suche, fans, events,
       el("button", { type: "button", className: "kachel", onclick: () => gehe("designer") }, el("span", { className: "bild" }, symbol("stift")), el("b", { textContent: "Eigene Bilder" }), el("small", { textContent: "Selbst malen und animieren" })),
-      el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Text und mehr" })), feld));
+      el("button", { type: "button", className: "kachel", onclick: () => gehe("ablaeufe") }, el("span", { className: "bild" }, symbol("listen")), el("b", { textContent: "Abläufe" }), el("small", { textContent: "Countdown, Silvester, Uhr, Text und mehr" })), plan, feld));
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
     async function los(befehl, knopf) {
@@ -436,6 +457,7 @@
       ab.setAttribute("aria-pressed", d.da && !d.an);
       for (const x of bedienung.querySelectorAll("button, input")) x.disabled = !d.da;
       if (document.activeElement !== regler || !regler.matches(":active")) { regler.value = d.hell ?? 100; wert.textContent = d.hell == null ? "" : d.hell + " %"; }
+      nochmal.hidden = !(d.an && d.gross);
       fans.hidden = !d.designs;
       zahlFans.textContent = `${d.designs} Bilder und Animationen`;
       const stand = JSON.stringify(d.gruppen);
@@ -452,7 +474,7 @@
         const lang = (g) => g.knoepfe.length > 6 && g.knoepfe[0].gross && !g.lieblinge;
         const gruppe = (g) => {
           const innen = el("div", {}, ...(g.knoepfe.length ? g.knoepfe.map(knopf) : [el("p", { textContent: "Noch keine. Tippe bei einer Szene auf das Herz." })]));
-          if (!lang(g)) return el("section", {}, el("h2", { textContent: g.titel }), innen);
+          if (!lang(g)) return el("section", {}, el("h2", { textContent: g.lieblinge ? "Lieblingsszenen" : g.titel }), innen);
           return el("details", { open: offen.has(g.titel), ontoggle: (e) => e.target.open ? offen.add(g.titel) : offen.delete(g.titel) },
             el("summary", {}, el("h2", { textContent: g.titel }), el("small", { textContent: `${g.knoepfe.length} Szenen` })), innen);
         };
@@ -467,13 +489,19 @@
         b.disabled = s != null && !d.da;
       }
     }
-    return (d) => { if (!arbeit) malen(d); };
+    return (d) => { planen(); if (!arbeit) malen(d); };
   }
 
   // Unterseiten des Lichtvorhangs. Was sie können, steht in designer.js und designs.js
   function designerBauen(main) { return unterBauen(main, "designer", "Eigene Bilder"); }
   function designsBauen(main) { return unterBauen(main, "designs", "Designs"); }
   function ablaeufeBauen(main) { return unterBauen(main, "ablaeufe", "Abläufe"); }
+  function eventsBauen(main) {
+    unterBauen(main, "events", "Events");
+    const feld = main.querySelector("kira-events");
+    feld.designs = (befehl) => hol("designs", befehl);
+    return (d) => { feld.daten = d; };
+  }
   async function hol(wo, befehl) {
     const { ok, status, d } = await ruf(wo, befehl);
     if (status === 401) login("Bitte neu anmelden.");
