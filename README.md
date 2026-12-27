@@ -343,6 +343,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.34.1
+
+- **Behoben:** Ein Ablauf am Lichtvorhang konnte abbrechen, wenn direkt davor ein anderer gestoppt wurde
+
 ### 0.34.0
 
 - **Medikationsplan** steht jetzt ganz oben im Reiter Medikamente statt unter der langen Liste, der Plan selbst klappt auf

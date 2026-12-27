@@ -7,6 +7,7 @@ import base64
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
+import time
 from unittest.mock import patch
 
 from homeassistant.exceptions import HomeAssistantError
@@ -411,3 +412,20 @@ async def test_dienste(hass, portal, offen, web) -> None:
         await starten(j)
         await _bis(lambda: ende)
     assert beendet() == [(j, "fehler")]
+
+
+async def test_schnell_neu_gestartet(hass, portal) -> None:
+    """Wer stoppt und sofort neu startet, bricht das Schreiben ab. Das neue Bild darf dem alten nicht in die Quere kommen."""
+    e, write_text = portal.ablaeufe.entwuerfe, Path.write_text
+
+    def langsam(self, *args, **mehr):
+        write_text(self, *args, **mehr)
+        time.sleep(0.2)
+
+    with patch.object(Path, "write_text", langsam):
+        alt = asyncio.create_task(e.zwischen("Alt", []))
+        await asyncio.sleep(0.05)
+        alt.cancel()
+        i = await e.zwischen("Neu", [])
+        await hass.async_block_till_done()
+    assert e._lesen(i)["name"] == "Neu"
