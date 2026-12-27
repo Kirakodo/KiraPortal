@@ -171,7 +171,7 @@ Hat jemand zwei Benutzer, lassen sie sich zu einem Login zusammenfassen: unter *
 
 Die Seite zeigt Vorräte und Einkaufsliste aus der App Grocy, die in Home Assistant läuft: suchen, nach Ort oder Haltbarkeit filtern, mit **−** und **+** buchen (mit Rückgängig), auf die Einkaufsliste setzen und abhaken. Ein Tipp auf ein Produkt zeigt alles Weitere: dazulegen mit Datum, Preis und Geschäft, verbrauchen, öffnen, zählen, umlagern, wegwerfen, dazu jede Packung einzeln und die letzten Buchungen.
 
-- **Scannen:** Ein Handscanner am PC oder ein Bluetooth-Scanner am Handy geht sofort, sobald die Seite offen ist. Er muss nach dem Code Enter senden, das ist die übliche Einstellung. Der Knopf **Scannen** fragt zuerst, was du tun möchtest (Einkauf einräumen, verbrauchen, anbrechen, nachsehen, Inventur, umlagern, auf die Einkaufsliste), und zeigt dann, was jeder Scan bewirkt. Dort ist auch die **Kamera**. In der Home-Assistant-App ist das der eingebaute Scanner der App. Im Browser braucht die Kamera https, also das Portal.
+- **Scannen:** Ein Handscanner am PC oder ein Bluetooth-Scanner am Handy geht sofort, sobald die Seite offen ist. Er muss nach dem Code Enter senden, das ist die übliche Einstellung. Der Knopf **Scannen** fragt zuerst, was du tun möchtest (Einkauf einräumen, verbrauchen, anbrechen, nachsehen, Inventur, umlagern, auf die Einkaufsliste), und zeigt dann, was jeder Scan bewirkt. Dort ist auch die **Kamera**. In der Home-Assistant-App ist das der eingebaute Scanner der App. Im Browser braucht die Kamera https, also das Portal. Jeder Scan piept und zeigt kurz Produkt und Menge, zwei tiefe Töne heißen: unbekannt oder nicht gebucht. Der Ton lässt sich dort abschalten.
 - **Nach dem Einkaufen:** **Scannen → Einkauf einräumen** und alles nacheinander abscannen. Jeder Scan legt eine Packung in den Bestand, die Kamera macht von selbst mit dem nächsten weiter. Darunter steht, was schon drin ist, mit **−** und **+** zum Berichtigen. Unbekannte Strichcodes halten nicht auf, sie sammeln sich zum Zuordnen.
 - **Inventur:** **Scannen → Inventur** und alles scannen, was da ist, oder Mengen eintippen. Der Zwischenstand bleibt auf dem Gerät gespeichert. **Inventur abschließen** zeigt, was sich ändert und was im Bestand steht, aber nicht gezählt wurde. Erst danach wird gebucht, dann ersetzt die gezählte Menge den alten Bestand.
 - **Einkaufslisten:** mehrere Listen, Punkte ändern oder streichen, Erledigtes mit einem Tipp in den Vorrat legen.
@@ -342,6 +342,11 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.33.0
+
+- **Scannen mit Ton:** ein heller Piep, wenn gelesen wurde, zwei tiefe Töne, wenn der Strichcode unbekannt ist oder etwas nicht geklappt hat. Abschaltbar mit **Ton beim Scannen**
+- **Kamerabild:** Suchrahmen, danach grüner Haken mit Produktname und Menge oder ein rotes Zeichen. Beim Handscanner und beim Scanner der App erscheint die Meldung im Fenster
 
 ### 0.32.0
 

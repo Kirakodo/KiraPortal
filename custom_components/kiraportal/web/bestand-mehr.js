@@ -112,7 +112,7 @@
           if (c && c === fertig && t - gesehen < 1500) gesehen = t;
           else if (c && c === zuletzt) { // zweimal dasselbe gelesen, dann stimmt es
             [fertig, gesehen, zuletzt] = [c, t, ""];
-            if (!gefunden(c)) return;
+            if (!await gefunden(c)) return;
           } else zuletzt = c || zuletzt;
           await new Promise((w) => setTimeout(w, 120));
         }
@@ -210,6 +210,32 @@
     return feld;
   }
 
+  // ----- Rückmeldung beim Scannen: ein Ton zum Hören, dazu Vibration
+  let tonwerk = null;
+  /** Browser lassen Töne erst nach einem Tippen zu, darum schon beim Öffnen vorbereiten. */
+  function tonBereit() {
+    try {
+      tonwerk ||= new AudioContext();
+      if (tonwerk.state !== "running") tonwerk.resume().catch(() => {});
+    } catch { /* dann eben ohne Ton */ }
+  }
+  function ton(gut) {
+    tonBereit();
+    if (!tonwerk) return;
+    for (const [hz, ab, dauer] of gut ? [[1760, 0, 0.12]] : [[330, 0, 0.16], [247, 0.2, 0.26]]) { // gelesen: ein heller Piep, Problem: zwei tiefe
+      const o = tonwerk.createOscillator(), g = tonwerk.createGain(), t = tonwerk.currentTime + ab;
+      o.type = gut ? "sine" : "square";
+      o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gut ? 0.5 : 0.2, t + 0.01);
+      g.gain.setValueAtTime(gut ? 0.5 : 0.2, t + dauer - 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+      o.connect(g).connect(tonwerk.destination);
+      o.start(t);
+      o.stop(t + dauer);
+    }
+  }
+
   // ----- Scannen
   // Nach Zweck sortiert: [Überschrift, Farbe, [Modus, Titel, wofür, Zeichen]]
   const ZWECKE = [
@@ -252,17 +278,30 @@
     let modus = "frei", waehlen = !erster, sofort = merken.lesen("sofort", "1") === "1", laeuft = null, schlange = Promise.resolve(), abschluss = false;
     let zaehlung = zaehlungLesen();
     const kauf = [], offen = []; // was in diesem Einkauf schon gebucht ist, und Strichcodes, die niemand kennt
-    const video = el("video", { muted: true, playsInline: true, hidden: true }), hinweis = el("p", { className: "fehler", role: "alert", hidden: true });
+    const video = el("video", { muted: true, playsInline: true }), hinweis = el("p", { className: "fehler", role: "alert", hidden: true });
     const code = el("input", { "data-code": "", placeholder: "Scannen oder Nummer eintippen", "aria-label": "Strichcode", autocomplete: "off", inputMode: "numeric", maxLength: 80 });
     const oben = el("div"), erklaerung = el("p", { className: "bewirkt" }), ergebnis = el("div", { className: "ergebnis" }), zuletzt = el("ul", { className: "zuletzt" }), reihe = el("div", { className: "ergebnis" });
     const jetzt = el("input", { type: "checkbox", checked: sofort, onchange: () => { sofort = jetzt.checked; merken.setzen("sofort", sofort ? "1" : "0"); modi(); } }), schalter = el("label", { className: "ja" }, jetzt, "Sofort buchen, ohne Nachfrage");
+    const laut = el("input", { type: "checkbox", checked: merken.lesen("ton", "1") === "1", onchange: () => { merken.setzen("ton", laut.checked ? "1" : "0"); if (laut.checked) ton(true); } }), lautFeld = el("label", { className: "ja" }, laut, "Ton beim Scannen");
+    // Das Kamerabild mit Suchrahmen. Die Meldung liegt darüber, ohne Kamera mitten im Fenster
+    const meldung = el("div", { className: "meldung", "aria-hidden": "true", hidden: true }), sucher = el("div", { className: "sucher", hidden: true }, video, el("i", { className: "rahmen" }));
+    let meldeUhr = 0, fund = null; // fund: was der letzte Scan bewirkt hat, [Name, Zusatz]
     const bis = el("input", { type: "date" }), bisFeld = el("label", {}, "Haltbar bis, nur für den nächsten Scan (freiwillig)", bis);
     const knopf = haupt("Kamera", () => kameraAn());
     const titel = el("h2"), eingabe = el("form", { className: "zettel", onsubmit: (e) => { e.preventDefault(); const c = code.value.trim(); code.value = ""; if (c) gelesen(c); } }, code, knopf);
     const blatt = el("dialog", { className: "blatt", "aria-label": "Scannen" }, el("div", { className: "kopf" }, titel, leicht("Schließen", () => blatt.close())),
-      oben, erklaerung, eingabe, schalter, bisFeld, video, hinweis, ergebnis, reihe, zuletzt);
+      oben, erklaerung, eingabe, schalter, lautFeld, bisFeld, sucher, meldung, hinweis, ergebnis, reihe, zuletzt);
     blatt.addEventListener("close", () => { laeuft?.stopp(); blatt.remove(); k.blatt = null; });
     const warnen = (t) => { hinweis.textContent = t || ""; hinweis.hidden = !t; };
+    function melden(art, text, klein) {
+      sucher.dataset.art = art;
+      meldung.className = "meldung " + art + (sucher.hidden ? " frei" : "");
+      meldung.replaceChildren(zeichen(art === "schlecht" ? "M12 6v8M12 18h.01" : "M5 13l5 5L20 7", ""), el("span", {}, el("b", { textContent: text }), klein ? el("small", { textContent: klein }) : null));
+      (sucher.hidden ? blatt : sucher).append(meldung);
+      meldung.hidden = false;
+      clearTimeout(meldeUhr);
+      meldeUhr = setTimeout(() => { meldung.hidden = true; delete sucher.dataset.art; }, art === "schlecht" ? 2600 : 1600);
+    }
     const bucht = () => sofort && ["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus);
     /** Dann geht es nach jedem Scan gleich mit dem nächsten weiter. */
     const amStueck = () => bucht() || modus === "inventur";
@@ -277,6 +316,7 @@
       el("p", { className: "leise", textContent: "Mit einem Handscanner kannst du auch gleich scannen, dann siehst du das Produkt." })]
         : [leicht("‹ Etwas anderes tun", () => { laeuft?.stopp(); waehlen = true; abschluss = false; ergebnis.replaceChildren(); zuletzt.replaceChildren(); warnen(""); modi(); })]));
       schalter.hidden = waehlen || !fragt;
+      lautFeld.hidden = waehlen;
       eingabe.hidden = erklaerung.hidden = waehlen;
       bisFeld.hidden = waehlen || modus !== "dazu" || !sofort;
       erklaerung.textContent = ERKLAERT[modus][fragt && sofort ? 0 : 1];
@@ -288,15 +328,21 @@
       if (appScanner(k.wirt.hass, async (c) => {
         await gelesen(c);
         // Der Scanner der App liest einen Code und geht zu. Kurz das Ergebnis zeigen, dann geht er wieder auf
-        if (amStueck() && hinweis.hidden) setTimeout(() => { if (blatt.isConnected && amStueck() && !abschluss) kameraAn(); }, 900);
+        if (amStueck() && hinweis.hidden) setTimeout(() => { if (blatt.isConnected && amStueck() && !abschluss) kameraAn(); }, 1200);
       }, () => code.focus())) return;
       try {
-        video.hidden = false;
+        sucher.hidden = false;
         knopf.textContent = "Kamera aus";
-        laeuft = await kamera(k.wirt, video, (c) => { gelesen(c); return amStueck(); });
+        laeuft = await kamera(k.wirt, video, async (c) => {
+          const fertig = gelesen(c);
+          if (amStueck()) return true;
+          video.pause(); // das Bild kurz stehen lassen, damit man den Haken sieht
+          await Promise.all([fertig, new Promise((w) => setTimeout(w, 900))]);
+          return false;
+        });
         if (!blatt.isConnected) laeuft.stopp();
         await laeuft.ende;
-      } catch (e) { warnen(e.message); } finally { laeuft = null; video.hidden = true; knopf.textContent = "Kamera"; }
+      } catch (e) { warnen(e.message); } finally { laeuft = null; sucher.hidden = true; knopf.textContent = "Kamera"; }
     }
     function notieren(text) { zuletzt.prepend(el("li", { textContent: text })); while (zuletzt.children.length > 6) zuletzt.lastChild.remove(); }
     const fremd = () => modus === "inventur" ? zaehlung.offen : offen;
@@ -316,6 +362,7 @@
       if (z) kauf.splice(kauf.indexOf(z), 1);
       kauf.unshift(z ||= { id: p.id, teile: [] });
       z.teile.push({ n, nr: r.buchung });
+      fund = [p.name, `${k.mit(n, p.einheit)} dazugelegt`];
       reiheMalen();
     }
     async function zuruecknehmen(z) {
@@ -399,8 +446,19 @@
     /** Ein Scan nach dem anderen, auch wenn der Handscanner schneller ist als Grocy. */
     function gelesen(c, gesucht = false) {
       navigator.vibrate?.(60);
+      if (laut.checked) ton(true);
+      melden("gut", "Gelesen", c);
       code.value = ""; // jetzt gleich, denn später steht dort schon der nächste
-      schlange = schlange.then(() => auswerten(c, gesucht)).catch((e) => warnen(e.message));
+      schlange = schlange.then(async () => {
+        fund = null;
+        await auswerten(c, gesucht);
+      }).catch((e) => warnen(e.message)).then(() => {
+        if (!blatt.isConnected) return;
+        if (hinweis.hidden && fund) return melden("gut", ...fund);
+        navigator.vibrate?.([120, 80, 120]);
+        if (laut.checked) ton(false);
+        melden("schlecht", ...(hinweis.hidden ? ["Unbekannter Strichcode", c] : [hinweis.textContent]));
+      });
       return schlange;
     }
     function vergessen(c) {
@@ -420,6 +478,7 @@
         abschluss = false;
         ergebnis.replaceChildren();
         zaehlen(p, menge || 1, true);
+        fund = [p.name, `${k.mit(zaehlung.posten[0].n, p.einheit)} gezählt`];
         return reiheMalen();
       }
       if (bucht()) {
@@ -431,11 +490,14 @@
           bis.value = "";
           return dazulegen(p, n, haltbar);
         }
-        const text = `${p.name}: ${k.mit(n, p.einheit)} ${{ nehmen: "verbraucht", oeffnen: "geöffnet", einkaufen: "auf der Einkaufsliste" }[modus]}`;
-        if (await k.los({ aktion: modus, id: p.id, menge: n }, text)) notieren(text); else warnen(k.fehler());
+        const was = `${k.mit(n, p.einheit)} ${{ nehmen: "verbraucht", oeffnen: "geöffnet", einkaufen: "auf der Einkaufsliste" }[modus]}`, text = `${p.name}: ${was}`;
+        if (!await k.los({ aktion: modus, id: p.id, menge: n }, text)) return warnen(k.fehler());
+        notieren(text);
+        fund = [p.name, was];
         return;
       }
       const f = { frei: "dazu" }[modus] || modus;
+      fund = [p.name, p.menge ? k.mit(p.menge, p.einheit) + " da" : "Nicht da"];
       ergebnis.replaceChildren(el("div", { className: "treffer" }, el("h3", { textContent: p.name }), el("small", { textContent: p.menge ? k.mit(p.menge, p.einheit) + " da" : "Nicht da" }),
         buchen(k, p, modus === "frei" && p.menge ? "nehmen" : f, ["dazu", "einkaufen"].includes(modus) ? menge : 0, (t) => { ergebnis.replaceChildren(); notieren(t); code.focus(); }), modus === "frei" ? details(k, p) : null));
     }
@@ -445,7 +507,6 @@
       const l = fremd();
       if (!l.includes(c)) l.unshift(c);
       sichern();
-      navigator.vibrate?.([120, 80, 120]);
       ergebnis.replaceChildren();
       reiheMalen();
     }
@@ -488,6 +549,7 @@
     k.wurzel.append(blatt);
     k.blatt = { gelesen };
     blatt.showModal();
+    tonBereit();
     tippen();
     if (erster) gelesen(erster);
   }
@@ -682,7 +744,12 @@ h3 { margin: 4px 0 0; font-size: .95rem; } .buchen, .buchform, .details, .ergebn
 .knoepfe select { flex: 1 1 220px; width: auto; }
 summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--tuerkis); } details[open] summary { margin-bottom: 8px; }
 .blatt { width: min(620px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 16px; color: var(--text); background: #0e141d; border: 1px solid var(--rand); border-radius: 16px; overflow-y: auto; } .blatt[open] { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; } .blatt::backdrop { background: rgba(0, 0, 0, .65); }
-.blatt h2 { font-size: 1.15rem; } .blatt video { width: 100%; max-height: 45dvh; object-fit: cover; background: #000; border-radius: 12px; }
+.blatt h2 { font-size: 1.15rem; } .sucher { position: relative; overflow: hidden; border-radius: 12px; background: #000; } .sucher video { display: block; width: 100%; max-height: 45dvh; object-fit: cover; }
+.rahmen { position: absolute; inset: 22% 12%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .35); transition: border-color .12s, transform .12s; } .rahmen::after { content: ""; position: absolute; inset: calc(50% - 1px) 6% auto; height: 2px; background: #f87171; animation: suchen 1.6s ease-in-out infinite alternate; } @keyframes suchen { from { transform: translateY(-34px); } to { transform: translateY(34px); } }
+.sucher[data-art] .rahmen { transform: scale(1.04); border-width: 5px; } .sucher[data-art] .rahmen::after { opacity: 0; } .sucher[data-art=gut] .rahmen { border-color: #22c55e; } .sucher[data-art=schlecht] .rahmen { border-color: #ef4444; }
+.meldung { position: absolute; inset: auto 10px 10px; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 14px; color: #fff; background: #15803d; border-radius: 12px; pointer-events: none; animation: melden .16s ease-out; } .meldung.schlecht { background: #b91c1c; } .meldung.frei { position: fixed; inset: 38% auto auto 50%; translate: -50% 0; width: max-content; max-width: min(520px, calc(100vw - 48px)); padding: 16px 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); } .meldung .zeichen { width: 36px; height: 36px; stroke-width: 3; } .meldung span { min-width: 0; overflow-wrap: anywhere; } .meldung b, .meldung small { display: block; } @keyframes melden { from { transform: scale(.85); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rahmen::after, .meldung { animation: none; } }
+.sucher[hidden], .meldung[hidden] { display: none; }
 .treffer { padding: 14px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .treffer > h3 { font-size: 1.1rem; margin: 0; } .treffer > small { margin-top: -8px; color: var(--leise); } .zuletzt:empty { display: none; } .zuletzt li { padding: 10px 16px; color: var(--leise); } .zuletzt li:first-child { color: var(--tuerkis); }
 .leise { color: var(--leise); margin: 0; } .blatt h2 { display: flex; align-items: center; gap: 10px; }
 .zeichen { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .zeichen.rein { color: var(--tuerkis); } .zeichen.raus { color: #fbbf24; } .zeichen.schau { color: #7ab0ff; } .zeichen.rest { color: #c4b5fd; }
