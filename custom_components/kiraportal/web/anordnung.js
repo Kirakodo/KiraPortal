@@ -23,7 +23,10 @@
       if (!r) {
         const danach = bereiche.slice(i + 1).find((x) => von(x) === von(b) && wo(x.id));
         if (danach) r = wo(danach.id);
-        else reiter.push(r = { id: von(b), titel: standard.find((s) => s.id === von(b))?.titel || "Weitere", bereiche: [] });
+        else { // ein neuer Reiter kommt hinter den, der auch sonst vor ihm steht
+          const vor = standard.slice(0, standard.findIndex((s) => s.id === von(b))).reverse().map((s) => reiter.findIndex((x) => x.id === s.id)).find((n) => n >= 0) ?? reiter.length - 1;
+          reiter.splice(vor + 1, 0, r = { id: von(b), titel: standard.find((s) => s.id === von(b))?.titel || "Weitere", bereiche: [] });
+        }
       }
       r.bereiche.push(b.id);
     }

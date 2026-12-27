@@ -290,3 +290,31 @@ async def test_pdf(portal, dosis, web, mama) -> None:
             assert (r.headers["Cache-Control"], r.headers["Content-Security-Policy"]) == ("no-store", "frame-ancestors 'none'")
     await portal.aendern({"benutzer": {mama.id: {"an": True, "seiten": ["geraete"], "geraete": []}}})
     assert (await web.ruf("gesundheit/medikationsplan.pdf"))[0] == 403
+
+
+async def test_erster_blutwert(hass, plus, web, mama) -> None:
+    """Blutwerte stehen auch ohne Messgerät da. Der erste Wert schaltet die Messart ein, ein falscher ändert nichts."""
+    person = (await hass.services.async_call(PLUS, "einstellungen", {}, blocking=True, return_response=True))["personen"][1]
+    person["messwerte"] += [{"key": k, "name": k, "erfassen": False} for k in ("blood_glucose", "ketone")]
+    await web.rein()
+    assert not any(m["blut"] for m in (await web.ruf("gesundheit"))[1]["messwerte"])  # altes Gesundheit+ ohne den Dienst
+
+    async def einschalten(call):
+        plus.append((call.service, dict(call.data), call.context.user_id))
+
+    hass.services.async_register(PLUS, "messwert_speichern", einschalten)
+    m = [m for m in (await web.ruf("gesundheit"))[1]["messwerte"] if m["blut"]]
+    assert [(x["key"], x["felder"][0]["einheit"], x["felder"][0]["werte"]) for x in m] == [("blood_glucose", "mg/dL", []), ("ketone", "mmol/L", [])]
+
+    async def ruf(**befehl):
+        plus.clear()
+        st, _ = await web.ruf("gesundheit", befehl)
+        return st, [r for r in plus if r[0] in ("messwert_speichern", "add_measurement")]
+
+    assert await ruf(aktion="messen", key="ketone", werte={"ketone": 0.4}) == (200, [
+        ("messwert_speichern", {"person": "e-mama", "key": "ketone", "erfassen": True}, mama.id),
+        ("add_measurement", {"config_entry_id": "e-mama", "metric": "ketone", "value": 0.4}, mama.id)])  # fmt: skip
+    for falsch in ({"werte": {"ketone": 99}}, {"werte": {}}, {"werte": {"weight": 5}}):
+        assert await ruf(aktion="messen", key="ketone", **falsch) == (400, []), falsch
+    assert await ruf(aktion="messung_weg", key="ketone") == (400, [])
+    assert await ruf(aktion="messen", key="waist", werte={"waist": 90}) == (400, [])

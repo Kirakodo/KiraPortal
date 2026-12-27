@@ -25,7 +25,15 @@ _DOMAIN = "gesundheit_plus"
 _TAGE = 365  # so weit reichen die Messwerte
 _WOCHE = 7  # Tage im Rückblick
 _REGION = re.compile(r"^[a-z]{2,20}(-[lr])?$")
-_BLUT = {"blood_glucose", "ketone", "uric_acid", "cholesterol", "hemoglobin", "hematocrit"}
+# Einheit und Grenzen wie in Gesundheit+. Gebraucht werden sie, solange ein Blutwert dort noch nicht erfasst wird
+_BLUT: dict[str, tuple[str, float, float, float]] = {
+    "blood_glucose": ("mg/dL", 10, 600, 1),
+    "ketone": ("mmol/L", 0, 10, 0.1),
+    "uric_acid": ("mg/dL", 1, 30, 0.1),
+    "cholesterol": ("mg/dL", 50, 600, 1),
+    "hemoglobin": ("g/dL", 1, 30, 0.1),
+    "hematocrit": ("%", 5, 80, 1),
+}
 # Gesundheit+ speichert Blutzucker immer in mg/dL. Wer seinen Sensor auf mmol/L stellt, sieht und tippt auch hier mmol/L
 _ZUCKER = {"mg/dL": (1.0, 10, 600, 1), "mmol/L": (1 / 18, 0.6, 33.3, 0.1)}
 _OFFEN = {"due", "snoozed", "bereit"}
@@ -182,8 +190,18 @@ class Gesundheit:
                 out[-1] |= {"einheit": einheit, **dict(zip(("min", "max", "schritt"), _ZUCKER[einheit][1:], strict=True))}
         return out
 
+    def _neu(self, m: dict[str, Any]) -> bool:
+        return not m["erfassen"] and m["key"] in _BLUT and self.kann("messwert_speichern")
+
+    @staticmethod
+    def _blutfeld(m: dict[str, Any]) -> dict[str, Any]:
+        einheit, von, bis, schritt = _BLUT[m["key"]]
+        return {"key": m["key"], "name": m["name"], "einheit": einheit, "min": von, "max": bis, "schritt": schritt}
+
     async def _messwerte(self, e: ConfigEntry, plan: dict[str, Any]) -> list[dict[str, Any]]:
-        arten = [m for m in plan["messwerte"] if m["erfassen"]]
+        # Blutwerte stehen auch da, wenn es noch keine gibt: Der erste eingetragene Wert schaltet sie in Gesundheit+ ein
+        neu = {m["key"] for m in plan["messwerte"] if self._neu(m)}
+        arten = [m for m in plan["messwerte"] if m["erfassen"] or m["key"] in neu]
         if not arten:
             return []
         ab = dt_util.start_of_local_day() - timedelta(days=_TAGE)
@@ -196,7 +214,8 @@ class Gesundheit:
                 reihen.setdefault(m["metric"], []).append([int(wann.timestamp()), round(w, 2), *([m["context"]] if m.get("context") else [])])
         out = []
         for m in arten:
-            felder = [{**f, "werte": reihen.get(f["key"], [])[-1500:]} for f in self._felder(e, m["key"])]
+            eingabe = [self._blutfeld(m)] if m["key"] in neu else self._felder(e, m["key"])
+            felder = [{**f, "werte": [] if m["key"] in neu else reihen.get(f["key"], [])[-1500:]} for f in eingabe]
             if felder:
                 stufe = self._wert(f"{e.entry_id}_{'bmi' if m['key'] == 'weight' else m['key']}_category")
                 bmi = self._wert(f"{e.entry_id}_bmi") if m["key"] == "weight" else None
@@ -357,18 +376,24 @@ class Gesundheit:
 
     async def _messung(self, e: ConfigEntry, plan: dict[str, Any], d: dict[str, Any]) -> None:
         key = d.get("key")
-        if not any(m["key"] == key and m["erfassen"] for m in plan["messwerte"]):
+        m = next((m for m in plan["messwerte"] if m["key"] == key and (m["erfassen"] or self._neu(m))), None)
+        if m is None or (not m["erfassen"] and d["aktion"] == "messung_weg"):
             raise ValueError("Anfrage abgelehnt")
         if d["aktion"] == "messung_weg":
             await self.dienst(e, "delete_measurement", config_entry_id=e.entry_id, metric=key)
             return
-        felder, roh = [f["key"] for f in self._felder(e, str(key))], d.get("werte")
+        felder, roh = [f["key"] for f in self._felder(e, str(key))] if m["erfassen"] else [key], d.get("werte")
         if not isinstance(roh, dict) or not roh or not set(roh) <= set(felder):
             raise ValueError("Anfrage abgelehnt")
         werte = {k: w for k, v in roh.items() if not isinstance(v, bool) and (w := _zahl(v)) is not None}
         if len(werte) != len(roh):
             raise ValueError("Bitte eine Zahl eintragen.")
-        if "blood_glucose" in werte:
+        if not m["erfassen"]:
+            _, von, bis, _ = _BLUT[m["key"]]
+            if not von <= werte[key] <= bis:
+                raise ValueError(_TEXTE["value_out_of_range"])
+            await self.dienst(e, "messwert_speichern", person=e.entry_id, key=key, erfassen=True)
+        elif "blood_glucose" in werte:
             werte["blood_glucose"] = round(werte["blood_glucose"] / _ZUCKER[self._zucker(e)][0], 1)
         await self.dienst(e, "add_measurement", config_entry_id=e.entry_id, metric=key, **({"value": werte[felder[0]]} if len(felder) == 1 else werte))
 

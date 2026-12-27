@@ -71,7 +71,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
 .marken { display: flex; flex-wrap: wrap; gap: 6px; } .marken button, .marken span { min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; font-size: .9rem; white-space: nowrap; background: var(--tief); border: 1px solid var(--rand); border-radius: 99px; } .marken button[aria-pressed=true] { border-color: var(--tuerkis); }
 .rueck li { padding: 10px 0; border-top: 1px solid var(--rand); display: grid; gap: 6px; } .rueck p { overflow-wrap: anywhere; white-space: pre-line; }
 .zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; } .zahlen div { padding: 8px 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .zahlen dt { font-size: .85rem; color: var(--leise); } .zahlen dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-.kurz { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; } .kurz li { display: grid; align-content: start; padding: 10px 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .kurz b { font-size: 1.15rem; }
+.leerwert { border-top: 1px solid var(--rand); } .leerwert > summary { gap: 6px; min-height: 52px; color: inherit; } .leerwert b { flex: 1; font-weight: 600; } .leerwert form { padding: 2px 0 14px; } .kurz { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; } .kurz li { display: grid; align-content: start; padding: 10px 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .kurz b { font-size: 1.15rem; }
 .messungen li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rand); } .messungen b, .messungen small { display: block; } .messungen span { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .messungen .aus b, .messungen .aus span { font-weight: 400; color: var(--leise); } .messungen .aus span { text-decoration: line-through; } .messungen .knopf { min-width: 44px; padding: 0 12px; }
 .leer { grid-column: 1 / -1; padding: 32px 16px; text-align: center; }
 .meldung { position: fixed; pointer-events: none; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; font-size: 1rem; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
@@ -87,7 +87,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       this._teile = {};
       this._medis = window.kiraMedikamente({
         el, uhr, wannText, STATUS, OFFEN, wurzel: this.shadowRoot, tun: (b, t) => this._tun(b, t), senden: (b) => this._senden(b), sagen: (t, schlecht) => this._sagen(t, schlecht),
-        sicher: (...a) => this._sicher(...a), nehmen: (liste) => this._nehmen(liste),
+        sicher: (...a) => this._sicher(...a), nehmen: (liste) => this._nehmen(liste), zumPlan: () => this._an.zu("medikationsplan"),
       });
       this._tage = {}; // Messwert -> gewählter Zeitraum
     }
@@ -99,7 +99,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       this._d = d;
       if (d.fehler) { this._teile = {}; this._an = null; this.bereit?.(null); this._alles.replaceChildren(el("p", { className: "leer", textContent: d.fehler })); return; }
       if (!this._an) {
-        this._an = window.kiraAnordnung({ reiter: [{ id: "heute", titel: "Heute" }, { id: "medikamente", titel: "Medikamente" }, { id: "messwerte", titel: "Messwerte" }, { id: "blutwerte", titel: "Blutwerte" }, { id: "tagebuch", titel: "Tagebuch" }], min: 400, ...this.anordnung });
+        this._an = window.kiraAnordnung({ reiter: [{ id: "heute", titel: "Heute" }, { id: "medikamente", titel: "Medikamente" }, { id: "medikationsplan", titel: "Medikationsplan" }, { id: "messwerte", titel: "Messwerte" }, { id: "tagebuch", titel: "Tagebuch" }], min: 400, ...this.anordnung });
         this._alles.replaceChildren(this._an.feld);
         this.bereit?.(this._an);
       }
@@ -107,24 +107,27 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       this._teil("dosen", d.dosen, () => d.dosen.length || woche ? this._dosen(d.dosen) : null);
       this._teil("fragen", d.medikamente, () => d.medikamente ? this._medis.fragen(d.medikamente) : null);
       this._teil("medikamente", [d.medikamente, d.dosen, d.plan?.zeilen, iso(new Date())], () => d.medikamente ? this._medis.liste(d.medikamente, d.dosen, d.plan) : null);
-      this._teil("plan", d.plan && { ...d.plan, stand: d.plan.stand.slice(0, 10) }, () => d.plan ? this._medis.plan(d.plan) : null);
+      this._teil("medikationsplan", d.plan && { ...d.plan, stand: d.plan.stand.slice(0, 10) }, () => d.plan ? this._medis.plan(d.plan) : null);
       this._teil("bedarf", d.bedarf, () => this._bedarf(d.bedarf));
       this._teil("woche", d.tage, () => woche ? this._woche(d.tage) : null);
-      for (const m of d.messwerte) this._teil("m-" + m.key, m, () => this._messwert(m));
-      for (const k of Object.keys(this._teile)) if (k.startsWith("m-") && !d.messwerte.some((m) => "m-" + m.key === k)) { this._teile[k].e?.remove(); delete this._teile[k]; }
+      // Blutwerte ohne einen Wert teilen sich eine Karte, mit dem ersten Wert bekommt jeder seine eigene
+      const leer = d.messwerte.filter((m) => m.blut && !m.felder[0].werte.length), voll = d.messwerte.filter((m) => !leer.includes(m));
+      for (const m of voll) this._teil("m-" + m.key, m, () => this._messwert(m));
+      for (const k of Object.keys(this._teile)) if (k.startsWith("m-") && !voll.some((m) => "m-" + m.key === k)) { this._teile[k].e?.remove(); delete this._teile[k]; }
       const blut = d.messwerte.filter((m) => m.blut && m.felder[0].werte.length);
       this._teil("blut", blut, () => blut.length ? this._blutKurz(blut) : null);
+      this._teil("blutleer", [leer, !!d.blut], () => leer.length ? this._blutLeer(leer, !!d.blut) : null);
       this._teil("messungen", d.blut?.messungen, () => d.blut ? this._messungen(d.blut.messungen) : null);
       this._teil("messgeraet", d.blut?.geraete, () => d.blut ? this._messgeraet(d.blut.geraete) : null);
       this._teil("schmerz", [d.schmerz, iso(new Date())], () => this._schmerz(d.schmerz));
       this._ordnen();
     }
     _ordnen() {
-      const d = this._d, t = this._teile;
+      const d = this._d, t = this._teile, blutTitel = t.blutleer?.e?.querySelector("h2").textContent;
       this._an.setzen([["fragen", "Fragen zu Medikamenten", "heute"], ["dosen", "Tabletten heute", "heute"], ["bedarf", "Bei Bedarf", "heute"], ["woche", "Letzte 7 Tage", "heute"], ["blut", "Blutwerte", "heute"],
-        ["plan", "Medikationsplan", "medikamente"], ["medikamente", "Medikamente", "medikamente"],
+        ["medikamente", "Medikamente", "medikamente"], ["medikationsplan", "Medikationsplan", "medikationsplan"],
         ...d.messwerte.filter((m) => !m.blut).map((m) => ["m-" + m.key, m.name, "messwerte"]),
-        ...d.messwerte.filter((m) => m.blut).map((m) => ["m-" + m.key, m.name, "blutwerte"]), ["messungen", "Messungen vom Gerät", "blutwerte"], ["messgeraet", "Messgerät", "blutwerte"], ["schmerz", "Schmerz-Tagebuch", "tagebuch"]]
+        ...d.messwerte.filter((m) => m.blut).map((m) => ["m-" + m.key, m.name, "messwerte"]), ["blutleer", blutTitel, "messwerte"], ["messungen", "Messungen vom Gerät", "messwerte"], ["messgeraet", "Messgerät", "messwerte"], ["schmerz", "Schmerz-Tagebuch", "tagebuch"]]
         .filter(([id]) => t[id]?.e).map(([id, titel, reiter]) => ({ id, titel, reiter, e: t[id].e })), "In Gesundheit+ ist noch nichts eingerichtet.");
     }
     /** Baut eine Karte nur neu, wenn sich ihre Daten geändert haben und dort niemand etwas eingibt. */
@@ -241,20 +244,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       const diff = !mehrere && alt && wann - alt[0] < 60 * 86400 ? letzter[0][1] - alt[1] : null;
       const info = [wann ? wannText(wann * 1000) : "", ZUSATZ[letzter[0]?.[2]], m.bmi != null ? `BMI ${zahl(m.bmi)}` : "", STUFEN[m.stufe] || m.stufe || "", diff != null ? `${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${zahl(Math.abs(diff))} ${m.felder[0].einheit} seit ${tagKurz(alt[0] * 1000)}` : ""].filter(Boolean);
       const eingaben = m.felder.map((f) => [f, el("input", { inputMode: "decimal", autocomplete: "off", placeholder: letzter[0] ? zahl(f.werte.at(-1)?.[1] ?? 0) : "", "aria-label": feldName(f), oninput: () => { this._teile[name].offen = eingaben.some(([, e]) => e.value.trim()); } })]);
-      const form = el("form", { onsubmit: async (ev) => {
-        ev.preventDefault();
-        const neu = {};
-        for (const [f, e] of eingaben) {
-          const t = e.value.trim();
-          if (!t) continue;
-          const w = Number(t.replace(",", "."));
-          if (!Number.isFinite(w)) { e.focus(); return this._sagen("Bitte eine Zahl eintragen.", true); }
-          if ((f.min != null && w < f.min) || (f.max != null && w > f.max)) { e.focus(); return this._sagen(`${feldName(f)}: möglich ist ${zahl(f.min)} bis ${zahl(f.max)} ${f.einheit}.`, true); }
-          neu[f.key] = w;
-        }
-        if (!Object.keys(neu).length) { eingaben[0][1].focus(); return this._sagen("Bitte zuerst einen Wert eintragen.", true); }
-        await this._tun({ aktion: "messen", key: m.key, werte: neu }, `${m.name} gespeichert`, name);
-      } }, ...eingaben.map(([f, e]) => el("label", {}, `${mehrere ? feldName(f) : "Neuer Wert"}${f.einheit ? ` (${f.einheit})` : ""}`, e)), el("button", { className: "knopf haupt", textContent: "Speichern" }));
+      const form = this._eingabe(m, name, feldName, eingaben);
       const punkte = [...gruppen.values()].map((l) => l.map(([f]) => f)), da = reihe.length > 1;
       const zeilen = reihe.slice(-10).reverse();
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: m.name })),
@@ -276,7 +266,32 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
           ...zeilen.map(([z, , c]) => el("tr", {}, el("td", { textContent: [wannText(z * 1000), ZUSATZ[c]].filter(Boolean).join(", ") }), ...m.felder.map((f) => el("td", { textContent: f.werte.find((w) => Math.abs(w[0] - z) < 2) ? zahl(f.werte.find((w) => Math.abs(w[0] - z) < 2)[1]) : "–" }))))),
         this._sicher("Letzten Wert löschen", "Wirklich löschen?", () => this._tun({ aktion: "messung_weg", key: m.key }, "Letzter Wert gelöscht", name))) : null);
     }
+    /** Eingabefelder mit Speichern. eingaben: [[Feld, input]], teil: die Karte, in der sie stehen. */
+    _eingabe(m, teil, feldName, eingaben) {
+      return el("form", { onsubmit: async (ev) => {
+        ev.preventDefault();
+        const neu = {};
+        for (const [f, e] of eingaben) {
+          const t = e.value.trim();
+          if (!t) continue;
+          const w = Number(t.replace(",", "."));
+          if (!Number.isFinite(w)) { e.focus(); return this._sagen("Bitte eine Zahl eintragen.", true); }
+          if ((f.min != null && w < f.min) || (f.max != null && w > f.max)) { e.focus(); return this._sagen(`${feldName(f)}: möglich ist ${zahl(f.min)} bis ${zahl(f.max)} ${f.einheit}.`, true); }
+          neu[f.key] = w;
+        }
+        if (!Object.keys(neu).length) { eingaben[0][1].focus(); return this._sagen("Bitte zuerst einen Wert eintragen.", true); }
+        await this._tun({ aktion: "messen", key: m.key, werte: neu }, `${m.name} gespeichert`, teil);
+      } }, ...eingaben.map(([f, e]) => el("label", {}, `${eingaben.length > 1 ? feldName(f) : "Neuer Wert"}${f.einheit ? ` (${f.einheit})` : ""}`, e)), el("button", { className: "knopf haupt", textContent: "Speichern" }));
+    }
     // ----- Blutwerte
+    _blutLeer(liste, geraet) {
+      return el("section", { className: "karte" }, el("h2", { textContent: this._d.messwerte.some((m) => m.blut && m.felder[0].werte.length) ? "Weitere Blutwerte" : "Blutzucker und Blutwerte" }),
+        el("p", { textContent: geraet ? "Diese Werte kommen von selbst, sobald du sie mit deinem Messgerät misst. Von Hand eintragen geht auch." : "Hier steht noch nichts. Tippe auf einen Wert, um ihn von Hand einzutragen. Mit einem verbundenen Blutmessgerät kommen die Werte von selbst." }),
+        el("div", {}, ...liste.map((m) => {
+          const f = m.felder[0], e = el("input", { inputMode: "decimal", autocomplete: "off", "aria-label": m.name, oninput: (ev) => { this._teile.blutleer.offen = [...ev.target.closest("section").querySelectorAll("input")].some((x) => x.value.trim()); } });
+          return el("details", { className: "leerwert" }, el("summary", {}, el("b", { textContent: m.name }), el("small", { textContent: "Noch kein Wert" })), this._eingabe(m, "blutleer", () => m.name, [[f, e]]));
+        })));
+    }
     _statistik(f, tage) {
       const w = f.werte.filter((x) => x[0] >= Date.now() / 1000 - tage * 86400).map((x) => x[1]);
       if (w.length < 2) return null;

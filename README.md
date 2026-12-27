@@ -48,7 +48,7 @@ Die Geräte kommen aus der Integration [ThinkKira](https://github.com/Kirakodo/T
 
 ## Reiter und eigene Anordnung
 
-Große Seiten sind in Reiter aufgeteilt: die Gesundheit in Heute, Medikamente, Messwerte, Blutwerte und Tagebuch, der Lichtvorhang in Steuern, Designs, Eigene Bilder, Abläufe und Events.
+Große Seiten sind in Reiter aufgeteilt: die Gesundheit in Heute, Medikamente, Medikationsplan, Messwerte und Tagebuch, der Lichtvorhang in Steuern, Designs, Eigene Bilder, Abläufe und Events.
 
 Mit dem **Stift** oben rechts stellt sich jeder seine Seiten selbst zusammen: Bereiche am Griff ziehen oder mit den Pfeilen verschieben, ausblenden, am PC halb oder ganz breit zeigen, auf einen anderen Reiter legen, Reiter anlegen, umbenennen und auflösen. Das gilt nur für den eigenen Benutzer, dafür auf allen seinen Geräten. **Zurücksetzen** bringt die Seite in den Zustand vom Anfang. Auf der Startseite geht es um die Kacheln, das Menü unten folgt ihrer Reihenfolge. Bei der Bestandsliste sind es die Reiter, bei den Fernbedienungen die Tastenreihen. Live-Karte, Kalender und das vollständige Grocy lassen sich nicht umstellen. Was später neu dazukommt, erscheint neben den Bereichen, zu denen es gehört.
 
@@ -60,9 +60,9 @@ Die Seite zeigt jeden Fernseher aus den Integrationen Samsung Smart TV und LG we
 
 Die Seite braucht die Integration Gesundheit+. Sie zeigt die Tabletten von heute, Medikamente bei Bedarf, Messwerte mit Verlauf und das Schmerz-Tagebuch. Eintragen, verschieben, auslassen und nachtragen geht auch von unterwegs.
 
-Blutwerte erscheinen, sobald sie in Gesundheit+ eingeschaltet sind oder ein Blutmessgerät verbunden ist. Kontrollmessungen und Messungen mit falscher Uhr sind durchgestrichen und zählen nicht. Blutzucker steht in der Einheit, die dein Sensor in Home Assistant hat (mg/dL oder mmol/L). Der grüne Bereich im Verlauf ist der übliche Zielbereich bei Diabetes, deinen eigenen legt dein Arzt fest.
+Blutzucker und die anderen Blutwerte stehen bei den Messwerten, auch wenn es noch keinen gibt. Eintragen geht von Hand, der erste Wert schaltet die Messart in Gesundheit+ ein. Mit einem verbundenen Blutmessgerät kommen die Werte von selbst. Kontrollmessungen und Messungen mit falscher Uhr sind durchgestrichen und zählen nicht. Blutzucker steht in der Einheit, die dein Sensor in Home Assistant hat (mg/dL oder mmol/L). Der grüne Bereich im Verlauf ist der übliche Zielbereich bei Diabetes, deinen eigenen legt dein Arzt fest.
 
-Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Unter dem Namen stehen Wirkstoff und Handelsname, sobald sie eingetragen sind. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Ganz oben steht der Medikationsplan, zum Ansehen aufklappbar, und zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
+Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Unter dem Namen stehen Wirkstoff und Handelsname, sobald sie eingetragen sind. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Der Medikationsplan hat einen eigenen Reiter, zum Ansehen und zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
 
 Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer verknüpft ist. Das gilt auch für Verwalter. Bei zusammengefassten Benutzern zählen beide. Eigene Benutzer nur fürs Portal haben dort keine Person. Neue Medikamente anlegen und ganz löschen bleibt in Home Assistant.
 
@@ -342,6 +342,11 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.35.0
+
+- **Blutzucker und Blutwerte** stehen jetzt bei den Messwerten, auch ohne Messgerät und ohne Werte. Eintragen geht von Hand. Der Reiter Blutwerte entfällt
+- **Medikationsplan** ist ein eigener Reiter
 
 ### 0.34.1
 

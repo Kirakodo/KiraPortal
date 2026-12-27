@@ -30,7 +30,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
 @media (max-width: 420px) { .mehr, .plant { padding-left: 0; } .slot { grid-template-columns: 82px 96px minmax(0, 1fr); gap: 6px; } .phasen li { grid-template-columns: minmax(0, 1fr) auto; } .phasen li > small { grid-column: 1 / -1; } } @media (max-width: 360px) { .slot { grid-template-columns: 124px minmax(0, 1fr); } .slot > :first-child { grid-column: 1 / -1; } }
 `;
 
-  /** k: { el, wurzel, tun(befehl, text), senden(befehl) wirft, sagen(text), sicher(…), STATUS, OFFEN, nehmen(dosen), wannText, uhr } */
+  /** k: { el, wurzel, tun(befehl, text), senden(befehl) wirft, sagen(text), sicher(…), STATUS, OFFEN, nehmen(dosen), wannText, uhr, zumPlan() } */
   window.kiraMedikamente = (k) => {
     const { el } = k, auf = new Set();
     const knopf = (text, tun, klasse = "", m = {}) => el("button", { type: "button", className: "knopf " + klasse, textContent: text, onclick: tun, ...m });
@@ -56,7 +56,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         return { m, an, gilt, weg: gilt?.art === "abgesetzt" && (!an.length || m.bedarf), naechste: an.map((x) => x.naechste).filter(Boolean).sort()[0] || "", stand: (an.find((x) => ["due", "snoozed", "missed"].includes(x.stand)) || an[0])?.stand };
       }).sort((a, b) => a.m.bedarf - b.m.bedarf || (a.naechste || "9").localeCompare(b.naechste || "9") || a.m.titel.localeCompare(b.m.titel, "de"));
       const da = zeilen.filter((z) => !z.weg), weg = zeilen.filter((z) => z.weg);
-      return el("section", { className: "karte" }, el("h2", { textContent: "Medikamente" }),
+      return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: "Medikamente" }), plan ? knopf("Zum Medikationsplan", k.zumPlan) : null),
         el("div", {}, ...da.map((z) => zeile(z, dosen, plan)), ...(da.length ? [] : [el("p", { textContent: "Kein laufendes Medikament." })]),
           weg.length ? el("details", { className: "med", open: auf.has("weg"), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken("weg", ev.currentTarget.open); } }, el("summary", { style: "display:flex" , textContent: `Abgesetzt (${weg.length})` }), ...weg.map((z) => zeile(z, dosen, plan))) : null));
     }
@@ -190,7 +190,6 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
       };
       return el("section", { className: "karte" }, el("h2", { textContent: "Medikationsplan" }),
         el("div", { className: "reihe" }, el("a", { className: "knopf haupt", href: PDF + "?laden", download: "", textContent: "PDF speichern" }), el("a", { className: "knopf", href: PDF, target: "_blank", rel: "noopener", textContent: "Öffnen und drucken" }), teilbar ? knopf("Senden", senden) : null),
-        el("details", { open: auf.has(" plan"), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken(" plan", ev.currentTarget.open); } }, el("summary", { style: "color:inherit", textContent: `Plan ansehen (${p.zeilen.length} ${p.zeilen.length === 1 ? "Medikament" : "Medikamente"})` }),
         el("div", { className: "kopf" }, el("p", { textContent: `für ${p.person}${geb ? `, geb. am ${geb}` : ""}` }), knopf(geb ? "Geburtsdatum ändern" : "Geburtsdatum eintragen", () => {
           const e = el("input", { type: "date", value: p.geburtsdatum || "" });
           const f = fenster((f) => [el("h2", { textContent: "Geburtsdatum" }), el("label", {}, "Steht nur auf dem Medikationsplan", e), ende(f)]);
@@ -201,7 +200,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         z.spalten ? el("div", { className: "viertel" }, ...z.spalten.map((x, i) => el("div", { className: x === "0" ? "null" : "" }, el("b", { textContent: x }), el("small", { textContent: SPALTEN[i] })))) : el("p", { textContent: z.text }),
         z.hinweise.length || z.grund ? el("small", { textContent: [z.hinweise.join("; "), z.grund ? `Grund: ${z.grund}` : ""].filter(Boolean).join(" · ") }) : null))),
         p.zeilen.length ? null : el("p", { textContent: "Noch keine laufenden Medikamente." }), p.pausiert.length ? el("p", { textContent: `Zurzeit pausiert: ${p.pausiert.join(", ")}` }) : null,
-        el("small", { textContent: `Dosis und Zeiten kommen aus deinen Erinnerungen. ${p.hinweis}` })));
+        el("small", { textContent: `Dosis und Zeiten kommen aus deinen Erinnerungen. ${p.hinweis}` }));
     }
     const ende = (f) => el("div", { className: "reihe ende" }, knopf("Abbrechen", f.zu), el("button", { className: "knopf haupt", textContent: "Speichern" }));
     function angaben(z) {
