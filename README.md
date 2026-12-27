@@ -344,6 +344,11 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.37.0
+
+- **Google Tasks**: Neue, umbenannte und gelöschte Listen kommen nach etwa zwei Minuten von selbst in Home Assistant an
+- Unter **Seiten** lässt sich einstellen, welche Listen auf der To-do-Seite von Home Assistant zu sehen sind
+
 ### 0.36.1
 
 - Bestandsliste: Lange Produktnamen schieben am Handy keine Fenster und Meldungen mehr über den Rand
