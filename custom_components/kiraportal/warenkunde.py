@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 
 # Zeile in der Produktliste und Spalte in der Datenbank, in dieser Reihenfolge
@@ -41,7 +42,8 @@ _ALLERLEI = {
 }  # fmt: skip
 # Über die Hälfte der Produkte hat keine Kategorie. Dann hilft der Name: Im Deutschen steht das Entscheidende am Wortende
 _WORTE = (
-    ("Tiernahrung", r"katzenfutter|hundefutter|tiernahrung|\bdog|\bcat"),
+    ("Körperpflege", r"shampoo|duschgel|duschbad|handcreme|gesichtscreme|körpercreme|bodylotion|deo|deodorant|zahnpasta|zahncreme|sonnenmilch|seife|cleansing"),
+    ("Tiernahrung", r"katzenfutter|hundefutter|tiernahrung|tierfutter|trockenfutter|nassfutter"),
     ("Kaffee & Tee", r"kaffee|café|cafe|coffee|espresso|cappuccino|(?<!eis)tee|\btea|\bpads"),
     ("Fertig Suppen", r"suppe|eintopf|brühe|bouillon|soup"),
     ("Fertig Soßen", r"soße|sauce|ketchup|senf|mayonnaise|mayo|dressing|pesto|aioli|hummus|guacamole"),
@@ -120,7 +122,7 @@ def einordnen(tags: str, name: str = "") -> tuple[str, str]:
 
 
 def sauber(s: object, laenge: int) -> str:
-    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(s or "")).split())[:laenge].strip()
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", html.unescape(str(s or ""))).split())[:laenge].strip()
 
 
 def produkt(roh: dict[str, object], herkunft: str, vorgabe: str = "") -> dict[str, str] | None:

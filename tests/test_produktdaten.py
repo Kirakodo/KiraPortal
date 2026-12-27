@@ -50,15 +50,15 @@ def test_einordnen_nach_namen() -> None:
     for name, erwartet in (
         ("Rhabarberschorle", "Getränke"), ("Cremiger Joghurt", "Milchprodukte & Eier"), ("Holunderblütenessig", "Zutaten"), ("Basmatireis", "Zutaten"),
         ("Kalamon Oliven in Wasser & Meersalz", "Gemüse"), ("Schweinefilet", "Fleisch & Wurst"), ("Apfelsaft", "Getränke"), ("Apfel Saft", "Getränke"),
-        ("Eistee Zitrone", "Getränke"), ("Kamillentee", "Kaffee & Tee"), ("Purple Passion", ""),
+        ("Eistee Zitrone", "Getränke"), ("Kamillentee", "Kaffee & Tee"), ("Purple Passion", ""), ("Duschbad Honig", "Körperpflege"), ("Hot Dog", ""),
     ):  # fmt: skip
         assert einordnen("", name)[0] == erwartet, name
     assert einordnen("", "Fettarme H-Milch")[1] == ""
 
 
 def test_produkt() -> None:
-    p = produkt({"code": "5449000000996", "name": " Cola\tZero ", "marke": "Coca-Cola,TCCC", "kategorien": "de:Getränke,en:sodas"}, "Test")
-    assert (p["name"], p["marke"], p["kategorien"], anzeigename(p)) == ("Cola Zero", "Coca-Cola", "Getränke, sodas", "Coca-Cola Cola Zero")
+    p = produkt({"code": "5449000000996", "name": " Cola\t&quot;Zero&quot; ", "marke": "Coca-Cola,TCCC", "kategorien": "de:Getränke,en:sodas"}, "Test")
+    assert (p["name"], p["marke"], p["kategorien"], anzeigename(p)) == ('Cola "Zero"', "Coca-Cola", "Getränke, sodas", 'Coca-Cola Cola "Zero"')
     assert anzeigename(COLA | {"name": "Coca-Cola Zero"}) == "Coca-Cola Zero"
     assert produkt({"code": "5449000000996", "name": ""}, "Test") is None
 

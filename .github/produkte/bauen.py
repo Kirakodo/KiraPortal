@@ -65,7 +65,7 @@ def main() -> None:
         print(f"{name}: {len(neu)}")
         if len(neu) < mindestens:
             sys.exit(f"{name} liefert zu wenig, die alte Liste bleibt.")
-        alle |= neu  # Lebensmittel kommen zuletzt und gehen vor
+        alle = neu | alle  # Was in einer der kleinen Listen steht, ist dort besser eingeordnet
     text = "".join("\t".join(alle[c][s] for s in SPALTEN) + "\n" for c in sorted(alle))
     daten = gzip.compress(text.encode(), 9, mtime=0)
     (ziel / "produkte.tsv.gz").write_bytes(daten)
