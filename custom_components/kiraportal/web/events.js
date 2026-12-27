@@ -10,6 +10,12 @@
     return e;
   };
   const glatt = (t) => t.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+  function punkte(b64) { // das erste Bild eines eigenen Entwurfs: 26 Zeilen zu 40 Punkten
+    const roh = atob(b64), c = el("canvas", { width: 40, height: 26 }), x = c.getContext("2d"), d = x.createImageData(40, 26);
+    for (let i = 0; i < 1040; i++) { for (let k = 0; k < 3; k++) d.data[i * 4 + k] = roh.charCodeAt(i * 3 + k); d.data[i * 4 + 3] = 255; }
+    x.putImageData(d, 0, 0);
+    return c.toDataURL();
+  }
   const datum = (d, o = { day: "numeric", month: "long" }) => new Date(d + "T12:00").toLocaleDateString("de-DE", o);
   const zeitraum = (e) => !e.beginn ? "Noch kein Datum" : e.beginn === e.ende ? datum(e.beginn, { weekday: "long", day: "numeric", month: "long" }) : `${datum(e.beginn)} bis ${datum(e.ende)}`;
   const STIL = `
@@ -30,6 +36,10 @@ button, input, select { font: inherit; color: inherit; } button { cursor: pointe
 .felder { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .88rem; }
 input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px; padding: 0 12px; color: #e6edf6; font-size: 1rem; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--tuerkis); }
 .wahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; max-height: 390px; overflow: auto; } .wahl button { padding: 3px; font-size: .78rem; line-height: 1.2; text-align: left; background: none; border: 2px solid transparent; border-radius: 9px; } .wahl button[aria-pressed=true] { border-color: var(--tuerkis); } .wahl span { display: block; height: 2.4em; margin-top: 4px; overflow: hidden; }
+.bildchen { display: grid; place-items: center; width: 100%; aspect-ratio: 40 / 26; font-size: 1.3rem; font-style: normal; background: var(--tief); border: 1px solid var(--rand); border-radius: 6px; }
+.arten { display: flex; flex-wrap: wrap; gap: 8px; } .arten [aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); border-color: var(--tuerkis); }
+.drin { display: flex; flex-wrap: wrap; gap: 8px; } .drin button { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 4px 12px 4px 5px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .drin button:hover { border-color: #f87171; } .drin img, .drin i { flex: none; width: 50px; font-size: 1rem; } .drin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .drin span:last-child { flex: none; color: var(--leise); }
+.misch { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } .misch input[type=color] { width: 70px; padding: 4px; }
 .woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .woche > div { display: grid; gap: 2px; justify-items: center; padding: 8px 2px; font-variant-numeric: tabular-nums; border: 1px solid var(--rand); border-radius: 10px; } .woche > .heute { border-color: var(--tuerkis); } .woche small { white-space: nowrap; }
 .tage { display: grid; gap: 8px; } .tage > div { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; align-items: center; } .tage label { display: flex; align-items: center; gap: 8px; min-height: 44px; color: inherit; font-size: 1rem; }
 .meldung { position: fixed; pointer-events: none; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; font-size: 1rem; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
@@ -88,7 +98,7 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
     }
     _karte(e) {
       const wann = e.art === "ablauf" ? (e.immer ? `${e.von} bis ${e.bis} Uhr, auch gegen den Zeitplan` : "Nur, wenn der Zeitplan dann an ist") : e.immer ? `${e.von} bis ${e.bis} Uhr, auch gegen den Zeitplan` : "Solange der Zeitplan an ist";
-      const k = el("section", { className: "kasten" + (e.an ? "" : " aus") + (e.jetzt ? " jetzt" : "") }, this._kopf(e), el("div", { className: "bilder" }, e.bilder.slice(0, 5).map((n) => el("img", { alt: "", "data-nr": n }))),
+      const k = el("section", { className: "kasten" + (e.an ? "" : " aus") + (e.jetzt ? " jetzt" : "") }, this._kopf(e), el("div", { className: "bilder" }, e.bilder.slice(0, 5).map((n) => this._bildchen(n))),
         el("div", { className: "fuss" }, el("small", { textContent: wann }), el("button", { type: "button", className: "knopf", textContent: "Einstellen", onclick: () => {
           if (this._offen) return this._sagen("Bitte zuerst das offene Event speichern oder abbrechen.", true);
           this._einstellen(e, k);
@@ -109,10 +119,10 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
       stand();
       const teile = [el("div", {}, el("div", { className: "zeile" }, el("div", {}, el("b", { textContent: "Zeitplan ignorieren" })), trotz), satz), zeiten];
       if (e.eigen) teile.push(el("div", {}, el("div", { className: "felder" }, feld("Name", "name", { type: "text", maxLength: 30 }), feld("Erster Tag", "beginn", { type: "date" }), feld("Letzter Tag", "ende", { type: "date" })), el("p", { textContent: "Wiederholt sich jedes Jahr. Für einen einzigen Tag reicht „Erster Tag“." })));
-      if (!ablauf) {
+      {
         const wechsel = el("select", { onchange: (x) => { e.wechsel = Number(x.target.value); } }, [[0, "nie"], [10, "alle 10 Minuten"], [15, "alle 15 Minuten"], [30, "alle 30 Minuten"], [60, "jede Stunde"]].map(([w, t]) => el("option", { value: w, textContent: t, selected: w === e.wechsel })));
-        teile.push(el("div", {}, el("div", { className: "felder" }, el("label", {}, "Bild wechseln", wechsel), feld("Gruß zum Start", "gruss", { type: "text", maxLength: 40 })), el("p", { textContent: "Der Gruß erscheint Wort für Wort: höchstens 4 Wörter mit je 6 Buchstaben. Leer heißt kein Gruß." })));
-        teile.push(this._auswahl(e));
+        teile.push(el("div", {}, el("div", { className: "felder" }, el("label", {}, "Wechseln", wechsel), ablauf ? null : feld("Gruß zum Start", "gruss", { type: "text", maxLength: 40 })), el("p", { textContent: ablauf ? "Die Auswahl läuft von 23:01 bis 23:44 Uhr, danach kommt der Countdown. Abläufe gehen hier nicht, damit er sicher startet." : "Der Gruß erscheint Wort für Wort: höchstens 4 Wörter mit je 6 Buchstaben. Leer heißt kein Gruß." })));
+        teile.push(this._auswahl(e, ablauf));
       }
       const speichern = el("button", { type: "button", className: "knopf haupt", textContent: "Speichern", onclick: () => {
         const { id, immer, von, bis, wechsel, bilder, gruss, beginn, ende, name } = e;
@@ -126,34 +136,71 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
       this._bilder(neu);
       neu.scrollIntoView({ block: "nearest" });
     }
-    _auswahl(e) {
-      const zahl = el("b"), wahl = el("div", { className: "wahl" }), suche = el("input", { type: "search", placeholder: "Bilder suchen, zum Beispiel Hase", "aria-label": "Bilder suchen", oninput: () => fuellen() });
-      const zaehlen = () => { zahl.textContent = `Bilder (${e.bilder.length} ausgewählt)`; };
+    /** Inhalte eines Events: „0270“ Design, „e…“ eigenes Bild, „a…“ Ablauf, „s…“ große Szene, „f…“ Farbe. */
+    _inhalt(n) {
+      const d = this._auswahlen || {}, suche = (liste, id) => (liste || []).find((x) => x.id === id);
+      if (/^f[0-9a-f]{6}$/.test(n)) return { art: "farbe", name: "Farbe", farbe: "#" + n.slice(1) };
+      if (/^e[0-9a-f]{12}$/.test(n)) return { art: "eigene", name: suche(d.entwuerfe, n.slice(1))?.name || "Eigenes Bild" };
+      if (/^a[0-9a-f]{12}$/.test(n)) return { art: "ablaeufe", name: suche(this._d.ablaeufe, n.slice(1))?.name || "Ablauf" };
+      if (n[0] === "s") return { art: "szenen", name: n.slice(1), ...suche(d.szenen, n.slice(1)) };
+      return { art: "designs", name: (d.designs || []).find((x) => x.nr === n)?.name || "Nr. " + n };
+    }
+    _bildchen(n) {
+      const x = this._inhalt(n);
+      if (x.art === "designs" || x.art === "eigene") return el("img", { alt: "", title: x.name, "data-nr": n });
+      return el("i", { className: "bildchen", title: x.name, "aria-hidden": "true", textContent: x.art === "ablaeufe" ? "🎬" : x.art === "szenen" ? x.e || "✨" : "",
+        style: x.farbe ? `background:${x.farbe}` : x.a ? `background:linear-gradient(135deg,${x.a},${x.b})` : "" });
+    }
+    _auswahl(e, ablauf) {
+      const zahl = el("b"), drin = el("div", { className: "drin" }), wahl = el("div", { className: "wahl" }), reiter = el("div", { className: "arten", role: "group", "aria-label": "Art" });
+      const suche = el("input", { type: "search", placeholder: "Suchen, zum Beispiel Hase", "aria-label": "Inhalte suchen", oninput: () => fuellen() });
+      const ARTEN = [["designs", "Designs"], ["eigene", "Eigene Bilder"], ["szenen", "Szenen"], ...(ablauf ? [] : [["ablaeufe", "Abläufe"]]), ["farbe", "Farben"]];
+      const FARBEN = ["#ff0000", "#ff7a00", "#ffd000", "#00c853", "#00bfa5", "#0066ff", "#7c4dff", "#ff4fa3", "#ffffff"];
+      let art = "designs";
+      const alle = () => {
+        const d = this._auswahlen || {};
+        return art === "designs" ? (d.designs || []).map((x) => [x.nr, `${x.name} ${x.titel} ${x.suchworte || ""}`]) : art === "eigene" ? (d.entwuerfe || []).map((x) => ["e" + x.id, x.name])
+          : art === "szenen" ? (d.szenen || []).filter((x) => !/[,|]/.test(x.id)).map((x) => ["s" + x.id, x.name]) : art === "ablaeufe" ? (this._d.ablaeufe || []).map((x) => ["a" + x.id, x.name]) : FARBEN.map((x) => ["f" + x.slice(1), ""]);
+      };
+      const um = (n) => {
+        const da = e.bilder.includes(n);
+        if (!da && e.bilder.length >= MAX) return this._sagen(`Höchstens ${MAX} Inhalte je Event.`, true);
+        e.bilder = da ? e.bilder.filter((x) => x !== n) : [...e.bilder, n];
+        gewaehlt();
+        for (const b of wahl.querySelectorAll("button[data-n]")) b.setAttribute("aria-pressed", String(e.bilder.includes(b.dataset.n)));
+      };
+      const gewaehlt = () => {
+        zahl.textContent = `Was gezeigt wird (${e.bilder.length})`;
+        drin.replaceChildren(...e.bilder.map((n) => { const x = this._inhalt(n); return el("button", { type: "button", "aria-label": `${x.name} herausnehmen`, title: `${x.name} herausnehmen`, onclick: () => um(n) }, this._bildchen(n), el("span", { textContent: x.name }), el("span", { "aria-hidden": "true", textContent: "✕" })); }));
+        this._bilder(drin);
+      };
       const fuellen = () => {
-        const w = glatt(suche.value).split(/\s+/).filter(Boolean), alle = this._designs || [];
-        const g = w.length ? alle.filter((d) => w.every((x) => glatt(`${d.name} ${d.titel} ${d.suchworte || ""}`).includes(x))).slice(0, 60) : e.bilder.map((n) => alle.find((d) => d.nr === n) || { nr: n, name: "Nr. " + n });
-        wahl.replaceChildren(...(g.length ? g.map((d) => {
-          const b = el("button", { type: "button", title: d.name, "aria-pressed": String(e.bilder.includes(d.nr)), onclick: () => {
-            const da = e.bilder.includes(d.nr);
-            if (!da && e.bilder.length >= MAX) return this._sagen(`Höchstens ${MAX} Bilder je Event.`, true);
-            e.bilder = da ? e.bilder.filter((n) => n !== d.nr) : [...e.bilder, d.nr];
-            b.setAttribute("aria-pressed", String(!da));
-            zaehlen();
-          } }, el("img", { alt: "", "data-nr": d.nr }), el("span", { textContent: d.name }));
-          return b;
-        }) : [el("p", { textContent: "Nichts gefunden." })]));
+        const w = glatt(suche.value).split(/\s+/).filter(Boolean), g = alle().filter(([, t]) => w.every((x) => glatt(t).includes(x))).slice(0, 60);
+        suche.hidden = art === "farbe";
+        reiter.replaceChildren(...ARTEN.map(([id, titel]) => el("button", { type: "button", className: "knopf", "aria-pressed": String(id === art), textContent: titel, onclick: () => { art = id; suche.value = ""; fuellen(); } })));
+        const leer = !this._auswahlen && art !== "ablaeufe" ? "Lädt …" : w.length ? "Nichts gefunden." : { eigene: "Noch keine eigenen Bilder. Male eines unter „Eigene Bilder“.", ablaeufe: "Noch keine Abläufe. Lege einen unter „Abläufe“ an.", szenen: "Keine großen Szenen gefunden." }[art] || "Nichts gefunden.";
+        wahl.replaceChildren(...(g.length ? g.map(([n]) => el("button", { type: "button", title: this._inhalt(n).name, "data-n": n, "aria-pressed": String(e.bilder.includes(n)), onclick: () => um(n) }, this._bildchen(n), art === "farbe" ? null : el("span", { textContent: this._inhalt(n).name }))) : [el("p", { textContent: leer })]));
+        if (art === "farbe") {
+          const f = el("input", { type: "color", value: "#2dd4bf", "aria-label": "Eigene Farbe" });
+          wahl.append(el("div", { className: "misch" }, f, el("button", { type: "button", className: "knopf", textContent: "Farbe hinzufügen", onclick: () => { const n = "f" + f.value.slice(1).toLowerCase(); if (!e.bilder.includes(n)) um(n); } })));
+        }
         this._bilder(wahl);
       };
-      zaehlen(); fuellen();
-      if (!this._designs) this.designs({ aktion: "liste" }).then((d) => { this._designs = d.designs; if (!suche.value || wahl.isConnected) fuellen(); }).catch(() => this._sagen("Die Bilderliste lädt gerade nicht.", true));
-      return el("div", {}, zahl, el("p", { textContent: "Tippe ein Bild an, um es aufzunehmen oder herauszunehmen." }), suche, wahl);
+      gewaehlt(); fuellen();
+      if (!this._auswahlen) this.designs({ aktion: "liste" }).then((d) => { this._auswahlen = d; gewaehlt(); fuellen(); }).catch(() => this._sagen("Die Bilderliste lädt gerade nicht.", true));
+      return el("div", {}, zahl, el("p", { textContent: "Läuft in dieser Reihenfolge. Tippe etwas an, um es herauszunehmen, und unten, um etwas hinzuzufügen." }), drin, reiter, suche, wahl);
     }
     async _bilder(wo) {
       const da = this._bild ||= {}, b = [...wo.querySelectorAll("img[data-nr]")], fehlt = [...new Set(b.map((x) => x.dataset.nr))].filter((n) => !(n in da));
-      const setzen = () => { for (const x of b) if (da[x.dataset.nr] && !x.src) x.src = "data:image/png;base64," + da[x.dataset.nr]; };
+      const setzen = () => { for (const x of b) if (da[x.dataset.nr] && !x.src) x.src = da[x.dataset.nr]; };
       setzen();
       for (let i = 0; i < fehlt.length; i += 40) {
-        try { Object.assign(da, (await this.designs({ aktion: "bilder", nrn: fehlt.slice(i, i + 40) })).bilder); } catch { return; } // ohne Vorschau weiter
+        const teil = fehlt.slice(i, i + 40), eigene = teil.filter((n) => n[0] === "e").map((n) => n.slice(1));
+        try {
+          const d = await this.designs({ aktion: "bilder", nrn: teil.filter((n) => n[0] !== "e"), entwuerfe: eigene });
+          for (const [n, x] of Object.entries(d.bilder)) da[n] = "data:image/png;base64," + x;
+          for (const [n, x] of Object.entries(d.entwuerfe || {})) da["e" + n] = punkte(x);
+        } catch { return; } // ohne Vorschau weiter
         setzen();
       }
     }

@@ -20,16 +20,16 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_OFF, STATE_ON
-from homeassistant.core import CoreState, Event, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import async_track_point_in_time, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from . import pixel
-from .const import DOMAIN
+from .const import DOMAIN, VorhangFehler
 from .designs import SKRIPT as DESIGN, Designs
 from .entwuerfe import BILDER, SKRIPT as ENTWURF, Entwuerfe
 
@@ -44,6 +44,8 @@ ZEITPLAN = "schedule.govee_vorhang_zeitplan"  # wann der Vorhang an sein soll
 PAUSE = "input_boolean.lichtvorhang_zeitplan_pause"  # solange an, schaltet der Zeitplan nichts aus
 LAEUFT = "input_boolean.lichtvorhang_ablauf_laeuft"  # an, solange irgendein Ablauf läuft. Andere Automationen warten dann
 SICHER = "lichtvorhang_sicher_an"  # schaltet ein und wartet, bis der Vorhang wirklich an ist
+STARTEN, STOPPEN = "ablauf_starten", "ablauf_stoppen"  # Dienste für eigene Automationen
+BEENDET = DOMAIN + "_ablauf_beendet"  # Ereignis mit „ablauf“ und „grund“: fertig, fremd oder fehler
 _FREMD = ("lichtvorhang_szene", "lichtvorhang_paar", "lichtvorhang_farbe", GROSS, DESIGN, ENTWURF)
 _HOECHSTENS, _SCHRITTE = 60, 30
 _ENDLOS = 366 * 86400
@@ -57,6 +59,10 @@ _farbe = vol.All(str, vol.Match(r"^#[0-9a-fA-F]{6}\Z"))
 _sek = vol.All(int, vol.Range(min=0, max=43200))
 _text = vol.All(str, vol.Strip, vol.Length(min=1, max=60))
 _hinter = vol.In(["", *pixel.EFFEKTE])
+_STARTEN = vol.Schema({
+    vol.Required("ablauf"): vol.All(str, vol.Match(r"^[0-9a-f]{12}\Z")),
+    vol.Optional("bis"): vol.All(vol.Coerce(float), vol.Range(min=0, max=4e9)),
+})  # fmt: skip
 _uhr = vol.All(str, vol.Match(r"^([01]\d|2[0-3]):[0-5]\d\Z"))
 _tag = vol.All(str, vol.Match(r"^\d{4}-\d\d-\d\d\Z"), lambda s: datetime.fromisoformat(s).date().isoformat())
 _kennung = vol.All(str, vol.Length(min=1, max=80))
@@ -171,7 +177,7 @@ class Ablaeufe:
         self.hass, self.designs, self.entwuerfe = hass, designs, entwuerfe
         self._store: Store[dict[str, Any]] = Store(hass, 1, SPEICHER, atomic_writes=True)
         self._alle: dict[str, dict[str, Any]] = {}
-        self._lauf: dict[str, Any] | None = None  # {"id", "start", "selbst", "pause"}
+        self._lauf: dict[str, Any] | None = None  # {"id", "start", "selbst", "pause", "bis"}. „bis“ setzt nur der Dienst
         self._schritt = 0
         self._bis: datetime | None = None
         self._meldung = ""
@@ -180,6 +186,7 @@ class Ablaeufe:
         self._ruhe = 0.0
         self._vorlauf = _VORLAUF
         self.sender: Sender | None = None
+        self._uhr: Callable[[], None] | None = None  # beendet den Ablauf bei „bis“
         self._weg: list[Callable[[], None]] = []
         self._szenen: Callable[[], Any] | None = None  # liefert die großen Szenen aus dem Dashboard
 
@@ -199,23 +206,52 @@ class Ablaeufe:
             if self._lauf:
                 return
             if (lauf := d.get("lauf")) and (a := self._alle.get(lauf["id"])):
-                if not lauf.get("selbst") or self._trotz(a) or self._zeitplan_an(dt_util.now()):
-                    self._los(lauf["id"], dt_util.as_local(datetime.fromisoformat(lauf["start"])), bool(lauf.get("selbst")), True)
+                ende = lauf.get("bis")
+                if ende > time.time() if ende else not lauf.get("selbst") or self._trotz(a) or self._zeitplan_an(dt_util.now()):
+                    self._los(lauf["id"], dt_util.as_local(datetime.fromisoformat(lauf["start"])), bool(lauf.get("selbst")), True, ende)
                     return
-                await self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat.")
+                self._lauf = lauf
+                await self._halt("" if ende else f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat.", "fertig")
             await self._helfer(PAUSE, False)
             await self._helfer(LAEUFT, False)
 
         self._weg.append(async_at_started(self.hass, weiter))
+        self.hass.services.async_register(DOMAIN, STARTEN, self._dienst_starten, schema=_STARTEN)
+        self.hass.services.async_register(DOMAIN, STOPPEN, self._dienst_stoppen, schema=vol.Schema({}))
 
     async def stoppen(self) -> None:
         """Beim Beenden von Home Assistant. Ein laufender Ablauf bleibt vorgemerkt."""
         for weg in self._weg:
             weg()
         self._weg = []
+        self._uhr_weg()
+        for dienst in (STARTEN, STOPPEN):
+            self.hass.services.async_remove(DOMAIN, dienst)
         if self._auftrag:
             self._auftrag.cancel()
             await asyncio.gather(self._auftrag, return_exceptions=True)
+
+    async def _dienst_starten(self, ruf: ServiceCall) -> None:
+        """Kehrt gleich zurück. Mit „bis“ endet der Ablauf spätestens dann und das letzte Bild bleibt stehen."""
+        i, ende = ruf.data["ablauf"], ruf.data.get("bis")
+        if i not in self._alle:
+            raise VorhangFehler("Diesen Ablauf gibt es nicht mehr.")
+        if not self.hass.services.has_service("script", ENTWURF):
+            raise VorhangFehler("Das Senden an den Vorhang ist noch nicht eingerichtet.")
+        if ende is not None and ende <= time.time():
+            raise VorhangFehler("„bis“ ist schon vorbei.")
+        self._los(i, _plus(dt_util.now(), self._vorlauf), True, bis=ende)
+
+    async def _dienst_stoppen(self, _ruf: ServiceCall) -> None:
+        await self._halt(grund="fertig")
+
+    def _beendet(self, i: str, grund: str) -> None:
+        self.hass.bus.async_fire(BEENDET, {"ablauf": i, "grund": grund})
+
+    def _uhr_weg(self) -> None:
+        if self._uhr:
+            self._uhr()
+            self._uhr = None
 
     async def _merken(self) -> None:
         await self._store.async_save({"ablaeufe": list(self._alle.values()), "lauf": self._lauf, "vorlauf": self._vorlauf})
@@ -261,10 +297,10 @@ class Ablaeufe:
     def _zeitplan(self, e: Event[Any]) -> None:
         """Der Zeitplan schaltet aus: Dann endet auch, was von selbst gestartet ist."""
         alt, neu = e.data["old_state"], e.data["new_state"]
-        if not (self._lauf and self._lauf.get("selbst") and alt and neu and (alt.state, neu.state) == (STATE_ON, STATE_OFF)):
+        if not (self._lauf and self._lauf.get("selbst") and not self._lauf.get("bis") and alt and neu and (alt.state, neu.state) == (STATE_ON, STATE_OFF)):
             return
         if (a := self._alle.get(self._lauf["id"])) and not self._trotz(a):
-            self.hass.async_create_task(self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat."))
+            self.hass.async_create_task(self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat.", "fertig"))
 
     async def _helfer(self, helfer: str, an: bool) -> None:
         z = self.hass.states.get(helfer)
@@ -391,21 +427,34 @@ class Ablaeufe:
     async def _zufall(self) -> tuple[str, dict[str, Any]] | None:
         """Ein Liebling aus Fan-Designs und großen Szenen, ohne Lieblinge irgendeines."""
         liste, lieb = await self.designs.liste(), await self.designs.lieblinge()
-        szenen = await self._szenen() if self._szenen else []
+        szenen = await self.szenen()
         moeglich = [(DESIGN, {"nr": n}) for n in lieb if n in liste] + [(GROSS, {"szene": s["id"]}) for s in szenen if s["herz"]]
         moeglich = moeglich or [(DESIGN, {"nr": n}) for n in liste] or [(GROSS, {"szene": s["id"]}) for s in szenen]
         return random.choice(moeglich) if moeglich else None
 
     # ----- Abspielen
-    def _los(self, i: str, start: datetime, selbst: bool = False, pause: bool = False) -> None:
+    def _los(self, i: str, start: datetime, selbst: bool = False, pause: bool = False, bis: float | None = None) -> None:
         if self._auftrag:
             self._auftrag.cancel()
         a = dict(self._alle[i])
         pause = pause or bool(self._lauf and self._lauf.get("pause"))  # vom Ablauf davor
-        self._lauf, self._meldung = {"id": i, "start": start.isoformat(), "selbst": selbst, "pause": self._trotz(a)}, ""
-        self._auftrag = self.hass.async_create_background_task(self._spielen(a, start, pause), "kiraportal_ablauf")
+        if self._lauf and self._lauf["id"] != i:
+            self._beendet(self._lauf["id"], "fremd")
+        self._uhr_weg()
+        self._lauf, self._meldung = {"id": i, "start": start.isoformat(), "selbst": selbst, "pause": self._trotz(a) and not bis}, ""
+        if bis:
+            self._lauf["bis"] = bis
 
-    async def _halt(self, meldung: str = "") -> None:
+            async def um(_jetzt: datetime) -> None:
+                self._uhr = None
+                await self._halt(self._meldung, "fertig")
+
+            self._uhr = async_track_point_in_time(self.hass, um, dt_util.utc_from_timestamp(bis))
+        self._auftrag = self.hass.async_create_background_task(self._spielen(a, start, pause, bis), "kiraportal_ablauf")
+
+    async def _halt(self, meldung: str = "", grund: str = "fremd") -> None:
+        self._uhr_weg()
+        i = self._lauf["id"] if self._lauf else ""
         if self._auftrag and self._auftrag is not asyncio.current_task():
             self._auftrag.cancel()
         pause = bool(self._lauf and self._lauf.get("pause"))
@@ -416,6 +465,8 @@ class Ablaeufe:
             await self._helfer(PAUSE, False)
         if not self._lauf:
             await self._helfer(LAEUFT, False)
+        if i:
+            self._beendet(i, grund)
 
     @callback
     def _fremd(self, e: Event[Any]) -> None:
@@ -430,22 +481,26 @@ class Ablaeufe:
         ):
             self.hass.async_create_task(self._halt("Der Ablauf wurde beendet, weil der Vorhang anders benutzt wurde."))
 
-    async def _spielen(self, a: dict[str, Any], start: datetime, pause: bool = False) -> None:
+    async def _spielen(self, a: dict[str, Any], start: datetime, pause: bool = False, bis: float | None = None) -> None:
+        trotz, schluss = self._trotz(a) and not bis, dt_util.as_local(dt_util.utc_from_timestamp(bis)) if bis else None
         try:
             await self._merken()
             await self._helfer(LAEUFT, True)
-            if self._trotz(a) or pause:
-                await self._helfer(PAUSE, self._trotz(a))
+            if trotz or pause:
+                await self._helfer(PAUSE, trotz)
             if a["schritte"][0]["typ"] != "aus":
                 try:
                     await self._sicher_an()
                 except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
                     _LOGGER.warning("Ablauf „%s“: Der Lichtvorhang geht nicht an. %s", a["name"], err or type(err).__name__)
-                    await self._halt(f"„{a['name']}“ konnte nicht starten, weil der Lichtvorhang nicht angeht.")
+                    await self._halt(f"„{a['name']}“ konnte nicht starten, weil der Lichtvorhang nicht angeht.", "fehler")
                     return
             fehler, davor = 0, ""
             for x in self.stuecke(a, start):
                 s = a["schritte"][x.schritt]
+                if schluss and max(x.ab, _plus(dt_util.now(), self._vorlauf)) >= schluss:
+                    await self._warten(schluss, 0)  # käme erst nach dem Ende an
+                    break
                 if x.bis != x.ab and _sek_bis(dt_util.now(), x.bis) <= (0 if x.live else self._vorlauf):
                     davor = s["typ"]
                     continue  # schon vorbei oder zu kurz zum Senden
@@ -466,21 +521,20 @@ class Ablaeufe:
                     self._meldung = f"Schritt {x.schritt + 1} kam nicht am Vorhang an."
                     if fehler >= 5:
                         break
-                bis = x.bis
+                zuletzt = x.bis
                 if s.get("sek") == 0 or s["typ"] == "aus":  # bleibt stehen, der Ablauf ist fertig
-                    if s["typ"] != "aus" and self._trotz(a):
+                    if s["typ"] != "aus" and trotz:
                         await self._stehen_lassen()
                     break
             else:
                 if self._bis:
-                    await self._warten(bis, 0)
-            meldung = self._meldung
-            await self._halt(meldung)
+                    await self._warten(zuletzt, 0)
+            await self._halt(self._meldung, "fehler" if fehler else "fertig")
         except asyncio.CancelledError:
             raise
         except Exception:
             _LOGGER.exception("Ablauf „%s“ abgebrochen", a["name"])
-            await self._halt("Der Ablauf ist abgebrochen, der Grund steht im Protokoll von Home Assistant.")
+            await self._halt("Der Ablauf ist abgebrochen, der Grund steht im Protokoll von Home Assistant.", "fehler")
 
     @staticmethod
     async def _warten(bis: datetime, frueher: float) -> None:
@@ -553,6 +607,12 @@ class Ablaeufe:
         a = self._alle[self._lauf["id"]]
         return {"id": a["id"], "name": a["name"], "schritt": self._schritt, "bis": self._bis.isoformat() if self._bis else None}
 
+    def namen(self) -> list[dict[str, str]]:
+        return [{"id": a["id"], "name": a["name"]} for a in sorted(self._alle.values(), key=lambda a: a["name"].casefold())]
+
+    async def szenen(self) -> list[dict[str, Any]]:
+        return await self._szenen() if self._szenen else []
+
     async def befehl(self, d: Any, wer: str, name: str, alles: bool) -> dict[str, Any]:
         if not isinstance(d, dict):
             raise ValueError("Anfrage abgelehnt")
@@ -604,7 +664,7 @@ class Ablaeufe:
             "laeuft": self.laeuft(),
             "meldung": self._meldung,
             "effekte": [{"id": k, "titel": t} for k, (t, _) in pixel.EFFEKTE.items()],
-            "szenen": [{"id": s["id"], "name": s["name"]} for s in (await self._szenen() if self._szenen else [])],
+            "szenen": [{"id": s["id"], "name": s["name"]} for s in await self.szenen()],
             "designs": [{"id": e["nr"], "name": e["name"]} for e in (await self.designs.liste()).values()],
             "entwuerfe": await self.entwuerfe.namen(),
             "ablaeufe": [

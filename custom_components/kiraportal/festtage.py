@@ -15,7 +15,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 import voluptuous as vol
 
+from .ablaeufe import Ablaeufe
 from .designs import Designs
+from .entwuerfe import Entwuerfe
 
 SENSOR = "sensor.lichtvorhang_events"  # Attribut „liste“: jedes Event mit Einstellungen und berechneten Tagen
 _HELFER = "lichtvorhang_ev_"  # input_boolean für an/aus, input_text für die Einstellungen
@@ -100,8 +102,8 @@ def bloecke(woche: Any) -> dict[str, list[dict[str, str]]]:
 
 
 class Festtage:
-    def __init__(self, hass: HomeAssistant, designs: Designs) -> None:
-        self.hass, self.designs = hass, designs
+    def __init__(self, hass: HomeAssistant, designs: Designs, entwuerfe: Entwuerfe, ablaeufe: Ablaeufe) -> None:
+        self.hass, self.designs, self.entwuerfe, self.ablaeufe = hass, designs, entwuerfe, ablaeufe
 
     # ----- Events
     def _liste(self) -> list[dict[str, Any]]:
@@ -115,13 +117,24 @@ class Festtage:
             and all(self.hass.states.get(f"{art}.{_HELFER}{e['id']}") for art in ("input_boolean", "input_text"))
         ]
 
+    async def _inhalte(self, e: dict[str, Any]) -> set[str]:
+        """Was ein Event zeigen darf: Design „0270“, eigenes Bild „e…“, Ablauf „a…“, große Szene „s…“. Farben „f…“ prüft das Muster."""
+        szenen = await self.ablaeufe.szenen()
+        return {
+            *(await self.designs.liste()),
+            *("e" + x["id"] for x in await self.entwuerfe.namen()),
+            *("s" + x["id"] for x in szenen if not re.search(r"[,|]", x["id"])),
+            # Der Countdown an Silvester darf keinem Ablauf in die Quere kommen
+            *("a" + x["id"] for x in self.ablaeufe.namen() if e["art"] != "ablauf"),
+        }
+
     async def _text(self, e: dict[str, Any], d: dict[str, Any]) -> str:
         """Alle Einstellungen in einem Text: ignorieren|von|bis|Wechsel|Bilder|Gruß|MM-TT MM-TT|Name"""
         if not isinstance(d.get("immer"), bool):
             raise ValueError("Anfrage abgelehnt")
         immer, tage, name = d["immer"], "", ""
         if e["art"] == "ablauf":  # Silvester hat feste Zeiten
-            d = e
+            d = {**e, "wechsel": d.get("wechsel"), "bilder": d.get("bilder")}
         von, bis = (d.get("von"), d.get("bis")) if _uhr(d.get("von")) and _uhr(d.get("bis")) else (None, None)
         if e["art"] != "ablauf" and immer:
 
@@ -133,13 +146,15 @@ class Festtage:
         wechsel, bilder = d.get("wechsel"), d.get("bilder")
         if wechsel not in _WECHSEL or isinstance(wechsel, bool) or not isinstance(bilder, list):
             raise ValueError("Anfrage abgelehnt")
-        bekannt = {*e["bilder"], *(await self.designs.liste())}
-        if not all(isinstance(n, str) and n in bekannt for n in bilder):
-            raise ValueError("Eines der Bilder gibt es nicht mehr.")
+        bekannt = {*e["bilder"], *(await self._inhalte(e))}
+        if not all(isinstance(n, str) and (n in bekannt or re.fullmatch(r"f[0-9a-f]{6}", n)) for n in bilder):
+            raise ValueError("Einen der Inhalte gibt es nicht mehr.")
+        if e["art"] == "ablauf" and any(re.fullmatch(r"a[0-9a-f]{12}", n) for n in bilder):
+            raise ValueError("An Silvester geht kein Ablauf, damit der Countdown sicher kommt.")
         if not bilder:
-            raise ValueError("Bitte mindestens ein Bild auswählen.")
+            raise ValueError("Bitte mindestens einen Inhalt auswählen.")
         if len(bilder) > _BILDER:
-            raise ValueError(f"Höchstens {_BILDER} Bilder je Event.")
+            raise ValueError(f"Höchstens {_BILDER} Inhalte je Event.")
         if e["eigen"]:
             name = re.sub(r"[|\s]+", " ", str(d.get("name") or "")).strip()[:30]
             if beginn := _tag(d.get("beginn")):
@@ -147,7 +162,7 @@ class Festtage:
                 tage = f"{beginn} {ende}"
         text = "|".join([str(int(immer)), von or e["von"], bis or e["bis"], str(wechsel), ",".join(dict.fromkeys(bilder)), gruss(d.get("gruss")), tage, name])
         if len(text) > _LAENGE:
-            raise ValueError("Das sind zu viele Bilder. Bitte ein paar herausnehmen.")
+            raise ValueError("Das sind zu viele Inhalte. Bitte ein paar herausnehmen.")
         return text
 
     # ----- Zeitplan
@@ -176,7 +191,7 @@ class Festtage:
 
     # ----- Befehle
     def stand(self) -> dict[str, Any]:
-        return {"events": self._liste(), "plan": self._plan()}
+        return {"events": self._liste(), "plan": self._plan(), "ablaeufe": self.ablaeufe.namen()}
 
     async def _dienst(self, name: str, **daten: Any) -> None:
         try:

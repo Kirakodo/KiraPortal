@@ -9,9 +9,11 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import async_mock_service
+from pytest_homeassistant_custom_component.common import async_capture_events, async_fire_time_changed, async_mock_service
+import voluptuous as vol
 
 from custom_components.kiraportal import ablaeufe as mod, pixel
 from custom_components.kiraportal.ablaeufe import fuellen, termine
@@ -320,3 +322,92 @@ async def test_vorhang_muss_an_sein(hass, portal, offen, web) -> None:
     await _geplant(web, p, True)
     await _bis(lambda: bilder)
     assert len(rufe) == 2
+
+
+async def test_dienste(hass, portal, offen, web) -> None:
+    """Eigene Automationen starten Abläufe mit festem Ende. Das letzte Bild bleibt stehen, der Zeitplan spielt keine Rolle."""
+    hass.states.async_set("light.lichtvorhang", "on")
+    bilder, wege, p = async_mock_service(hass, "script", "lichtvorhang_entwurf"), _pause(hass), portal.ablaeufe
+    aus = async_mock_service(hass, "light", "turn_off")
+    ende = async_capture_events(hass, mod.BEENDET)
+    hass.states.async_set(mod.ZEITPLAN, "on")
+    p._vorlauf = 0
+    ids = [
+        (await web.ruf("ablaeufe", {"aktion": "speichern", "ablauf": _ablauf({**TEXT, "sek": 3600}, AUS, wiederholen=w)}))[1]["id"] for w in (True, False)
+    ]
+    i, j = ids
+
+    async def starten(ablauf: str, **mehr) -> None:
+        await hass.services.async_call("kiraportal", "ablauf_starten", {"ablauf": ablauf, **mehr}, blocking=True)
+
+    def beendet() -> list:
+        out = [(e.data["ablauf"], e.data["grund"]) for e in ende]
+        ende.clear()
+        return out
+
+    for falsch in ({"ablauf": "0" * 12}, {"ablauf": i, "bis": 5}):
+        with pytest.raises(HomeAssistantError):
+            await starten(**falsch)
+    with pytest.raises(vol.Invalid):
+        await starten("../x")
+
+    # Mit Ende: auch bei „Zeitplan ignorieren“ keine Pause, der Zeitplan beendet ihn nicht, ein Neustart auch nicht
+    p._alle[i]["plan"] = {**PLAN, "trotz": True}
+    bis = dt_util.utcnow().timestamp() + 600
+    await starten(i, bis=bis)
+    await _bis(lambda: bilder and not p._sendet)
+    assert hass.states.is_state(mod.LAEUFT, "on")
+    hass.states.async_set(mod.ZEITPLAN, "off")
+    await hass.async_block_till_done()
+    await p.stoppen()
+    assert not hass.services.has_service("kiraportal", "ablauf_starten")
+    p._lauf, p._alle = None, {}
+    await p.starten(portal.vorhang.grosse_szenen)
+    assert (p.laeuft()["id"], p._lauf["bis"]) == (i, bis)
+    await starten(i, bis=bis)  # derselbe nochmal ist kein Ende
+    assert beendet() == []
+    async_fire_time_changed(hass, dt_util.utc_from_timestamp(bis + 1))
+    await _bis(lambda: ende)
+    assert beendet() == [(i, "fertig")]
+    assert p.laeuft() is None and hass.states.is_state(mod.LAEUFT, "off")
+    assert wege == [] and not aus
+
+    # Während Home Assistant aus war, ist das Ende vorbeigegangen
+    await starten(i, bis=bis)
+    await p.stoppen()
+    p._lauf["bis"] = 5
+    await p._merken()
+    p._lauf, p._alle = None, {}
+    await p.starten(portal.vorhang.grosse_szenen)
+    await _bis(lambda: ende)
+    assert beendet() == [(i, "fertig")] and p.laeuft() is None
+
+    # Kurz vor dem Ende kommt nichts Neues mehr
+    bilder.clear()
+    p._vorlauf = 30
+    await starten(j, bis=dt_util.utcnow().timestamp() + 0.2)
+    await _bis(lambda: ende)
+    assert beendet() == [(j, "fertig")] and not bilder
+    p._vorlauf = 0
+
+    # Abgelöst, vom Dienst, von Hand und durch Bedienen beendet
+    await starten(i)
+    await web.ruf("ablaeufe", {"aktion": "starten", "id": j})
+    assert beendet() == [(i, "fremd")]
+    await hass.services.async_call("kiraportal", "ablauf_stoppen", blocking=True)
+    await hass.async_block_till_done()
+    assert beendet() == [(j, "fertig")]
+    await starten(j)
+    await web.ruf("ablaeufe", {"aktion": "stoppen"})
+    await hass.async_block_till_done()
+    assert beendet() == [(j, "fremd")]
+    await starten(j)
+    await _bis(lambda: hass.states.is_state(mod.LAEUFT, "on") and not p._sendet)
+    p._ruhe, p._sendet = 0, False
+    hass.states.async_set("light.lichtvorhang", "off")
+    await _bis(lambda: ende)
+    assert beendet() == [(j, "fremd")]
+    with patch.object(p, "_sicher_an", side_effect=HomeAssistantError):
+        await starten(j)
+        await _bis(lambda: ende)
+    assert beendet() == [(j, "fehler")]

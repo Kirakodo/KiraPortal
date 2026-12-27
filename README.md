@@ -68,7 +68,7 @@ Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge z
 
 ### Events und Zeitplan
 
-Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst passende Bilder zeigt. Jedes Event lässt sich ein- und ausschalten. Unter **Einstellen** stehen Bilder, Bildwechsel, Gruß, „Zeitplan ignorieren“ und bei eigenen Events Name und Tage. Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`.
+Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst etwas Passendes zeigt: Designs, eigene Bilder, große Szenen, Abläufe und Farben, auch gemischt. Jedes Event lässt sich ein- und ausschalten. Unter **Einstellen** stehen Inhalte, Wechsel, Gruß, „Zeitplan ignorieren“ und bei eigenen Events Name und Tage. Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`.
 
 Der **Zeitplan** `schedule.govee_vorhang_zeitplan` steht im selben Reiter. Dort lassen sich die Zeiten je Wochentag ändern und die Automation `automation.goovee_lichtvorhang` ein- und ausschalten.
 
@@ -106,6 +106,8 @@ Gibt es `input_boolean.lichtvorhang_ablauf_laeuft`, ist er an, solange irgendein
 ```yaml
 type: custom:kiraportal-ablaeufe
 ```
+
+Für eigene Automationen gibt es zwei Dienste. `kiraportal.ablauf_starten` nimmt die Nummer des Ablaufs im Feld `ablauf` und kehrt sofort zurück. Mit `bis` (Unixzeit) endet der Ablauf spätestens dann, auch wenn er sich wiederholt, das letzte Bild bleibt stehen. Er läuft dann auch gegen den Zeitplan, ohne die Pause zu setzen. `kiraportal.ablauf_stoppen` beendet den laufenden Ablauf. Am Ende kommt immer das Ereignis `kiraportal_ablauf_beendet` mit `ablauf` und `grund`: `fertig`, `fremd` (Vorhang anders benutzt, von Hand beendet oder von einem anderen Ablauf abgelöst) oder `fehler`.
 
 Der Countdown zeigt je Minute ein stehendes Bild. Die letzten 60 Sekunden zählt er live über eine offene Bluetooth-Verbindung, immer nach der Uhr: Reißt die Verbindung kurz ab, fehlen einzelne Zahlen, danach stimmt die Anzeige wieder. Zur Null steht sofort das Ergebnis da, wenige Sekunden später mit Feuerwerk. Dafür muss das [Senden per Bluetooth](#senden-per-bluetooth) eingerichtet sein.
 
@@ -336,6 +338,11 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.29.0
+
+- **Events** können außer Designs auch eigene Bilder, große Szenen, Abläufe und Farben zeigen, gemischt und in deiner Reihenfolge. Silvester lässt sich vor dem Countdown ebenso füllen, dort ohne Abläufe
+- Dienste `kiraportal.ablauf_starten` und `kiraportal.ablauf_stoppen`, Ereignis `kiraportal_ablauf_beendet`
 
 ### 0.28.0
 

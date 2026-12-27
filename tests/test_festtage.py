@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from homeassistant.setup import async_setup_component
 import pytest
@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from custom_components.kiraportal import festtage as mod
 from custom_components.kiraportal.festtage import abende, bloecke, gruss
 
+ABLAUF, BILD = "0123456789ab", "ba9876543210"
 EV = {
     "id": "ostern", "name": "Ostern", "icon": "mdi:egg", "art": "bilder", "eigen": False, "an": True, "immer": False, "von": "15:00", "bis": "23:00",
     "wechsel": 30, "bilder": ["0191", "0203"], "gruss": "FROHE OSTERN", "beginn": "2027-03-26", "ende": "2027-03-29", "tag": "2026-12-27", "jetzt": False,
@@ -31,18 +32,26 @@ async def seite(hass, portal, mama, web):
         yield web
 
 
-async def test_events(hass, seite) -> None:
+async def test_events(hass, portal, seite) -> None:
+    portal.ablaeufe._alle[ABLAUF] = {"id": ABLAUF, "name": "Party"}
+    portal.entwuerfe._liste = {BILD: {"id": BILD, "name": "Hase", "zeit": 1}}
+    szenen = [{"id": "Nacht\xa0am See", "name": "Nacht"}, {"id": "A,B", "name": "Komma"}]
+    portal.ablaeufe._szenen = AsyncMock(return_value=szenen)
     texte = async_mock_service(hass, "input_text", "set_value")
     aus = async_mock_service(hass, "input_boolean", "turn_off")
     d = (await seite.ruf("events"))[1]
     assert [e["id"] for e in d["events"]] == ["ostern", "silvester", "eigen1"]
     assert d["plan"] is None
+    assert d["ablaeufe"] == [{"id": ABLAUF, "name": "Party"}]
     neu = {"aktion": "speichern", **EV}
     for befehl, soll in (
         ({**neu, "name": "Anders", "gruss": "schöne Eier!"}, "0|15:00|23:00|30|0191,0203|SCHOENE EIER||"),
         ({**neu, "immer": True, "von": "22:00", "bis": "04:00", "wechsel": 0, "bilder": ["0203"], "gruss": ""}, "1|22:00|04:00|0|0203|||"),
         ({**neu, "von": "", "bis": ""}, "0|15:00|23:00|30|0191,0203|FROHE OSTERN||"),
-        ({**neu, "id": "silvester", "immer": False, "bilder": [], "von": "x"}, "0|23:00|01:30|30|0270|||"),
+        ({**neu, "id": "silvester", "immer": False, "bilder": ["f00ff00", "0270"], "wechsel": 10, "von": "x", "gruss": "HI"},
+         "0|23:00|01:30|10|f00ff00,0270|||"),
+        ({**neu, "bilder": ["f0a1b2c", "a" + ABLAUF, "e" + BILD, "sNacht\xa0am See", "0203"]},
+         f"0|15:00|23:00|30|f0a1b2c,a{ABLAUF},e{BILD},sNacht\xa0am See,0203|FROHE OSTERN||"),
         ({**neu, "id": "eigen1", "name": " Oma | Opa ", "gruss": "", "beginn": "2027-02-03", "ende": ""}, "0|15:00|23:00|30|0191,0203||02-03 02-03|Oma Opa"),
         ({**neu, "id": "eigen1", "name": "Urlaub", "gruss": "",
           "beginn": "2027-12-30", "ende": "2028-01-02"}, "0|15:00|23:00|30|0191,0203||12-30 01-02|Urlaub"),
@@ -56,7 +65,9 @@ async def test_events(hass, seite) -> None:
     texte.clear()
     for falsch in (
         {**neu, "id": "ohnehelfer"}, {**neu, "id": "../x"}, {**neu, "id": None}, {**neu, "immer": 1}, {**neu, "immer": True, "bis": "05:00", "von": "22:00"},
-        {**neu, "immer": True, "von": ""}, {**neu, "wechsel": 7}, {**neu, "bilder": []}, {**neu, "bilder": ["9999"]}, {**neu, "bilder": [["0191"]]},
+        {**neu, "immer": True, "von": ""}, {**neu, "wechsel": 7}, {**neu, "bilder": []}, {**neu, "bilder": ["9999"]}, {**neu, "bilder": ["fGG0000"]},
+        {**neu, "bilder": ["a000000000000"]}, {**neu, "bilder": ["sA,B"]},
+        {**neu, "id": "silvester", "bilder": ["a" + ABLAUF]}, {**neu, "id": "silvester", "bilder": []},  {**neu, "bilder": [["0191"]]},
         {**neu, "gruss": "A B C D E"}, {**neu, "id": "eigen1", "beginn": "2027-02-31"}, {"aktion": "schalten", "id": "ostern", "an": 1}, {"aktion": "x"}, [],
         {"aktion": "plan_schalten", "an": True}, {"aktion": "plan", "woche": [None] * 7},
     ):  # fmt: skip
@@ -91,7 +102,7 @@ async def test_zeitplan(hass, hass_storage, seite) -> None:
     d = (await seite.ruf("events", {"aktion": "plan", "woche": woche}))
     assert d[0] == 200, d
     assert d[1]["plan"]["woche"] == woche
-    speicher, x = mod.Festtage(hass, None)._sammlung()
+    speicher, x = mod.Festtage(hass, None, None, None)._sammlung()
     assert (x["name"], x["icon"]) == ("Govee Vorhang Zeitplan", "mdi:curtains")
     assert len(speicher.async_items()) == 2
     for falsch in (

@@ -129,7 +129,7 @@ class Portal:
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
-        self.festtage = Festtage(hass, self.designs)
+        self.festtage = Festtage(hass, self.designs, self.entwuerfe, self.ablaeufe)
         self.ha_apps = HaApps(hass)
         self.produktdaten = Produktdaten(hass, self.ha_apps)
         self.bestand = Bestand(self.ha_apps, self.produktdaten)
