@@ -57,6 +57,10 @@ _DATEIEN = {
     "/designs.js": ("designs.js", "text/javascript"),
     "/portal.css": ("portal.css", "text/css"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
+    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+    "/app-192.png": ("app-192.png", "image/png"),
+    "/app-512.png": ("app-512.png", "image/png"),
+    "/app-maske.png": ("app-maske.png", "image/png"),
     "/leaflet/leaflet.js": ("leaflet/leaflet.js", "text/javascript"),
     "/leaflet/leaflet.css": ("leaflet/leaflet.css", "text/css"),
 }
@@ -69,7 +73,7 @@ _HOOK = "/hook/"
 _ENTWURF_MAX = 200_000  # Bytes, ein Entwurf mit allen Bildern
 
 _KOPF = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; "
     "img-src 'self' data: https://tile.openstreetmap.org; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "Permissions-Policy": "geolocation=(), camera=(self), microphone=()",
     "Referrer-Policy": "strict-origin-when-cross-origin",

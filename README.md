@@ -282,6 +282,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 
 ## Changelog
 
+### 0.20.1
+
+- Neues Logo: Haus mit leuchtender Tür im Ring, passend zu ThinkKira und Jarvis
+- Das Portal hat auf dem Startbildschirm des Handys ein eigenes dunkles Symbol und öffnet sich wie eine App
+
 ### 0.20.0
 
 - Die Liste „Einkaufszettel“ in Google Tasks und die Einkaufsliste in Grocy bleiben in beide Richtungen gleich
