@@ -38,6 +38,7 @@ FACTS = (  # Was in einer der kleinen Listen steht, ist dort besser eingeordnet,
     ("Open Food Facts", "openfoodfacts", "", 1_000_000),
 )
 SPALTEN_ROH = ("code", "product_name", "brands|brands_en", "quantity", "categories|categories_en", "categories_tags")
+HOECHSTENS = 12_000_000
 NUDGER = "https://data.nudger.fr/"
 KEINE_MARKE = {
     "OEM", "MANOMANO FR", "MARQUE AUCUNE", "UNIVERSAL", "GENERIC", "GENERIQUE", "GÉNÉRIQUE", "SANS MARQUE", "NO NAME", "AUCUNE", "NONAME", "UNBRANDED",
@@ -93,13 +94,15 @@ def marke_schoen(marke: str) -> str:
 def waren(datei: IO[str], rang: int, ordner: str) -> int:
     """Zweimal durch: erst zählen, wie viele Produkte eine Marke unter derselben Herstellernummer hat, dann auswählen.
 
-    Ein Hersteller hat viele Strichcodes mit gleichem Anfang. Erfundene verteilen sich über alle Nummern.
+    Ein Hersteller hat viele Strichcodes mit gleichem Anfang. Erfundene verteilen sich über alle Nummern, deshalb muss ein
+    guter Teil der Produkte einer Marke denselben Anfang haben.
     """
     paare: Counter[int] = Counter()
+    marken: Counter[str] = Counter()
     n = 0
     with tempfile.TemporaryFile("w+", encoding="utf-8", dir=ordner) as zwischen:
         for z in nudger("gtin-open-data.zip", ordner):
-            marke = z["brand"].strip()
+            marke = sauber(z["brand"], LAENGE["marke"])
             if not marke or marke.upper() in KEINE_MARKE or not z["name"]:
                 continue
             code = ean(z["gtin"])
@@ -107,17 +110,18 @@ def waren(datei: IO[str], rang: int, ordner: str) -> int:
                 continue
             paar = hash((code[:7], marke.casefold())) & 0xFFFFFFFFFFFF
             paare[paar] += 1
+            marken[marke.casefold()] += 1
             angebote = int(z["offers_count"] or 0)
-            if deutsch(code) or angebote >= 2:
+            if angebote >= (1 if deutsch(code) else 2):
                 name = sauber(z["name"], LAENGE["name"])
-                zwischen.write(f"{code}\t{paar}\t{angebote}\t{sauber(marke_schoen(marke), LAENGE['marke'])}\t{name[:1].upper()}{name[1:]}\n")
+                zwischen.write(f"{code}\t{paar}\t{angebote}\t{marke_schoen(marke)}\t{name[:1].upper()}{name[1:]}\n")
         zwischen.seek(0)
         stufen: Counter[str] = Counter()
         for zeile in zwischen:
             code, paar_, angebote_, marke, name = zeile.rstrip("\n").split("\t")
             gleiche, angebote = paare[int(paar_)], int(angebote_)
             # echt: genug Geschwister, oder mehrere Läden verkaufen denselben Strichcode
-            echt = gleiche >= (5 if deutsch(code) else 10) if angebote < 3 else gleiche >= 2
+            echt = gleiche >= (max(5, marken[marke.casefold()] / 100) if angebote < 3 else 2)
             stufen[f"{'DACH' if deutsch(code) else 'Welt'} {min(angebote, 3)}+ {'echt' if echt else 'weg'}"] += 1
             if echt and len(name) > 2:
                 schreiben(datei, rang, dict.fromkeys(SPALTEN, "") | {"ean": code, "name": name, "marke": marke, "herkunft": "Nudger"})
@@ -181,6 +185,8 @@ def main() -> None:
     print(json.dumps(stand), f"{(ziel / 'produkte.tsv.gz').stat().st_size / 1e6:.0f} MB, ausgepackt {laenge / 1e6:.0f} MB, {time.monotonic() - start:.0f} s")
     for c in zaehler.values():
         print(c.most_common())
+    if anzahl > HOECHSTENS:
+        sys.exit("Das sind zu viele für einen kleinen Home-Assistant-Server, die alte Liste bleibt.")
     for g, namen in sorted(proben.items()):
         print(g, "::", " | ".join(namen[:: len(namen) // 25 + 1]))
 
