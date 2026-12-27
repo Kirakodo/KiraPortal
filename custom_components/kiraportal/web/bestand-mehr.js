@@ -211,8 +211,33 @@
   }
 
   // ----- Scannen
-  const MODI = [["frei", "Nachsehen"], ["dazu", "Einkauf"], ["inventur", "Inventur"], ["nehmen", "Verbrauchen"], ["oeffnen", "Öffnen"], ["umlagern", "Umlagern"], ["einkaufen", "Einkaufsliste"]];
-  const ERKLAERT = { dazu: "Scanne den Einkauf nacheinander ab. Jeder Scan legt eine Packung in den Bestand, drei gleiche also dreimal scannen.", inventur: "Scanne alles, was da ist, oder tippe die Menge ein. In den Bestand kommt es erst, wenn du die Inventur abschließt." };
+  // Nach Zweck sortiert: [Überschrift, Farbe, [Modus, Titel, wofür, Zeichen]]
+  const ZWECKE = [
+    ["Kommt dazu", "rein", ["dazu", "Einkauf einräumen", "Neu Gekauftes in den Bestand legen", "M3 4h2l2.4 11h10l2.1-8H5.7M9 20h.01M16 20h.01"]],
+    ["Kommt weg", "raus", ["nehmen", "Verbrauchen", "Aufgegessen oder leer, aus dem Bestand nehmen", "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M8 12h8"], ["oeffnen", "Packung anbrechen", "Bleibt im Bestand, gilt aber als geöffnet", "M4 10v10h16V10zM4 10L2 5M20 10l2-5"]],
+    ["Nachschauen und zählen", "schau", ["frei", "Produkt nachsehen", "Wie viel ist da, wo liegt es, wie lange hält es", "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16 16l5 5"], ["inventur", "Inventur", "Alles zählen und den Bestand berichtigen", "M6 5h12v16H6zM9 3h6v4H9zM9 14l2 2l4-4"]],
+    ["Sonstiges", "rest", ["umlagern", "Umlagern", "An einen anderen Ort legen, etwa ins Gefrierfach", "M4 8h15l-4-4M20 16H5l4 4"], ["einkaufen", "Auf die Einkaufsliste", "Fast leer? Zum Nachkaufen aufschreiben", "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"]],
+  ];
+  const MODI = Object.fromEntries(ZWECKE.flatMap(([, farbe, ...m]) => m.map(([id, titel, , bild]) => [id, { titel, farbe, bild }])));
+  // Was ein Scan bewirkt: wenn er sofort bucht, und wenn vorher gefragt wird
+  const ERKLAERT = {
+    frei: ["", "Scanne ein Produkt. Du siehst, was davon da ist, und kannst es dann buchen. Durch das Scannen allein ändert sich nichts."],
+    dazu: ["Jeder Scan legt 1 Packung in den Bestand. Drei gleiche also dreimal scannen.", "Nach jedem Scan gibst du Menge, Haltbarkeit und Preis an. Erst dann kommt es in den Bestand."],
+    nehmen: ["Jeder Scan nimmt 1 aus dem Bestand.", "Nach jedem Scan gibst du an, wie viel verbraucht ist."],
+    oeffnen: ["Jeder Scan markiert 1 Packung als geöffnet.", "Nach jedem Scan gibst du an, wie viel geöffnet ist."],
+    einkaufen: ["Jeder Scan schreibt das Produkt auf die Einkaufsliste.", "Nach jedem Scan gibst du an, wie viel auf die Einkaufsliste soll."],
+    umlagern: ["", "Nach jedem Scan gibst du an, wie viel wohin kommt."],
+    inventur: ["", "Scanne alles, was da ist, drei gleiche also dreimal. Der Bestand ändert sich erst, wenn du unten die Inventur abschließt."],
+  };
+  function zeichen(bild, farbe) {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("aria-hidden", "true");
+    s.setAttribute("class", "zeichen " + farbe);
+    p.setAttribute("d", bild);
+    s.append(p);
+    return s;
+  }
   const merken = { lesen: (n, sonst) => { try { return localStorage.getItem("kira-scan-" + n) ?? sonst; } catch { return sonst; } }, setzen: (n, w) => { try { localStorage.setItem("kira-scan-" + n, w); } catch { /* dann eben nicht */ } } };
   const rund = (n) => Math.round(n * 1000) / 1000;
   /** Die laufende Inventur bleibt gespeichert, falls die Seite zwischendurch zugeht. */
@@ -224,30 +249,38 @@
     return { seit: Date.now(), ort: 0, posten: [], offen: [] };
   }
   function scannen(k, erster) {
-    let modus = erster ? "frei" : merken.lesen("modus", "frei"), sofort = merken.lesen("sofort", "1") === "1", laeuft = null, schlange = Promise.resolve(), abschluss = false;
-    if (!MODI.some(([m]) => m === modus)) modus = "frei";
+    let modus = "frei", waehlen = !erster, sofort = merken.lesen("sofort", "1") === "1", laeuft = null, schlange = Promise.resolve(), abschluss = false;
     let zaehlung = zaehlungLesen();
     const kauf = [], offen = []; // was in diesem Einkauf schon gebucht ist, und Strichcodes, die niemand kennt
     const video = el("video", { muted: true, playsInline: true, hidden: true }), hinweis = el("p", { className: "fehler", role: "alert", hidden: true });
     const code = el("input", { "data-code": "", placeholder: "Scannen oder Nummer eintippen", "aria-label": "Strichcode", autocomplete: "off", inputMode: "numeric", maxLength: 80 });
-    const oben = el("div"), erklaerung = el("p", { className: "leise" }), ergebnis = el("div", { className: "ergebnis" }), zuletzt = el("ul", { className: "zuletzt" }), reihe = el("div", { className: "ergebnis" });
-    const jetzt = el("input", { type: "checkbox", checked: sofort, onchange: () => { sofort = jetzt.checked; merken.setzen("sofort", sofort ? "1" : "0"); modi(); } }), schalter = el("label", { className: "ja" }, jetzt, "Beim Scannen sofort buchen");
+    const oben = el("div"), erklaerung = el("p", { className: "bewirkt" }), ergebnis = el("div", { className: "ergebnis" }), zuletzt = el("ul", { className: "zuletzt" }), reihe = el("div", { className: "ergebnis" });
+    const jetzt = el("input", { type: "checkbox", checked: sofort, onchange: () => { sofort = jetzt.checked; merken.setzen("sofort", sofort ? "1" : "0"); modi(); } }), schalter = el("label", { className: "ja" }, jetzt, "Sofort buchen, ohne Nachfrage");
     const bis = el("input", { type: "date" }), bisFeld = el("label", {}, "Haltbar bis, nur für den nächsten Scan (freiwillig)", bis);
     const knopf = haupt("Kamera", () => kameraAn());
-    const blatt = el("dialog", { className: "blatt", "aria-label": "Scannen" }, el("div", { className: "kopf" }, el("h2", { textContent: "Scannen" }), leicht("Schließen", () => blatt.close())),
-      oben, erklaerung, schalter, el("form", { className: "zettel", onsubmit: (e) => { e.preventDefault(); const c = code.value.trim(); code.value = ""; if (c) gelesen(c); } }, code, knopf), bisFeld, video, hinweis, ergebnis, reihe, zuletzt);
+    const titel = el("h2"), eingabe = el("form", { className: "zettel", onsubmit: (e) => { e.preventDefault(); const c = code.value.trim(); code.value = ""; if (c) gelesen(c); } }, code, knopf);
+    const blatt = el("dialog", { className: "blatt", "aria-label": "Scannen" }, el("div", { className: "kopf" }, titel, leicht("Schließen", () => blatt.close())),
+      oben, erklaerung, eingabe, schalter, bisFeld, video, hinweis, ergebnis, reihe, zuletzt);
     blatt.addEventListener("close", () => { laeuft?.stopp(); blatt.remove(); k.blatt = null; });
     const warnen = (t) => { hinweis.textContent = t || ""; hinweis.hidden = !t; };
     const bucht = () => sofort && ["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus);
     /** Dann geht es nach jedem Scan gleich mit dem nächsten weiter. */
     const amStueck = () => bucht() || modus === "inventur";
+    const tippen = () => { if (matchMedia("(pointer: fine)").matches) code.focus(); }; // am Handy ginge sonst die Tastatur auf
+    function nehmenWir(m) { modus = m; waehlen = false; modi(); tippen(); }
+    /** Erst die Frage, was passieren soll, dann das Scannen. */
     function modi() {
-      oben.replaceChildren(chips(MODI, modus, (m) => { modus = m; abschluss = false; merken.setzen("modus", m); ergebnis.replaceChildren(); warnen(""); modi(); }));
-      schalter.hidden = !["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus);
-      bisFeld.hidden = modus !== "dazu" || !sofort;
-      erklaerung.textContent = ERKLAERT[modus] || "";
-      erklaerung.hidden = !ERKLAERT[modus];
-      reiheMalen();
+      const m = MODI[modus], fragt = ["nehmen", "dazu", "oeffnen", "einkaufen"].includes(modus);
+      titel.replaceChildren(...(waehlen ? ["Was möchtest du tun?"] : [zeichen(m.bild, m.farbe), m.titel]));
+      oben.replaceChildren(...(waehlen ? [...ZWECKE.map(([zweck, farbe, ...liste]) => el("section", { className: "zweck" }, el("h3", { textContent: zweck }), el("div", { className: "karten" }, ...liste.map(([id, name, wofuer, bild]) =>
+        el("button", { type: "button", className: "karte", onclick: () => nehmenWir(id) }, zeichen(bild, farbe), el("span", {}, el("b", { textContent: name }), el("small", { textContent: id === "inventur" && zaehlung.posten.length ? `Läuft noch: ${zaehlung.posten.length} gezählt, weitermachen` : wofuer }))))))),
+      el("p", { className: "leise", textContent: "Mit einem Handscanner kannst du auch gleich scannen, dann siehst du das Produkt." })]
+        : [leicht("‹ Etwas anderes tun", () => { laeuft?.stopp(); waehlen = true; abschluss = false; ergebnis.replaceChildren(); zuletzt.replaceChildren(); warnen(""); modi(); })]));
+      schalter.hidden = waehlen || !fragt;
+      eingabe.hidden = erklaerung.hidden = waehlen;
+      bisFeld.hidden = waehlen || modus !== "dazu" || !sofort;
+      erklaerung.textContent = ERKLAERT[modus][fragt && sofort ? 0 : 1];
+      if (waehlen) reihe.replaceChildren(); else reiheMalen();
     }
     async function kameraAn() {
       warnen("");
@@ -377,6 +410,7 @@
     }
     async function auswerten(c, gesucht) {
       if (!blatt.isConnected) return;
+      if (waehlen) nehmenWir("frei");
       warnen("");
       const [p, menge] = finden(k.daten().alle, c);
       if (!p) return !gesucht && k.daten().darf && /^\d{8,14}$/.test(c) ? nachschlagen(c) : fehlt(c);
@@ -454,7 +488,7 @@
     k.wurzel.append(blatt);
     k.blatt = { gelesen };
     blatt.showModal();
-    code.focus();
+    tippen();
     if (erster) gelesen(erster);
   }
 
@@ -650,7 +684,11 @@ summary { min-height: 44px; display: flex; align-items: center; cursor: pointer;
 .blatt { width: min(620px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 16px; color: var(--text); background: #0e141d; border: 1px solid var(--rand); border-radius: 16px; overflow-y: auto; } .blatt[open] { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; } .blatt::backdrop { background: rgba(0, 0, 0, .65); }
 .blatt h2 { font-size: 1.15rem; } .blatt video { width: 100%; max-height: 45dvh; object-fit: cover; background: #000; border-radius: 12px; }
 .treffer { padding: 14px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; } .treffer > h3 { font-size: 1.1rem; margin: 0; } .treffer > small { margin-top: -8px; color: var(--leise); } .zuletzt:empty { display: none; } .zuletzt li { padding: 10px 16px; color: var(--leise); } .zuletzt li:first-child { color: var(--tuerkis); }
-.leise { color: var(--leise); margin: 0; } input.kurz { flex: none; width: 84px; min-width: 0; padding: 0 10px; } .blatt .zeile .leicht { flex: none; min-width: 44px; }
+.leise { color: var(--leise); margin: 0; } .blatt h2 { display: flex; align-items: center; gap: 10px; }
+.zeichen { flex: none; width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .zeichen.rein { color: var(--tuerkis); } .zeichen.raus { color: #fbbf24; } .zeichen.schau { color: #7ab0ff; } .zeichen.rest { color: #c4b5fd; }
+.zweck { display: grid; gap: 8px; } .zweck + .zweck { margin-top: 16px; } .zweck h3 { color: var(--leise); } .zweck ~ .leise { margin-top: 16px; font-size: .9rem; }
+.karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; } .karte { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; text-align: left; white-space: normal; background: var(--panel); border: 1px solid var(--rand); border-radius: 12px; } .karte:hover { border-color: var(--blau); } .karte span { min-width: 0; } .karte b, .karte small { display: block; } .karte small { color: var(--leise); }
+.bewirkt { padding: 12px 14px; background: var(--panel); border-left: 3px solid var(--tuerkis); border-radius: 0 10px 10px 0; } input.kurz { flex: none; width: 84px; min-width: 0; padding: 0 10px; } .blatt .zeile .leicht { flex: none; min-width: 44px; }
 `;
   window.kiraBestandMehr = { STIL, tastatur, buchen, details, scannen, stamm, verlauf, rezepte, chips, sicher };
 })();
