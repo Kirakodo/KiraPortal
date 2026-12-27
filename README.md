@@ -75,6 +75,13 @@ Ein Ablauf zeigt mehrere Dinge nacheinander, zum Beispiel einen Countdown bis Mi
 
 Ein Ablauf startet auf Knopfdruck oder von selbst (einmal, an Wochentagen oder jedes Jahr). Er läuft in Home Assistant, Handy und PC können aus sein. Nach einem Neustart macht er an der richtigen Stelle weiter. Wer den Lichtvorhang anders bedient, beendet damit den Ablauf.
 
+Vor jedem Start schaltet KiraPortal den Vorhang ein. Gibt es `script.lichtvorhang_sicher_an`, übernimmt das Skript das Einschalten und Prüfen. Ist der Vorhang danach nicht an, startet der Ablauf nicht und sagt warum.
+
+**Zeitplan ignorieren** legt fest, was für einen Ablauf mit Startzeit gilt, wenn es `schedule.govee_vorhang_zeitplan` gibt:
+
+- **Nein** (Standard): Er startet nur, wenn der Vorhang laut Zeitplan an ist, und endet, wenn der Zeitplan ihn ausschaltet.
+- **Ja**: Er startet immer. Solange er läuft, ist `input_boolean.lichtvorhang_zeitplan_pause` an, damit deine Automation nichts ausschaltet. Bleibt das letzte Bild stehen, gilt die Pause, bis der Zeitplan den Vorhang das nächste Mal einschaltet oder du den Ablauf beendest.
+
 ```yaml
 type: custom:kiraportal-ablaeufe
 ```
@@ -281,6 +288,11 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
 ## Changelog
+
+### 0.21.0
+
+- Abläufe mit Startzeit: „Zeitplan ignorieren“ ja oder nein
+- Vor jedem Start wird geprüft, ob der Lichtvorhang wirklich an ist
 
 ### 0.20.1
 

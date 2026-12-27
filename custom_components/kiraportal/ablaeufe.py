@@ -19,9 +19,11 @@ import secrets
 import time
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -38,6 +40,9 @@ _LOGGER = logging.getLogger(__name__)
 SPEICHER = DOMAIN + "_ablaeufe"
 LICHT = "light.lichtvorhang"
 GROSS = "lichtvorhang_gross"
+ZEITPLAN = "schedule.govee_vorhang_zeitplan"  # wann der Vorhang an sein soll
+PAUSE = "input_boolean.lichtvorhang_zeitplan_pause"  # solange an, schaltet der Zeitplan nichts aus
+SICHER = "lichtvorhang_sicher_an"  # schaltet ein und wartet, bis der Vorhang wirklich an ist
 _FREMD = ("lichtvorhang_szene", "lichtvorhang_paar", "lichtvorhang_farbe", GROSS, DESIGN, ENTWURF)
 _HOECHSTENS, _SCHRITTE = 60, 30
 _ENDLOS = 366 * 86400
@@ -87,6 +92,7 @@ _PLAN = vol.Schema({
     vol.Required("datum"): vol.Any("", _tag),
     vol.Required("uhr"): _uhr,
     vol.Required("tage"): vol.All([vol.All(int, vol.Range(min=0, max=6))], vol.Length(max=7)),
+    vol.Optional("trotz", default=False): bool,  # auch starten und an bleiben, wenn der Zeitplan „aus“ sagt
 })
 _ABLAUF = vol.Schema({
     vol.Optional("id", default=""): vol.Any("", vol.All(str, vol.Match(r"^[0-9a-f]{12}\Z"))),
@@ -164,7 +170,7 @@ class Ablaeufe:
         self.hass, self.designs, self.entwuerfe = hass, designs, entwuerfe
         self._store: Store[dict[str, Any]] = Store(hass, 1, SPEICHER, atomic_writes=True)
         self._alle: dict[str, dict[str, Any]] = {}
-        self._lauf: dict[str, Any] | None = None  # {"id", "start"}
+        self._lauf: dict[str, Any] | None = None  # {"id", "start", "selbst", "pause"}
         self._schritt = 0
         self._bis: datetime | None = None
         self._meldung = ""
@@ -184,10 +190,21 @@ class Ablaeufe:
         self._vorlauf = d.get("vorlauf", _VORLAUF)
         self._weg = [
             async_track_state_change_event(self.hass, [LICHT, *("script." + s for s in _FREMD)], self._fremd),
+            async_track_state_change_event(self.hass, [ZEITPLAN], self._zeitplan),
             async_track_time_interval(self.hass, self._ticken, timedelta(seconds=_TAKT)),
         ]
-        if (lauf := d.get("lauf")) and lauf["id"] in self._alle:
-            self._los(lauf["id"], dt_util.as_local(datetime.fromisoformat(lauf["start"])))
+
+        async def weiter(_hass: HomeAssistant) -> None:  # erst dann gibt es Skripte und Helfer
+            if self._lauf:
+                return
+            if (lauf := d.get("lauf")) and (a := self._alle.get(lauf["id"])):
+                if not lauf.get("selbst") or self._trotz(a) or self._zeitplan_an(dt_util.now()):
+                    self._los(lauf["id"], dt_util.as_local(datetime.fromisoformat(lauf["start"])), bool(lauf.get("selbst")), True)
+                    return
+                await self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat.")
+            await self._pause(False)
+
+        self._weg.append(async_at_started(self.hass, weiter))
 
     async def stoppen(self) -> None:
         """Beim Beenden von Home Assistant. Ein laufender Ablauf bleibt vorgemerkt."""
@@ -202,6 +219,8 @@ class Ablaeufe:
         await self._store.async_save({"ablaeufe": list(self._alle.values()), "lauf": self._lauf, "vorlauf": self._vorlauf})
 
     async def _ticken(self, _jetzt: datetime) -> None:
+        if self.hass.state is not CoreState.running:
+            return
         jetzt = dt_util.now()
         for a in list(self._alle.values()):
             if not a["plan"]["an"]:
@@ -213,9 +232,56 @@ class Ablaeufe:
             if a["plan"]["art"] == "einmal":
                 a["plan"]["an"] = False
             ende = self._ende(a, letzter)
-            if ende > jetzt:  # sonst war Home Assistant die ganze Zeit aus
-                self._los(a["id"], letzter)
+            if ende <= jetzt:  # Home Assistant war die ganze Zeit aus
+                pass
+            elif self._trotz(a) or self._zeitplan_an(letzter):
+                self._los(a["id"], letzter, True)
+            else:
+                self._meldung = f"„{a['name']}“ ist um {letzter:%H:%M} Uhr nicht gestartet, weil der Vorhang laut Zeitplan aus sein soll."
             await self._merken()
+
+    # ----- Zeitplan des Vorhangs
+    @staticmethod
+    def _trotz(a: dict[str, Any]) -> bool:
+        return bool(a["plan"].get("trotz"))
+
+    def _zeitplan_an(self, wann: datetime) -> bool:
+        """Ob der Vorhang dann laut Zeitplan an ist. Gestartet wird kurz vorher, darum zählt auch der nächste Wechsel."""
+        z = self.hass.states.get(ZEITPLAN)
+        if z is None or z.state not in (STATE_ON, STATE_OFF):
+            return True
+        wechsel = z.attributes.get("next_event")
+        if isinstance(wechsel, str):
+            wechsel = dt_util.parse_datetime(wechsel)
+        return (z.state == STATE_ON) != (wechsel is not None and wechsel <= wann)
+
+    @callback
+    def _zeitplan(self, e: Event[Any]) -> None:
+        """Der Zeitplan schaltet aus: Dann endet auch, was von selbst gestartet ist."""
+        alt, neu = e.data["old_state"], e.data["new_state"]
+        if not (self._lauf and self._lauf.get("selbst") and alt and neu and (alt.state, neu.state) == (STATE_ON, STATE_OFF)):
+            return
+        if (a := self._alle.get(self._lauf["id"])) and not self._trotz(a):
+            self.hass.async_create_task(self._halt(f"„{a['name']}“ wurde beendet, weil der Zeitplan den Vorhang ausgeschaltet hat."))
+
+    async def _pause(self, an: bool) -> None:
+        z = self.hass.states.get(PAUSE)
+        if z is None or z.state == (STATE_ON if an else STATE_OFF):
+            return
+        try:
+            await self.hass.services.async_call("input_boolean", "turn_on" if an else "turn_off", {"entity_id": PAUSE}, blocking=True)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Die Pause des Zeitplans ließ sich nicht umschalten: %s", err)
+
+    async def _stehen_lassen(self) -> None:
+        """Das letzte Bild soll bleiben: Die Pause gilt, bis der Zeitplan den Vorhang das nächste Mal selbst einschaltet."""
+        war = True
+        while (z := self.hass.states.get(ZEITPLAN)) is not None:  # noqa: ASYNC110
+            if z.state in (STATE_ON, STATE_OFF):
+                if z.state == STATE_ON and not war:
+                    return
+                war = z.state == STATE_ON
+            await asyncio.sleep(20)
 
     # ----- Zerlegen
     def _dauer(self, s: dict[str, Any], ab: datetime) -> float:
@@ -329,17 +395,22 @@ class Ablaeufe:
         return random.choice(moeglich) if moeglich else None
 
     # ----- Abspielen
-    def _los(self, i: str, start: datetime) -> None:
+    def _los(self, i: str, start: datetime, selbst: bool = False, pause: bool = False) -> None:
         if self._auftrag:
             self._auftrag.cancel()
-        self._lauf, self._meldung = {"id": i, "start": start.isoformat()}, ""
-        self._auftrag = self.hass.async_create_background_task(self._spielen(dict(self._alle[i]), start), "kiraportal_ablauf")
+        a = dict(self._alle[i])
+        pause = pause or bool(self._lauf and self._lauf.get("pause"))  # vom Ablauf davor
+        self._lauf, self._meldung = {"id": i, "start": start.isoformat(), "selbst": selbst, "pause": self._trotz(a)}, ""
+        self._auftrag = self.hass.async_create_background_task(self._spielen(a, start, pause), "kiraportal_ablauf")
 
     async def _halt(self, meldung: str = "") -> None:
         if self._auftrag and self._auftrag is not asyncio.current_task():
             self._auftrag.cancel()
+        pause = bool(self._lauf and self._lauf.get("pause"))
         self._auftrag, self._lauf, self._meldung, self._bis = None, None, meldung, None
         await self._merken()
+        if pause:
+            await self._pause(False)
 
     @callback
     def _fremd(self, e: Event[Any]) -> None:
@@ -354,9 +425,18 @@ class Ablaeufe:
         ):
             self.hass.async_create_task(self._halt("Der Ablauf wurde beendet, weil der Vorhang anders benutzt wurde."))
 
-    async def _spielen(self, a: dict[str, Any], start: datetime) -> None:
+    async def _spielen(self, a: dict[str, Any], start: datetime, pause: bool = False) -> None:
         try:
             await self._merken()
+            if self._trotz(a) or pause:
+                await self._pause(self._trotz(a))
+            if a["schritte"][0]["typ"] != "aus":
+                try:
+                    await self._sicher_an()
+                except (HomeAssistantError, vol.Invalid, TimeoutError) as err:
+                    _LOGGER.warning("Ablauf „%s“: Der Lichtvorhang geht nicht an. %s", a["name"], err or type(err).__name__)
+                    await self._halt(f"„{a['name']}“ konnte nicht starten, weil der Lichtvorhang nicht angeht.")
+                    return
             fehler, davor = 0, ""
             for x in self.stuecke(a, start):
                 s = a["schritte"][x.schritt]
@@ -382,6 +462,8 @@ class Ablaeufe:
                         break
                 bis = x.bis
                 if s.get("sek") == 0 or s["typ"] == "aus":  # bleibt stehen, der Ablauf ist fertig
+                    if s["typ"] != "aus" and self._trotz(a):
+                        await self._stehen_lassen()
                     break
             else:
                 if self._bis:
@@ -400,8 +482,25 @@ class Ablaeufe:
         while (rest := _sek_bis(dt_util.now(), bis) - frueher) > 0:  # noqa: ASYNC110
             await asyncio.sleep(min(rest, 20))
 
+    async def _sicher_an(self) -> None:
+        """Vor dem Start: einschalten und nachsehen, ob er wirklich an ist."""
+        self._sendet = True
+        try:
+            async with asyncio.timeout(150):
+                if not self.hass.services.has_service("script", SICHER):
+                    await self._einschalten()
+                    return
+                await self.hass.services.async_call("script", SICHER, blocking=True)
+            if (z := self.hass.states.get(LICHT)) and z.state != STATE_ON:
+                raise HomeAssistantError(f"Zustand: {z.state}")
+        finally:
+            self._sendet, self._ruhe = False, time.monotonic() + 3
+
     async def _einschalten(self) -> None:
         if (z := self.hass.states.get(LICHT)) and z.state == "off":
+            if self.hass.services.has_service("script", SICHER):
+                await self.hass.services.async_call("script", SICHER, blocking=True)
+                return
             await self.hass.services.async_call("light", "turn_on", {"entity_id": LICHT}, blocking=True)
 
     async def _zaehlen(self, s: dict[str, Any], x: Stueck) -> None:

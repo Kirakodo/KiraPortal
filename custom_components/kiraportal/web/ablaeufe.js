@@ -24,9 +24,9 @@
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const heute = () => iso(new Date());
   function naechster(monat, tag) { const d = new Date(), z = new Date(d.getFullYear(), monat - 1, tag); if (iso(z) < iso(d)) z.setFullYear(z.getFullYear() + 1); return iso(z); }
-  const aus = { an: false, art: "einmal", datum: "", uhr: "20:00", tage: [] };
+  const aus = { an: false, art: "einmal", datum: "", uhr: "20:00", tage: [], trotz: false };
   const VORLAGEN = [
-    ["🎆", "Silvester", "Countdown bis Mitternacht, Feuerwerk und die neue Jahreszahl", () => ({ name: "Silvester", plan: { an: true, art: "einmal", datum: naechster(12, 31), uhr: "23:30", tage: [] }, schritte: [text("Guten Rutsch", { hinter: "sterne", sek: 300 }),
+    ["🎆", "Silvester", "Countdown bis Mitternacht, Feuerwerk und die neue Jahreszahl", () => ({ name: "Silvester", plan: { an: true, art: "einmal", datum: naechster(12, 31), uhr: "23:30", tage: [], trotz: true }, schritte: [text("Guten Rutsch", { hinter: "sterne", sek: 300 }),
       { typ: "countdown", ziel: "00:00", farbe: GOLD, danach: "{jahr}" }, effekt("feuerwerk", 120), text("{jahr}", { farbe: WEISS, hinter: "feuerwerk", sek: 600 }), text("Frohes neues Jahr", { hinter: "konfetti", lauf: true, sek: 600 }), text("{jahr}", { hinter: "goldregen", sek: 3600 }), { typ: "aus" }] })],
     ["🎂", "Geburtstag", "Glückwunsch mit Konfetti, Herzen und Feuerwerk", () => ({ name: "Geburtstag", wiederholen: true, schritte: [text("Happy Birthday", { hinter: "konfetti", farbe: WEISS }), effekt("feuerwerk", 45), text("Alles Gute", { farbe: "#ff5096", hinter: "herzen" }), effekt("konfetti", 45)] })],
     ["🎄", "Advent", "Tage bis Weihnachten, Schnee und die Uhr", () => ({ name: "Advent", wiederholen: true, plan: { ...aus, art: "taeglich", uhr: "17:00" }, schritte: [{ typ: "tage", ziel: naechster(12, 24), text: "bis Weihnachten", farbe: "#ff3c28", hinter: "schnee", sek: 120 }, effekt("schnee", 300), { typ: "uhr", farbe: GOLD, hinter: "schnee", sek: 300 }] })],
@@ -103,7 +103,7 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
     // ----- Übersicht
     _planText(a) {
       const p = a.plan, z = a.naechster ? ` · nächstes Mal ${wann(a.naechster)}` : "";
-      return !p.an ? "Startet nur von Hand" : (p.art === "taeglich" ? (p.tage.length && p.tage.length < 7 ? "An ausgewählten Tagen" : "Jeden Tag") : p.art === "jaehrlich" ? "Jedes Jahr" : "Einmal") + z;
+      return !p.an ? "Startet nur von Hand" : (p.art === "taeglich" ? (p.tage.length && p.tage.length < 7 ? "An ausgewählten Tagen" : "Jeden Tag") : p.art === "jaehrlich" ? "Jedes Jahr" : "Einmal") + (p.trotz ? ", auch gegen den Zeitplan" : "") + z;
     }
     _liste() {
       const d = this._d, f = this._f;
@@ -208,6 +208,8 @@ label { display: grid; gap: 5px; min-width: 0; color: var(--leise); font-size: .
         plan.replaceChildren(el("label", { className: "ja" }, el("input", { type: "checkbox", checked: p.an, onchange: (e) => { p.an = e.target.checked; if (p.an && !p.datum) p.datum = heute(); planen(); this._vorschauBald(); } }), "Von selbst starten"),
           ...(p.an ? [el("div", { className: "felder" }, this._feld("Wie oft", art), p.art === "taeglich" ? null : this._feld("Am", this._eingabe(p, "datum", { type: "date" })), this._feld("Um", this._eingabe(p, "uhr", { type: "time" }))),
             p.art === "taeglich" ? el("div", { className: "tage", role: "group", "aria-label": "Wochentage" }, ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((t, n) => { const an = !p.tage.length || p.tage.includes(n); return el("button", { type: "button", textContent: t, "aria-pressed": String(an), onclick: () => { let x = p.tage.length ? p.tage : [0, 1, 2, 3, 4, 5, 6]; x = x.includes(n) ? x.filter((y) => y !== n) : [...x, n]; p.tage = x.length === 7 || !x.length ? [] : x; planen(); } }); })) : null,
+            el("label", { className: "ja" }, el("input", { type: "checkbox", checked: !!p.trotz, onchange: (e) => { p.trotz = e.target.checked; planen(); } }), "Zeitplan ignorieren"),
+            el("p", { textContent: p.trotz ? "Ja: Startet immer und bleibt an, auch wenn der Vorhang laut Zeitplan aus sein soll." : "Nein: Startet nur, wenn der Vorhang laut Zeitplan an ist, und endet, wenn der Zeitplan ihn ausschaltet." }),
             el("p", { textContent: "Läuft in Home Assistant, dein Handy oder PC muss nicht an sein." })].filter(Boolean) : [el("p", { textContent: "Startet nur, wenn du auf „Jetzt starten“ drückst." })]));
       };
       planen();

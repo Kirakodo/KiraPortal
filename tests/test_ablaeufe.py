@@ -130,7 +130,7 @@ async def test_abspielen(hass, portal, offen: Path, web) -> None:
         assert (await web.ruf("designer"))[1]["entwuerfe"] == []  # taucht nicht bei den eigenen Bildern auf
         assert (await web.ruf("designer", {"aktion": "lesen", "id": nr}))[1]["entwurf"]["name"] == "Silvester"
         await _bis(lambda: aus, 12)
-    assert len(an) == 2  # das nachgebaute Licht bleibt aus
+    assert len(an) == 3  # vor dem Start und je Schritt, das nachgebaute Licht bleibt aus
     assert design[0].data == {"nr": "0001"}
     await _bis(lambda: portal.ablaeufe.laeuft() is None)
 
@@ -193,3 +193,125 @@ async def test_countdown_laeuft_ueber_den_sender(hass, portal, offen, web) -> No
     assert warten[-2:] == [mod._VORHER, -mod._NACHKLANG]
     assert 3 <= len(bilder) <= 5  # zwei bis vier Minuten einzeln, danach der Text
     assert p.laeuft() is None
+
+
+def _pause(hass) -> list[str]:
+    """Der Helfer, den die Automation des Zeitplans beachtet. Liefert, wie er geschaltet wurde."""
+    hass.states.async_set(mod.PAUSE, "off")
+    wege = []
+
+    async def schalten(ruf) -> None:
+        wege.append(ruf.service[5:])
+        hass.states.async_set(mod.PAUSE, ruf.service[5:])
+
+    for dienst in ("turn_on", "turn_off"):
+        hass.services.async_register("input_boolean", dienst, schalten)
+    return wege
+
+
+async def _geplant(web, p, trotz: bool, *schritte) -> str:
+    i = (await web.ruf("ablaeufe", {"aktion": "speichern", "ablauf": _ablauf(*(schritte or ({**TEXT, "sek": 3600}, AUS)))}))[1]["id"]
+    jetzt = dt_util.now()
+    p._alle[i]["plan"] = {**PLAN, "an": True, "datum": jetzt.date().isoformat(), "uhr": f"{jetzt:%H:%M}", "trotz": trotz}
+    p._alle[i]["zuletzt"] -= 120
+    await p._ticken(jetzt)
+    return i
+
+
+async def test_zeitplan_wird_beachtet(hass, portal, offen, web) -> None:
+    hass.states.async_set("light.lichtvorhang", "on")
+    bilder, wege, p = async_mock_service(hass, "script", "lichtvorhang_entwurf"), _pause(hass), portal.ablaeufe
+    hass.states.async_set(mod.ZEITPLAN, "off")
+    await _geplant(web, p, False)
+    assert p.laeuft() is None
+    assert "laut Zeitplan aus" in (await web.ruf("ablaeufe"))[1]["meldung"]
+    # Der Zeitplan geht im selben Moment an, gesendet wird schon vorher
+    jetzt = dt_util.now()
+    hass.states.async_set(mod.ZEITPLAN, "off", {"next_event": jetzt + timedelta(seconds=10)})
+    assert p._zeitplan_an(jetzt + timedelta(seconds=10))
+    assert not p._zeitplan_an(jetzt)
+    hass.states.async_set(mod.ZEITPLAN, "on", {"next_event": jetzt + timedelta(seconds=10)})
+    assert not p._zeitplan_an(jetzt + timedelta(seconds=10))
+    i = await _geplant(web, p, False)
+    await _bis(lambda: bilder)
+    hass.states.async_set(mod.ZEITPLAN, "off")
+    await _bis(lambda: p.laeuft() is None)
+    assert "Zeitplan" in p._meldung
+    # Von Hand geht es immer
+    await web.ruf("ablaeufe", {"aktion": "starten", "id": i})
+    assert p.laeuft()["id"] == i
+    await web.ruf("ablaeufe", {"aktion": "stoppen"})
+    assert wege == []
+
+
+async def test_zeitplan_wird_ignoriert(hass, portal, offen, web) -> None:
+    hass.states.async_set("light.lichtvorhang", "on")
+    bilder, wege, p = async_mock_service(hass, "script", "lichtvorhang_entwurf"), _pause(hass), portal.ablaeufe
+    hass.states.async_set(mod.ZEITPLAN, "off")
+    i = await _geplant(web, p, True)
+    await _bis(lambda: bilder)
+    assert wege == ["on"]
+    hass.states.async_set(mod.ZEITPLAN, "on")
+    hass.states.async_set(mod.ZEITPLAN, "off")
+    await hass.async_block_till_done()
+    assert p.laeuft()["id"] == i
+    # Neustart mittendrin: Pause bleibt. Danach beendet: Pause weg
+    await p.stoppen()
+    p._lauf, p._alle = None, {}
+    await p.starten(portal.vorhang.grosse_szenen)
+    assert p.laeuft()["id"] == i
+    await hass.async_block_till_done()
+    assert wege == ["on"]
+    await web.ruf("ablaeufe", {"aktion": "stoppen"})
+    assert wege == ["on", "off"]
+    # Übrig geblieben, aber nichts läuft: beim Start aufräumen
+    hass.states.async_set(mod.PAUSE, "on")
+    await p.stoppen()
+    await p.starten(portal.vorhang.grosse_szenen)
+    await _bis(lambda: wege == ["on", "off", "off"])
+    # Ein anderer Ablauf ohne „ignorieren“ löst ab
+    await web.ruf("ablaeufe", {"aktion": "starten", "id": i})
+    await _bis(lambda: wege[-1] == "on")
+    j = (await web.ruf("ablaeufe", {"aktion": "speichern", "ablauf": _ablauf({**TEXT, "sek": 3600})}))[1]["id"]
+    await web.ruf("ablaeufe", {"aktion": "starten", "id": j})
+    await _bis(lambda: wege[-1] == "off")
+    assert p.laeuft()["id"] == j
+
+
+async def test_letztes_bild_bleibt_trotz_zeitplan(hass, portal, offen, web) -> None:
+    hass.states.async_set("light.lichtvorhang", "on")
+    bilder, wege, p = async_mock_service(hass, "script", "lichtvorhang_entwurf"), _pause(hass), portal.ablaeufe
+    hass.states.async_set(mod.ZEITPLAN, "on")
+    with patch.object(mod.asyncio, "sleep", lambda s, _s=asyncio.sleep: _s(min(s, 0.01))):
+        await _geplant(web, p, True, {**TEXT, "sek": 0})
+        await _bis(lambda: bilder and not p._sendet)
+        for zustand in ("on", "off"):
+            hass.states.async_set(mod.ZEITPLAN, zustand)
+            await asyncio.sleep(0.1)
+            await asyncio.sleep(0.1)
+            assert p.laeuft()
+        hass.states.async_set(mod.ZEITPLAN, "on")
+        await _bis(lambda: p.laeuft() is None)
+    assert wege == ["on", "off"]
+
+
+async def test_vorhang_muss_an_sein(hass, portal, offen, web) -> None:
+    hass.states.async_set("light.lichtvorhang", "off")
+    bilder, wege, p = async_mock_service(hass, "script", "lichtvorhang_entwurf"), _pause(hass), portal.ablaeufe
+    klappt, rufe = False, []
+
+    async def sicher_an(ruf) -> None:
+        rufe.append(ruf)
+        if klappt:
+            hass.states.async_set("light.lichtvorhang", "on")
+
+    hass.services.async_register("script", mod.SICHER, sicher_an)
+    await _geplant(web, p, True)
+    await _bis(lambda: p.laeuft() is None)
+    assert "nicht angeht" in p._meldung
+    await _bis(lambda: wege == ["on", "off"])
+    assert not bilder
+    klappt = True
+    await _geplant(web, p, True)
+    await _bis(lambda: bilder)
+    assert len(rufe) == 2
