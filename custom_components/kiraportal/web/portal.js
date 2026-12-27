@@ -16,10 +16,13 @@
     return e;
   }
 
+  let version = "", veraltet = false; // nach einem Update lädt sich die offene Seite beim nächsten Seitenwechsel selbst neu
   async function ruf(pfad, daten) {
     const r = await fetch("/api/" + pfad, daten
       ? { method: "POST", headers: { "Content-Type": "application/json", "X-Portal": "1" }, body: JSON.stringify(daten) }
       : { cache: "no-store" });
+    const v = r.headers.get("X-Kira-Version");
+    if (v) { veraltet = !!version && v !== version; version ||= v; }
     let d = {};
     try { d = await r.json(); } catch { /* Fehlerseiten sind Text */ }
     return { ok: r.ok, status: r.status, d };
@@ -142,6 +145,7 @@
     const nr = ++aufbau;
     seite = id;
     history.replaceState(null, "", "#" + id);
+    if (veraltet) return location.reload();
     for (const b of nav.children) b.dataset.seite === (UNTER[id] || id) ? b.setAttribute("aria-current", "page") : b.setAttribute("aria-current", "false");
     nav.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
     document.body.classList.toggle("fest", art(id).bauen === liveBauen || id === "grocyapp");

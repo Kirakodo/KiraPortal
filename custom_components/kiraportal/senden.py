@@ -76,6 +76,10 @@ class Sender:
         # Läuft auf dem Vorhang eine Animation von uns, begänne die nächste mittendrin. Nach einem Standbild fängt sie vorn an
         self._film = True
 
+    @property
+    def sendet(self) -> bool:
+        return self._sperre.locked()
+
     def anmelden(self) -> None:
         self.hass.services.async_register(DOMAIN, DIENST, self._dienst, schema=_FELDER)
 

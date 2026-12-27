@@ -163,6 +163,8 @@ async def _stand(hass: HomeAssistant, p: Portal) -> dict[str, Any]:
         "zertifikat": p.zertifikat if p.https else {},
         "ziel": await p.ziel(),
         "dyndns": hass.data[DOMAIN]["dyndns"].stand,
+        "version": hass.data[DOMAIN]["version"],
+        "wartet": hass.data[DOMAIN]["wartet"],
         "jetzt": int(time.time()),
         "quellen": p.haus.quellen(),
         "app_fehler": {s: (await p.ha_apps.stand(s)).get("fehler", "") for s in APPS if s in p.einst["aktiv"]},

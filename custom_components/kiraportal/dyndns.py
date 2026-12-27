@@ -17,7 +17,6 @@ from typing import Any
 
 import aiohttp
 from aiohttp import web
-from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -45,10 +44,8 @@ def adresse(praefix: str, eigene: str) -> str:
     return str(ipaddress.IPv6Address(int(netz.network_address) | int(ipaddress.IPv6Address(eigene)) & (2**64 - 1)))
 
 
-class DynDnsView(HomeAssistantView):
-    url = PFAD
-    name = "api:kiraportal:dyndns"
-    requires_auth = False  # die FRITZ!Box kann sich nicht anmelden, dafür geht es nur aus dem Heimnetz
+class DynDns:
+    """Die FRITZ!Box kann sich nicht anmelden, dafür geht es nur aus dem Heimnetz. Angemeldet wird die Adresse in der Hülle."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass

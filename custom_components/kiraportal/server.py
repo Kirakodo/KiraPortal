@@ -117,6 +117,7 @@ def _logins(user: User) -> list[str]:
 class Portal:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
+        self.version = ""
         self.daten = Daten(hass)
         self.haus = Haus(hass)
         self.entwuerfe = Entwuerfe(hass)
@@ -270,6 +271,10 @@ class Portal:
             self._runner = runner
             self._uhr = async_track_time_interval(self.hass, self._erneuern, timedelta(hours=12))
 
+    async def sichern(self) -> None:
+        """Sofort speichern. Sonst schriebe der alte Stand nach einem Wechsel der Version über den neuen."""
+        await self._store.async_save(self._inhalt())
+
     async def stoppen(self) -> None:
         async with self._umbau:
             if self._uhr:
@@ -335,6 +340,8 @@ class Portal:
                 antwort = web.json_response({"fehler": "Anfrage abgelehnt"}, status=400)
             else:
                 antwort = await handler(r)
+                if r.path.startswith("/api/") and antwort.status == 200:
+                    antwort.headers["X-Kira-Version"] = self.version  # damit offene Seiten eine neue Version bemerken
         except web.HTTPException as err:
             antwort = web.Response(status=err.status, text=err.reason)
         except Exception:

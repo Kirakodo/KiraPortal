@@ -70,6 +70,10 @@ class Produktdaten:
         self._ende = threading.Event()
         self._laedt = asyncio.Lock()
 
+    @property
+    def laedt(self) -> bool:
+        return self._laedt.locked()
+
     @callback
     def starten(self, gebraucht: Callable[[], bool]) -> Callable[[], None]:
         """Kurz nach dem Start und dann täglich nachsehen, ob es eine neue Liste gibt. Liefert die Funktion zum Anhalten."""

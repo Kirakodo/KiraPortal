@@ -37,6 +37,7 @@ const BAUSTEINE = {
   text: ["mdi:text", "Text"], bild: ["mdi:image-outline", "Bild"], link: ["mdi:link-variant", "Link"],
   werte: ["mdi:gauge", "Werte"], karte: ["mdi:map-outline", "Karte"], kamera: ["mdi:video-outline", "Kamera"],
 };
+const MEINE = new URL(import.meta.url).searchParams.get("v");
 const REITER = { uebersicht: "Übersicht", seiten: "Seiten", eigene: "Eigene Seiten", live: "Live-Seiten", benutzer: "Benutzer", einstellungen: "Einstellungen" };
 
 class KiraPortalPanel extends HTMLElement {
@@ -158,7 +159,7 @@ class KiraPortalPanel extends HTMLElement {
     auf.href = e.adresse ? `https://${e.adresse}/` : `${d.https ? "https" : "http"}://${location.hostname}:${e.port}/`;
     const oben = this.shadowRoot.activeElement?.getAttribute("aria-label");
     this._main.replaceChildren(...[fehler ? el("section", {}, el("p", { className: "fehler", role: "alert", textContent: fehler })) : null,
-      this._reiter(), ...this._inhalt()].filter(Boolean));
+      this._neues(), this._reiter(), ...this._inhalt()].filter(Boolean));
     if (oben) [...this._main.querySelectorAll("[aria-label]")].find((x) => x.getAttribute("aria-label") === oben)?.focus();
   }
 
@@ -167,6 +168,13 @@ class KiraPortalPanel extends HTMLElement {
       el("button", { type: "button", textContent: titel, "aria-label": titel, "aria-current": id === this._wo ? "page" : "false", onclick: () => { this._wo = id; this._malen(); } })));
   }
 
+  /** Nach einem Update ohne Neustart zeigt ein offener Tab noch die alte Oberfläche. */
+  _neues() {
+    const { version, wartet } = this._d, alt = MEINE && version && MEINE !== version;
+    if (!alt && !wartet) return null;
+    return el("section", { className: "zeile", role: "status" }, el("p", { style: "margin:0", textContent: alt ? `KiraPortal ${version} ist da. Diese Seite zeigt noch die alte Oberfläche.` : wartet }),
+      alt ? el("button", { type: "button", className: "knopf", textContent: "Seite neu laden", onclick: () => location.reload() }) : null);
+  }
   _inhalt() {
     return {
       uebersicht: () => [this._portal(), this._stand(), this._anmeldungen()],

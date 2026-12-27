@@ -25,8 +25,8 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN
 
 if TYPE_CHECKING:
-    from . import KiraPortalEntry
-    from .todo import Einkaufsliste
+    from .const import KiraPortalEntry
+    from .einkaufsliste import Einkaufsliste
 
 _LOGGER = logging.getLogger(__name__)
 SPEICHER = DOMAIN + "_einkauf"

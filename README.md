@@ -323,7 +323,17 @@ Scannt ein Verwalter in der Bestandsliste ein Produkt, das Grocy noch nicht kenn
 
 Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open Beauty Facts, Open Products Facts, Open Pet Food Facts und [Nudger/open4goods](https://nudger.fr) und stehen unter der [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
+## Updates ohne Neustart
+
+Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue Version auf der Platte liegt, und lädt sich dann selbst neu. Das Portal ist dabei ein paar Sekunden weg, Anmeldungen bleiben. Läuft gerade ein Ablauf, wird ein Bild gesendet oder die Produktliste eingespielt, wartet es das Ende ab. Startet die neue Version nicht, läuft die alte weiter und Home Assistant zeigt eine Meldung. Offene Portal-Seiten laden sich beim nächsten Seitenwechsel neu, der Menüpunkt **KiraPortal** bietet dafür einen Knopf an.
+
+Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
+
 ## Changelog
+
+### 0.26.0
+
+- **Updates ohne Neustart:** Neue Versionen übernimmt KiraPortal im laufenden Betrieb, der Hinweis von HACS auf einen Neustart verschwindet von selbst. Für dieses eine Update ist noch ein Neustart nötig
 
 ### 0.25.0
 
