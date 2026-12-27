@@ -504,7 +504,7 @@ class KiraPortalPanel extends HTMLElement {
 
   // Zwei Benutzer, ein Login: Wer hier dazukommt, verliert im Portal sein eigenes Passwort
   _zusammen(b) {
-    const d = this._d, mit = d.benutzer.filter((x) => x.id && x.id !== b.id && !x.zu && !x.hinweis && !d.benutzer.some((y) => y.zu === x.id) && (this._alleZeigen || x.an || !d.einst.ausgeblendet.includes(x.id)));
+    const d = this._d, mit = d.benutzer.filter((x) => x.id && x.id !== b.id && !x.zu && !x.hinweis && !d.benutzer.some((y) => y.zu === x.id));
     if (!mit.length) return [];
     const wahl = el("select", { "aria-label": `${b.name}: zusammenfassen mit` }, el("option", { value: "", textContent: "Benutzer auswählen" }), ...mit.map((x) => el("option", { value: x.id, textContent: x.login && x.login !== x.name ? `${x.name} (${x.login})` : x.name })));
     const text = el("p", { hidden: true }), feld = el("div", { hidden: true });

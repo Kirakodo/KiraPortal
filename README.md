@@ -315,6 +315,10 @@ Die Daten stammen von [Open Food Facts](https://world.openfoodfacts.org), Open B
 
 ## Changelog
 
+### 0.24.2
+
+- Benutzer zusammenfassen: Auch ausgeblendete Benutzer stehen zur Auswahl
+
 ### 0.24.1
 
 - Verwaltung: Die Benutzerliste war leer, wenn es in Home Assistant eine Person ohne Benutzer gibt
