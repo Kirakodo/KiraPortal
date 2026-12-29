@@ -29,6 +29,11 @@
   const BLUT = { blood_glucose: "Blutzucker", ketone: "Keton", uric_acid: "Harnsäure", cholesterol: "Cholesterin", hemoglobin: "Hämoglobin", hematocrit: "Hämatokrit" };
   const GERAET = { bereit: "Bereit", verbinde: "Verbindet sich gerade", liest: "Liest gerade die Messungen", fehler: "Das letzte Auslesen hat nicht geklappt", uhr_falsch: "Die Uhr am Gerät geht falsch. Stell sie bitte richtig." };
   const ZIEL = { "mg/dL": [70, 180], "mmol/L": [3.9, 10] }; // Zielbereich für Blutzucker bei Diabetes, wie in Gesundheit+
+  // Blutzucker steht immer in beiden Einheiten, vorne die des Sensors. 18,0156 mg/dL sind 1 mmol/L, wie in Home Assistant
+  const MMOL = 18.0156;
+  const wertZahl = (key, w, einheit) => key !== "blood_glucose" ? zahl(w) : einheit === "mg/dL" ? zahl(w, 0) : w.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const zweit = (key, w, einheit) => key !== "blood_glucose" || w == null ? "" : einheit === "mg/dL" ? `${wertZahl(key, w / MMOL, "mmol/L")} mmol/L` : einheit === "mmol/L" ? `${wertZahl(key, w * MMOL, "mg/dL")} mg/dL` : "";
+  const klein = (text) => text ? el("small", { textContent: text }) : null;
   const ZEITRAUM = [[30, "30 Tage"], [90, "3 Monate"], [365, "1 Jahr"]];
 
   // Körper von vorn: links im Bild ist die rechte Körperseite
@@ -70,9 +75,9 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
 .tagebuch { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; } .tagebuch > div { display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); } .koerper { width: 100%; max-height: 380px; } .koerper path { cursor: pointer; stroke: var(--panel); stroke-width: 2; } .koerper path[aria-pressed=true] { stroke: #fff; stroke-width: 3; } .koerper path:focus-visible { outline: none; stroke: var(--tuerkis); stroke-width: 4; }
 .marken { display: flex; flex-wrap: wrap; gap: 6px; } .marken button, .marken span { min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; font-size: .9rem; white-space: nowrap; background: var(--tief); border: 1px solid var(--rand); border-radius: 99px; } .marken button[aria-pressed=true] { border-color: var(--tuerkis); }
 .rueck li { padding: 10px 0; border-top: 1px solid var(--rand); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .rueck p { overflow-wrap: anywhere; white-space: pre-line; }
-.zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; } .zahlen div { padding: 8px 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .zahlen dt { font-size: .85rem; color: var(--leise); } .zahlen dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.zahlen { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; } .zahlen div { padding: 8px 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .zahlen dt { font-size: .85rem; color: var(--leise); } .zahlen small, .messungen span small { display: block; font-weight: 400; } .zahlen dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .leerwert { border-top: 1px solid var(--rand); } .leerwert > summary { gap: 6px; min-height: 52px; color: inherit; } .leerwert b { flex: 1; font-weight: 600; } .leerwert form { padding: 2px 0 14px; } .kurz { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; } .kurz li { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 10px 12px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .kurz b { font-size: 1.15rem; }
-.messungen li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rand); } .messungen b, .messungen small { display: block; } .messungen span { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .messungen .aus b, .messungen .aus span { font-weight: 400; color: var(--leise); } .messungen .aus span { text-decoration: line-through; } .messungen .knopf { min-width: 44px; padding: 0 12px; }
+.messungen li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rand); } .messungen b, .messungen small { display: block; } .messungen span { text-align: right; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .messungen .aus b, .messungen .aus span { font-weight: 400; color: var(--leise); } .messungen .aus span { text-decoration: line-through; } .messungen .knopf { min-width: 44px; padding: 0 12px; }
 .leer { grid-column: 1 / -1; padding: 32px 16px; text-align: center; }
 .meldung { position: fixed; pointer-events: none; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; font-size: 1rem; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
 @media (max-width: 420px) { .tagebuch { grid-template-columns: 120px minmax(0, 1fr); gap: 12px; } }
@@ -239,16 +244,16 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       // Blutdruck steht als 128/82, der Puls mit seiner Einheit daneben
       const gruppen = new Map();
       m.felder.forEach((f, i) => gruppen.set(f.einheit, [...(gruppen.get(f.einheit) || []), [f, letzter[i]]]));
-      const werte = wann ? [...gruppen].map(([einheit, l]) => [l.filter(([, w]) => w && Math.abs(w[0] - wann) < 60).map(([, w]) => zahl(w[1])).join("/"), einheit]).filter(([w]) => w) : [];
+      const werte = wann ? [...gruppen].map(([einheit, l]) => [l.filter(([, w]) => w && Math.abs(w[0] - wann) < 60).map(([f, w]) => wertZahl(f.key, w[1], einheit)).join("/"), einheit]).filter(([w]) => w) : [];
       const tage = this._tage[m.key] || 30, reihe = m.felder[0].werte, alt = reihe.filter((w) => w[0] <= wann - 27 * 86400).at(-1);
       const diff = !mehrere && alt && wann - alt[0] < 60 * 86400 ? letzter[0][1] - alt[1] : null;
-      const info = [wann ? wannText(wann * 1000) : "", ZUSATZ[letzter[0]?.[2]], m.bmi != null ? `BMI ${zahl(m.bmi)}` : "", STUFEN[m.stufe] || m.stufe || "", diff != null ? `${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${zahl(Math.abs(diff))} ${m.felder[0].einheit} seit ${tagKurz(alt[0] * 1000)}` : ""].filter(Boolean);
-      const eingaben = m.felder.map((f) => [f, el("input", { inputMode: "decimal", autocomplete: "off", placeholder: letzter[0] ? zahl(f.werte.at(-1)?.[1] ?? 0) : "", "aria-label": feldName(f), oninput: () => { this._teile[name].offen = eingaben.some(([, e]) => e.value.trim()); } })]);
+      const info = [wann ? wannText(wann * 1000) : "", ZUSATZ[letzter[0]?.[2]], m.bmi != null ? `BMI ${zahl(m.bmi)}` : "", STUFEN[m.stufe] || m.stufe || "", diff != null ? `${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${wertZahl(m.key, Math.abs(diff), m.felder[0].einheit)} ${m.felder[0].einheit} seit ${tagKurz(alt[0] * 1000)}` : ""].filter(Boolean);
+      const eingaben = m.felder.map((f) => [f, el("input", { inputMode: "decimal", autocomplete: "off", placeholder: letzter[0] ? wertZahl(f.key, f.werte.at(-1)?.[1] ?? 0, f.einheit) : "", "aria-label": feldName(f), oninput: () => { this._teile[name].offen = eingaben.some(([, e]) => e.value.trim()); } })]);
       const form = this._eingabe(m, name, feldName, eingaben);
       const punkte = [...gruppen.values()].map((l) => l.map(([f]) => f)), da = reihe.length > 1;
-      const zeilen = reihe.slice(-10).reverse();
+      const zeilen = reihe.slice(-10).reverse(), andere = zweit(m.key, 1, m.felder[0].einheit).split(" ")[1];
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: m.name })),
-        werte.length ? el("div", { className: "werte" }, ...werte.map(([w, e]) => el("span", {}, el("b", { textContent: w }), " " + e))) : null,
+        werte.length ? el("div", { className: "werte" }, ...werte.map(([w, e]) => el("span", {}, el("b", { textContent: w }), " " + e)), klein(zweit(m.key, letzter[0][1], m.felder[0].einheit))) : null,
         el("p", { textContent: info.join(" · ") || "Noch kein Wert eingetragen." }),
         da ? el("div", { className: "wahl", role: "group", "aria-label": "Zeitraum" }, ...(m.blut ? [[7, "7 Tage"], ...ZEITRAUM] : ZEITRAUM).map(([n, t]) => el("button", { type: "button", "aria-pressed": String(n === tage), textContent: t, onclick: () => {
           this._tage[m.key] = n;
@@ -262,8 +267,8 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
         ...(da ? punkte.map((felder) => this._bild(felder, tage, feldName)) : []),
         m.blut && da ? this._statistik(m.felder[0], tage) : null,
         form,
-        zeilen.length ? el("details", {}, el("summary", { textContent: "Letzte Werte" }), el("table", {}, el("tr", {}, el("th", { textContent: "Wann" }), ...m.felder.map((f) => el("th", { textContent: mehrere ? feldName(f) : f.einheit }))),
-          ...zeilen.map(([z, , c]) => el("tr", {}, el("td", { textContent: [wannText(z * 1000), ZUSATZ[c]].filter(Boolean).join(", ") }), ...m.felder.map((f) => el("td", { textContent: f.werte.find((w) => Math.abs(w[0] - z) < 2) ? zahl(f.werte.find((w) => Math.abs(w[0] - z) < 2)[1]) : "–" }))))),
+        zeilen.length ? el("details", {}, el("summary", { textContent: "Letzte Werte" }), el("table", {}, el("tr", {}, el("th", { textContent: "Wann" }), ...m.felder.map((f) => el("th", { textContent: mehrere ? feldName(f) : f.einheit })), andere ? el("th", { textContent: andere }) : null),
+          ...zeilen.map(([z, w, c]) => el("tr", {}, el("td", { textContent: [wannText(z * 1000), ZUSATZ[c]].filter(Boolean).join(", ") }), ...m.felder.map((f) => el("td", { textContent: f.werte.find((w) => Math.abs(w[0] - z) < 2) ? wertZahl(f.key, f.werte.find((w) => Math.abs(w[0] - z) < 2)[1], f.einheit) : "–" })), andere ? el("td", { textContent: zweit(m.key, w, m.felder[0].einheit).split(" ")[0] }) : null))),
         this._sicher("Letzten Wert löschen", "Wirklich löschen?", () => this._tun({ aktion: "messung_weg", key: m.key }, "Letzter Wert gelöscht", name))) : null);
     }
     /** Eingabefelder mit Speichern. eingaben: [[Feld, input]], teil: die Karte, in der sie stehen. */
@@ -295,22 +300,22 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
     _statistik(f, tage) {
       const w = f.werte.filter((x) => x[0] >= Date.now() / 1000 - tage * 86400).map((x) => x[1]);
       if (w.length < 2) return null;
-      return el("dl", { className: "zahlen" }, ...[["Durchschnitt", zahl(w.reduce((a, b) => a + b, 0) / w.length)], ["Niedrigster", zahl(Math.min(...w))], ["Höchster", zahl(Math.max(...w))], ["Messungen", String(w.length)]].map(([n, x]) => el("div", {}, el("dt", { textContent: n }), el("dd", { textContent: x }))));
+      return el("dl", { className: "zahlen" }, ...[["Durchschnitt", w.reduce((a, b) => a + b, 0) / w.length], ["Niedrigster", Math.min(...w)], ["Höchster", Math.max(...w)]].map(([n, x]) => el("div", {}, el("dt", { textContent: n }), el("dd", {}, wertZahl(f.key, x, f.einheit) + (f.key === "blood_glucose" ? ` ${f.einheit}` : ""), klein(zweit(f.key, x, f.einheit))))), el("div", {}, el("dt", { textContent: "Messungen" }), el("dd", { textContent: String(w.length) })));
     }
     _blutKurz(liste) {
       return el("section", { className: "karte" }, el("h2", { textContent: "Blutwerte" }), el("ul", { className: "kurz" }, ...liste.map((m) => {
-        const f = m.felder[0], [wann, wert, zusatz] = f.werte.at(-1), woche = f.werte.filter((w) => w[0] >= Date.now() / 1000 - 7 * 86400);
-        return el("li", {}, el("small", { textContent: m.name }), el("b", { textContent: `${zahl(wert)} ${f.einheit}` }), el("small", { textContent: [wannText(wann * 1000), ZUSATZ[zusatz]].filter(Boolean).join(", ") }),
-          m.key === "blood_glucose" && woche.length > 1 ? el("small", { textContent: `Ø 7 Tage ${zahl(woche.reduce((a, w) => a + w[1], 0) / woche.length)}` }) : null);
+        const f = m.felder[0], [wann, wert, zusatz] = f.werte.at(-1), woche = f.werte.filter((w) => w[0] >= Date.now() / 1000 - 7 * 86400), schnitt = woche.reduce((a, w) => a + w[1], 0) / woche.length;
+        return el("li", {}, el("small", { textContent: m.name }), el("b", { textContent: `${wertZahl(m.key, wert, f.einheit)} ${f.einheit}` }), klein(zweit(m.key, wert, f.einheit)), el("small", { textContent: [wannText(wann * 1000), ZUSATZ[zusatz]].filter(Boolean).join(", ") }),
+          m.key === "blood_glucose" && woche.length > 1 ? el("small", { textContent: `Ø 7 Tage ${wertZahl(m.key, schnitt, f.einheit)} ${f.einheit} · ${zweit(m.key, schnitt, f.einheit)}` }) : null);
       })));
     }
     _messungen(liste) {
       const zeile = (m) => {
-        const name = BLUT[m.art] || "Unbekannte Messart", wert = m.wert == null ? `Rohwert ${m.roh}` : `${zahl(m.wert)} ${m.einheit}`;
+        const name = BLUT[m.art] || "Unbekannte Messart", wert = m.wert == null ? `Rohwert ${m.roh}` : `${wertZahl(m.art, m.wert, m.einheit)} ${m.einheit}`;
         const aus = m.kontrolle ? "Kontrolle, zählt nicht" : m.uhr_falsch ? "Uhr am Gerät falsch, zählt nicht" : m.wert == null ? "zählt nicht" : "";
         const weg = this._sicher("✕", "Löschen?", () => this._tun({ aktion: "blut_weg", id: m.id }, "Messung gelöscht"));
         weg.setAttribute("aria-label", `${name}, ${wannText(m.wann)} löschen`);
-        return el("li", { className: aus ? "aus" : "" }, el("div", {}, el("b", { textContent: name }), el("small", { textContent: [wannText(m.wann), ZUSATZ[m.mahlzeit], aus].filter(Boolean).join(" · ") })), el("span", { textContent: wert }), weg);
+        return el("li", { className: aus ? "aus" : "" }, el("div", {}, el("b", { textContent: name }), el("small", { textContent: [wannText(m.wann), ZUSATZ[m.mahlzeit], aus].filter(Boolean).join(" · ") })), el("span", {}, wert, klein(zweit(m.art, m.wert, m.einheit))), weg);
       };
       const rest = liste.slice(10);
       return el("section", { className: "karte" }, el("h2", { textContent: "Messungen vom Gerät" }),
@@ -366,7 +371,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
           punkte[i].setAttribute("visibility", w ? "visible" : "hidden");
           if (!w) return [];
           punkte[i].setAttribute("cx", x(z)); punkte[i].setAttribute("cy", y(w[1]));
-          return [el("b", { textContent: `${felder.length > 1 ? feldName(f) + ": " : ""}${zahl(w[1])} ${f.einheit}` })];
+          return [el("b", { textContent: `${felder.length > 1 ? feldName(f) + ": " : ""}${wertZahl(f.key, w[1], f.einheit)} ${f.einheit}` }), ...(f.key === "blood_glucose" ? [el("b", { textContent: zweit(f.key, w[1], f.einheit) })] : [])];
         });
         tipp.replaceChildren(...zeilen, wannText(z * 1000));
         tipp.hidden = false;
@@ -374,7 +379,7 @@ input:not([type=range]), textarea { width: 100%; min-width: 0; min-height: 46px;
       };
       const weg = () => { tipp.hidden = true; for (const e of [strich, ...punkte]) e.setAttribute("visibility", "hidden"); };
       bild.addEventListener("pointermove", zeigen); bild.addEventListener("pointerdown", zeigen); bild.addEventListener("pointerleave", weg);
-      const zielText = ziel ? el("div", { className: "legende" }, el("span", {}, el("i", { style: "height:10px;background:rgba(45,212,191,.3)" }), `Zielbereich bei Diabetes: ${zahl(ziel[0])} bis ${zahl(ziel[1])} ${felder[0].einheit}`)) : null;
+      const zielText = ziel ? el("div", { className: "legende" }, el("span", {}, el("i", { style: "height:10px;background:rgba(45,212,191,.3)" }), `Zielbereich bei Diabetes: ${[felder[0].einheit, ...Object.keys(ZIEL).filter((e) => e !== felder[0].einheit)].map((e) => `${zahl(ZIEL[e][0])} bis ${zahl(ZIEL[e][1])} ${e}`).join(" · ")}`)) : null;
       return el("div", {}, zielText, felder.length > 1 ? el("div", { className: "legende" }, ...felder.map((f, i) => el("span", {}, el("i", { style: `background:${REIHE[i % 2]}` }), feldName(f)))) : this._einzeln(felder[0], feldName), feld);
     }
     _einzeln(f, feldName) { return FELD[f.key] ? el("div", { className: "legende", textContent: `${feldName(f)} (${f.einheit})` }) : null; }

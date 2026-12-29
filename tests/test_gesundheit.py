@@ -165,7 +165,7 @@ async def test_blutwerte(hass, portal, plus, web, mama, einheit) -> None:
     person = (await hass.services.async_call(PLUS, "einstellungen", {}, blocking=True, return_response=True))["personen"][1]
     person["messwerte"].append({"key": "blood_glucose", "name": "Blutzucker", "erfassen": True})
     wann = dt_util.start_of_local_day().isoformat()
-    zucker = {"metric": "blood_glucose", "value": 90, "measured_at": wann, "context": "fasting"}
+    zucker = {"metric": "blood_glucose", "value": 118, "measured_at": wann, "context": "fasting"}
 
     async def messwerte(call):
         return {"people": [{"measurements": [zucker]}]}
@@ -173,7 +173,7 @@ async def test_blutwerte(hass, portal, plus, web, mama, einheit) -> None:
     async def blutwerte(call):
         plus.append((call.service, dict(call.data), call.context.user_id))
         w = {"zeit": wann, "rohwert": 90, "mahlzeit": None, "kontrolle": False, "uhr_falsch": False, "umrechnung_belegt": True}
-        eins = {**w, "id": "b1", "art": "blood_glucose", "wert": 90.0, "einheit": "mg/dL"}
+        eins = {**w, "id": "b1", "art": "blood_glucose", "wert": 118.0, "einheit": "mg/dL"}
         return {"blutwerte": [eins, {**w, "id": "b2", "art": "unbekannt_5", "wert": None, "einheit": None}]}
 
     async def merken(call):
@@ -186,7 +186,7 @@ async def test_blutwerte(hass, portal, plus, web, mama, einheit) -> None:
     await web.rein()
     d = (await web.ruf("gesundheit"))[1]
     m = d["messwerte"][-1]
-    wert, bis = (90, 600) if einheit == "mg/dL" else (5, 33.3)
+    wert, bis = (118, 600) if einheit == "mg/dL" else (6.5499, 33.3)  # 118 / 18,0156 wie in Home Assistant, mit 18 wären es 6,5556
     feld = m["felder"][0]
     assert (m["key"], m["blut"], feld["einheit"], feld["max"], feld["werte"][0][1:]) == ("blood_glucose", True, einheit, bis, [wert, "fasting"])
     assert d["blut"]["geraete"] == [{"id": "g-mama", "status": "bereit", "gelesen": ""}]
@@ -200,7 +200,7 @@ async def test_blutwerte(hass, portal, plus, web, mama, einheit) -> None:
     assert await ruf(aktion="blut_weg", id="b1") == (200, [("blutwert_loeschen", {"id": "b1"}, mama.id)])
     assert await ruf(aktion="blut_lesen", geraet="g-mama") == (200, [("press", {"entity_id": "button.mama_lesen"}, mama.id)])
     assert await ruf(aktion="messen", key="blood_glucose", werte={"blood_glucose": wert}) == (
-        200, [("add_measurement", {"config_entry_id": "e-mama", "metric": "blood_glucose", "value": 90.0}, mama.id)])  # fmt: skip
+        200, [("add_measurement", {"config_entry_id": "e-mama", "metric": "blood_glucose", "value": 118.0}, mama.id)])  # fmt: skip
     for falsch in ({"aktion": "blut_weg", "id": "fremd"}, {"aktion": "blut_weg"}, {"aktion": "blut_lesen", "geraet": "g-fremd"}, {"aktion": "blut_lesen"}):
         assert await ruf(**falsch) == (400, []), falsch
 

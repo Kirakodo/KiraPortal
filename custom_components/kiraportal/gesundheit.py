@@ -34,8 +34,9 @@ _BLUT: dict[str, tuple[str, float, float, float]] = {
     "hemoglobin": ("g/dL", 1, 30, 0.1),
     "hematocrit": ("%", 5, 80, 1),
 }
-# Gesundheit+ speichert Blutzucker immer in mg/dL. Wer seinen Sensor auf mmol/L stellt, sieht und tippt auch hier mmol/L
-_ZUCKER = {"mg/dL": (1.0, 10, 600, 1), "mmol/L": (1 / 18, 0.6, 33.3, 0.1)}
+# Gesundheit+ speichert Blutzucker immer in mg/dL. Wer seinen Sensor auf mmol/L stellt, sieht vorne und tippt auch hier mmol/L.
+# Umgerechnet wird wie in Home Assistant: 18,0156 mg/dL sind 1 mmol/L
+_ZUCKER = {"mg/dL": (1.0, 10, 600, 1), "mmol/L": (1 / 18.0156, 0.6, 33.3, 0.1)}
 _OFFEN = {"due", "snoozed", "bereit"}
 _TEXTE = {
     "no_dose_due": "Dafür ist gerade keine Einnahme fällig.",
@@ -211,7 +212,7 @@ class Gesundheit:
         for m in (m for p in leute for m in p["measurements"]):
             if (wann := _zeit(m["measured_at"])) and (w := _zahl(m["value"])) is not None:
                 w *= zucker if m["metric"] == "blood_glucose" else 1
-                reihen.setdefault(m["metric"], []).append([int(wann.timestamp()), round(w, 2), *([m["context"]] if m.get("context") else [])])
+                reihen.setdefault(m["metric"], []).append([int(wann.timestamp()), round(w, 4), *([m["context"]] if m.get("context") else [])])
         out = []
         for m in arten:
             eingabe = [self._blutfeld(m)] if m["key"] in neu else self._felder(e, m["key"])
@@ -249,7 +250,7 @@ class Gesundheit:
                 "id": w["id"],
                 "wann": w["zeit"],
                 "art": w["art"],
-                "wert": None if w["wert"] is None else round(w["wert"] * (_ZUCKER[einheit][0] if zucker else 1), 2),
+                "wert": None if w["wert"] is None else round(w["wert"] * (_ZUCKER[einheit][0] if zucker else 1), 4),
                 "einheit": einheit if zucker else w["einheit"] or "",
                 "roh": w["rohwert"],
                 "mahlzeit": w["mahlzeit"] or "",
