@@ -346,8 +346,6 @@ class Portal:
                     return antwort
                 if antwort.headers.get("X-Frame-Options") == "SAMEORIGIN":
                     return antwort
-            elif ziel := self._umleitung(r):
-                antwort = web.Response(status=302, headers={"Location": ziel})
             elif r.path.startswith(_HOOK):  # Geräte schicken keine Kopfzeilen des Portals, dafür gilt der geheime Schlüssel
                 antwort = await handler(r)
             elif r.method == "POST" and (r.content_type != "application/json" or r.headers.get("X-Portal") != "1"):
@@ -368,17 +366,6 @@ class Portal:
         if sicher:
             antwort.headers["Strict-Transport-Security"] = "max-age=31536000"
         return antwort
-
-    def _umleitung(self, r: web.Request) -> str:
-        """Wer nur die Hauptdomain eintippt, landet auf der Adresse des Portals. So gilt eine Anmeldung überall.
-
-        Zeigt diese Adresse gerade woanders hin, wäre dort Schluss. Dann kommt das Portal direkt auf der Hauptdomain.
-        """
-        if self._ziel == "nein":
-            return ""
-        adresse, host = self.einst["adresse"], r.host.partition(":")[0].lower()
-        haupt = adresse.partition(".")[2]
-        return f"https://{adresse}/" if r.path == "/" and "." in haupt and host in (haupt, "www." + haupt) else ""
 
     async def _im_netz(self, name: str) -> list[str]:
         """IPv6-Adressen eines Namens, wie sie im Internet stehen. Der Router zu Hause kennt oft schon neuere."""

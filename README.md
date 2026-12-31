@@ -344,6 +344,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.38.2
+
+- Die Hauptdomain leitet nicht mehr um, das Portal öffnet sich immer direkt dort. So hängt sie nicht mehr an einer zweiten Adresse. Angemeldet bleibt man je Adresse
+
 ### 0.38.1
 
 - Behoben: Die Hauptdomain leitete auch dann auf die Adresse des Portals um, wenn diese im Internet noch auf eine alte IPv6-Adresse zeigte. Jetzt öffnet sich das Portal dann direkt auf der Hauptdomain

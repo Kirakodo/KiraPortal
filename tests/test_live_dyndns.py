@@ -88,31 +88,20 @@ async def test_route_und_vergessen(portal) -> None:
         assert s.karte("lp-a") == []
 
 
-async def test_hauptdomain(portal, web) -> None:
+async def test_hauptdomain(portal, web, aioclient_mock) -> None:
+    """Das Portal öffnet sich auf jeder Adresse direkt. Zeigt eine im Internet auf eine alte IPv6, fällt das auf."""
     await portal.aendern({"adresse": "portal.example.de"})
-    for host, ziel in (("example.de", True), ("www.example.de", True), ("portal.example.de", False), ("boese.de", False), ("192.168.1.2", False)):
+    for host in ("example.de", "www.example.de", "portal.example.de"):
         async with web.s.get("/", headers={"Host": host}, allow_redirects=False) as r:
-            assert r.headers.get("Location") == ("https://portal.example.de/" if ziel else None), host
-
-
-async def test_hauptdomain_bei_alter_adresse(portal, web, aioclient_mock) -> None:
-    """Zeigt die Adresse des Portals im Internet noch auf eine alte IPv6, öffnet es sich direkt auf der Hauptdomain."""
-    await portal.aendern({"adresse": "portal.example.de"})
-    neu, alt = "2a03:fc82:219:8900::1", "2a03:fc82:345:800::1"
-
-    async def umleitung(portal_ip, erwartet):
+            assert r.status == 200, host
+    neu = "2a03:fc82:219:8900::1"
+    for ip, erwartet in ((neu, "ja"), ("2a03:fc82:345:800::1", "nein"), ("", "")):
         aioclient_mock.clear_requests()
-        for name, ip in (("portal.example.de", portal_ip), ("example.de", neu)):
-            antwort = {"Answer": [{"type": 5, "data": "x."}, {"type": 28, "data": ip}] if ip else []}
+        for name, wert in (("portal.example.de", ip), ("example.de", neu)):
+            antwort = {"Answer": [{"type": 5, "data": "x."}, {"type": 28, "data": wert}] if wert else []}
             aioclient_mock.get(f"https://dns.google/resolve?name={name}&type=AAAA", json=antwort)
         with patch("custom_components.kiraportal.server.eigene_ipv6", return_value=neu):
             assert await portal.ziel() == erwartet
-        async with web.s.get("/", headers={"Host": "example.de"}, allow_redirects=False) as r:
-            return r.status, r.headers.get("Location")
-
-    assert await umleitung(neu, "ja") == (302, "https://portal.example.de/")
-    assert await umleitung(alt, "nein") == (200, None)
-    assert await umleitung("", "") == (302, "https://portal.example.de/")
 
 
 async def test_dyndns(hass, portal, hass_client_no_auth, aioclient_mock) -> None:

@@ -573,7 +573,7 @@ class KiraPortalPanel extends HTMLElement {
   _technik() {
     return [
       this._karte("allgemein", "mdi:home-account", "Portal", "Adresse und Begrüßung", {
-        adresse: ["Adresse des Portals", "Nur der Name, ohne https://. Wer die Hauptdomain eintippt, landet dann auch hier.", "portal.example.de"],
+        adresse: ["Adresse des Portals", "Nur der Name, ohne https://. Das Portal öffnet sich auch auf der Hauptdomain.", "portal.example.de"],
         nachricht: ["Nachricht an alle", "Steht auf der Startseite. Leer: keine Nachricht.", "Zum Beispiel: Sonntag sind wir zu Hause."],
       }),
       this._karte("live", "mdi:map-marker-radius", "Live-Karte unterwegs", "Positionen von der bisherigen Live-Seite", {
