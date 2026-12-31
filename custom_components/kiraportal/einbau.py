@@ -11,14 +11,16 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
-from . import einkaufsliste as einkaufsliste, verwaltung
+from . import einkaufsliste as einkaufsliste, silvester, verwaltung
 from .abgleich import SPEICHER as EINKAUF
 from .ablaeufe import SPEICHER as ABLAEUFE
 from .const import DOMAIN, KiraPortalEntry
 from .designs import SPEICHER
 from .dyndns import DynDns
-from .entwuerfe import Entwuerfe
+from .entwuerfe import SKRIPT as ENTWURF, Entwuerfe
+from .festtage import SENSOR as FESTTAGE
 from .senden import Sender
 from .server import Portal
 from .unterseiten import Unterseiten
@@ -85,6 +87,10 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
 
     await portal.unterseiten.aufraeumen(portal.einst["unterseiten"])
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
+    if hass.states.get(FESTTAGE) or hass.services.has_service("script", ENTWURF):
+        neu = silvester.jahr(dt_util.now().date())
+        bilder = await hass.async_add_executor_job(silvester.bilder, neu)
+        await portal.entwuerfe.mitliefern(neu, {i: (name, silvester.als_bilder(film)) for i, (name, film) in bilder.items()})
     await portal.ablaeufe.starten(portal.vorhang.grosse_szenen)
     await portal.starten()
     entry.async_on_unload(portal.produktdaten.starten(lambda: "grocy" in portal.einst["aktiv"]))

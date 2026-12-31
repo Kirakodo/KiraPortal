@@ -15,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 import voluptuous as vol
 
+from . import silvester
 from .ablaeufe import Ablaeufe
 from .designs import Designs
 from .entwuerfe import Entwuerfe
@@ -113,8 +114,12 @@ class Festtage:
     def _liste(self) -> list[dict[str, Any]]:
         z = self.hass.states.get(SENSOR)
         liste = z.attributes.get("liste") if z else None
+        abend = self.hass.states.get(silvester.AUTOMATION)
+        programm = silvester.programm() if abend and abend.state == "on" else []
         return [
-            {k: e.get(k) for k in _FELDER} | {"grenze": _BILDER_MEHR if self._mehr(e["id"]) else _BILDER}
+            {k: e.get(k) for k in _FELDER}
+            | {"grenze": _BILDER_MEHR if self._mehr(e["id"]) else _BILDER}
+            | ({"programm": programm} if e.get("art") == "ablauf" else {})
             for e in (liste if isinstance(liste, list) else [])
             if isinstance(e, dict)
             and re.fullmatch(r"[a-z0-9_]{1,30}", str(e.get("id")))

@@ -85,6 +85,26 @@ class Entwuerfe:
     def alles_loeschen(self) -> None:
         shutil.rmtree(self._ordner, ignore_errors=True)
 
+    def _mitliefern(self, jahr: int, bilder: dict[str, tuple[str, list[dict[str, Any]]]]) -> bool:
+        marke = self._ordner / "silvester.txt"  # nur einmal je Jahr, damit Gelöschtes weg bleibt
+        if marke.exists() and marke.read_text("utf-8") == str(jahr):
+            return False
+        for i, (name, b) in bilder.items():
+            datei = self._ordner / f"{i}.json"
+            if not datei.exists() or "jahr" in self._lesen(i):  # selbst geänderte bleiben
+                self._ablegen({"id": i, "name": name, "von": "", "von_name": "KiraPortal", "zeit": 0, "jahr": jahr, "bilder": b})
+        marke.write_text(str(jahr), "utf-8")
+        return True
+
+    async def mitliefern(self, jahr: int, bilder: dict[str, tuple[str, list[dict[str, Any]]]]) -> None:
+        """Fertige Bilder für Silvester zu den eigenen legen, jedes Jahr mit der neuen Jahreszahl."""
+        async with self._sperre:
+            try:
+                if await self.hass.async_add_executor_job(self._mitliefern, jahr, bilder):
+                    self._liste = None
+            except (OSError, ValueError) as err:
+                _LOGGER.warning("Die Bilder für Silvester ließen sich nicht ablegen: %s", err)
+
     async def name(self, i: str) -> str | None:
         """Name eines Entwurfs, None wenn es ihn nicht gibt."""
         async with self._sperre:
