@@ -15,17 +15,18 @@ import json
 import logging
 from pathlib import Path
 import secrets
-import socket
 import ssl
 import time
 from typing import Any
 
+import aiohttp
 from aiohttp import web
 from cryptography import x509
 from homeassistant.auth.models import User
 from homeassistant.auth.providers.homeassistant import InvalidAuth
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .ablaeufe import Ablaeufe
@@ -49,6 +50,8 @@ from .vorhang import Vorhang
 
 _LOGGER = logging.getLogger(__name__)
 _WEB = Path(__file__).parent / "web"
+_DNS = "https://dns.google/resolve"  # sieht, was auch Besucher von außen sehen
+_ZIEL_TAKT = timedelta(minutes=5)
 _DATEIEN = {
     "/": ("index.html", "text/html"),
     "/portal.js": ("portal.js", "text/javascript"),
@@ -146,6 +149,9 @@ class Portal:
         self._runner: web.AppRunner | None = None
         self._tls: ssl.SSLContext | None = None
         self._uhr: Callable[[], None] | None = None
+        self._ziel_uhren: list[Callable[[], None]] = []
+        self._ziel = ""
+        self._gewarnt: tuple[dict[str, list[str]], str] = ({}, "")
         self._versuche: dict[str, list[float]] = {}
         self._pruefen = asyncio.Semaphore(2)  # Kennwörter prüfen kostet Rechenzeit
         self._umbau = asyncio.Lock()
@@ -275,6 +281,7 @@ class Portal:
                 return
             self._runner = runner
             self._uhr = async_track_time_interval(self.hass, self._erneuern, timedelta(hours=12))
+            self._ziel_uhren = [async_call_later(self.hass, 5, self._ziel_pruefen), async_track_time_interval(self.hass, self._ziel_pruefen, _ZIEL_TAKT)]
 
     async def sichern(self) -> None:
         """Sofort speichern. Sonst schriebe der alte Stand nach einem Wechsel der Version über den neuen."""
@@ -285,6 +292,8 @@ class Portal:
             if self._uhr:
                 self._uhr()
                 self._uhr = None
+            while self._ziel_uhren:
+                self._ziel_uhren.pop()()
             if self._runner:
                 await self._runner.cleanup()
                 self._runner = None
@@ -361,24 +370,47 @@ class Portal:
         return antwort
 
     def _umleitung(self, r: web.Request) -> str:
-        """Wer nur die Hauptdomain eintippt, landet auf der Adresse des Portals. So gilt eine Anmeldung überall."""
+        """Wer nur die Hauptdomain eintippt, landet auf der Adresse des Portals. So gilt eine Anmeldung überall.
+
+        Zeigt diese Adresse gerade woanders hin, wäre dort Schluss. Dann kommt das Portal direkt auf der Hauptdomain.
+        """
+        if self._ziel == "nein":
+            return ""
         adresse, host = self.einst["adresse"], r.host.partition(":")[0].lower()
         haupt = adresse.partition(".")[2]
         return f"https://{adresse}/" if r.path == "/" and "." in haupt and host in (haupt, "www." + haupt) else ""
 
+    async def _im_netz(self, name: str) -> list[str]:
+        """IPv6-Adressen eines Namens, wie sie im Internet stehen. Der Router zu Hause kennt oft schon neuere."""
+        try:
+            async with async_get_clientsession(self.hass).get(_DNS, params={"name": name, "type": "AAAA"}, timeout=aiohttp.ClientTimeout(total=5)) as a:
+                antwort = await a.json(content_type=None)
+            return [str(ipaddress.IPv6Address(x["data"])) for x in antwort.get("Answer", []) if x["type"] == 28]
+        except (TimeoutError, aiohttp.ClientError, ValueError, KeyError, TypeError, AttributeError):
+            return []
+
     async def ziel(self) -> str:
         """Ob die eingetragene Adresse im Internet auf dieses Gerät zeigt: ja, nein oder leer für unbekannt."""
-        if not self.einst["adresse"]:
-            return ""
-        eigene = await self.hass.async_add_executor_job(eigene_ipv6)
-        try:
-            async with asyncio.timeout(3):
-                infos = await self.hass.loop.getaddrinfo(self.einst["adresse"], 443, family=socket.AF_INET6, type=socket.SOCK_STREAM)
-        except (OSError, TimeoutError, UnicodeError):
-            return ""
+        adresse = self.einst["adresse"]
+        eigene = await self.hass.async_add_executor_job(eigene_ipv6) if adresse else ""
         if not eigene or not ipaddress.ip_address(eigene).is_global:
             return ""
-        return "ja" if eigene in {i[4][0] for i in infos} else "nein"
+        haupt, falsch = adresse.partition(".")[2], {}
+        for name in (adresse, haupt) if "." in haupt else (adresse,):
+            if (ips := await self._im_netz(name)) and eigene not in ips:
+                falsch[name] = ips
+            elif name == adresse:
+                self._ziel = "ja" if ips else ""
+        if adresse in falsch:
+            self._ziel = "nein"
+        if falsch and (falsch, eigene) != self._gewarnt:
+            for name, ips in falsch.items():
+                _LOGGER.warning("%s zeigt im Internet auf %s, dieses Gerät hat aber %s", name, ", ".join(ips), eigene)
+        self._gewarnt = (falsch, eigene)
+        return self._ziel
+
+    async def _ziel_pruefen(self, _jetzt: datetime) -> None:
+        await self.ziel()
 
     async def _datei(self, r: web.Request) -> web.Response:
         roh, art, marke = self._dateien[r.path]

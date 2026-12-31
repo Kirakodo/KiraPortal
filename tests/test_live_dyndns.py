@@ -95,6 +95,26 @@ async def test_hauptdomain(portal, web) -> None:
             assert r.headers.get("Location") == ("https://portal.example.de/" if ziel else None), host
 
 
+async def test_hauptdomain_bei_alter_adresse(portal, web, aioclient_mock) -> None:
+    """Zeigt die Adresse des Portals im Internet noch auf eine alte IPv6, öffnet es sich direkt auf der Hauptdomain."""
+    await portal.aendern({"adresse": "portal.example.de"})
+    neu, alt = "2a03:fc82:219:8900::1", "2a03:fc82:345:800::1"
+
+    async def umleitung(portal_ip, erwartet):
+        aioclient_mock.clear_requests()
+        for name, ip in (("portal.example.de", portal_ip), ("example.de", neu)):
+            antwort = {"Answer": [{"type": 5, "data": "x."}, {"type": 28, "data": ip}] if ip else []}
+            aioclient_mock.get(f"https://dns.google/resolve?name={name}&type=AAAA", json=antwort)
+        with patch("custom_components.kiraportal.server.eigene_ipv6", return_value=neu):
+            assert await portal.ziel() == erwartet
+        async with web.s.get("/", headers={"Host": "example.de"}, allow_redirects=False) as r:
+            return r.status, r.headers.get("Location")
+
+    assert await umleitung(neu, "ja") == (302, "https://portal.example.de/")
+    assert await umleitung(alt, "nein") == (200, None)
+    assert await umleitung("", "") == (302, "https://portal.example.de/")
+
+
 async def test_dyndns(hass, portal, hass_client_no_auth, aioclient_mock) -> None:
     assert dyndns.adresse("2a03:fc82:23e:9500::/64", "fd2f::dea6:32ff:fe5a:4cf1") == "2a03:fc82:23e:9500:dea6:32ff:fe5a:4cf1"
     for falsch in ("fd00::/64", "", "2a03::/32x"):

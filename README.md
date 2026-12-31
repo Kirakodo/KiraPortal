@@ -344,6 +344,11 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.38.1
+
+- Behoben: Die Hauptdomain leitete auch dann auf die Adresse des Portals um, wenn diese im Internet noch auf eine alte IPv6-Adresse zeigte. Jetzt öffnet sich das Portal dann direkt auf der Hauptdomain
+- KiraPortal prüft alle 5 Minuten, ob beide Adressen im Internet auf dieses Gerät zeigen, und meldet Abweichungen im Protokoll. Gefragt wird der öffentliche DNS-Dienst von Google
+
 ### 0.38.0
 
 - **Blutzucker** steht überall in mg/dL und mmol/L: letzter Wert, Durchschnitt, Verlauf und Messungen vom Gerät. Vorne steht die Einheit deines Sensors
