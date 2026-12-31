@@ -29,7 +29,7 @@ button, input, select { font: inherit; color: inherit; } button { cursor: pointe
 .schalter i { position: relative; width: 50px; height: 28px; background: #334155; border-radius: 14px; transition: background .2s; } .schalter i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; background: #fff; border-radius: 50%; transition: transform .2s; }
 .schalter[aria-checked=true] i { background: #0f9f8f; } .schalter[aria-checked=true] i::after { transform: translateX(22px); }
 .bilder { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } img { display: block; width: 100%; aspect-ratio: 40 / 26; object-fit: contain; image-rendering: pixelated; background: #07090d; border-radius: 6px; }
-.fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .fuss small { flex: 1; min-width: 140px; }
+.fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .fuss small { flex: 1; min-width: 140px; } .kasten > .fuss small { flex-basis: 100%; }
 .knopf { min-height: 44px; padding: 0 16px; white-space: nowrap; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .knopf:hover:enabled { border-color: var(--blau); } .knopf.haupt { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
 .form { gap: 18px; padding-top: 14px; border-top: 1px solid var(--rand); } .form > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .felder { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; color: var(--leise); font-size: .88rem; }
@@ -37,7 +37,13 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
 .wahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; max-height: 390px; overflow: auto; } .wahl button { padding: 3px; font-size: .78rem; line-height: 1.2; text-align: left; background: none; border: 2px solid transparent; border-radius: 9px; } .wahl button[aria-pressed=true] { border-color: var(--tuerkis); } .wahl span { display: block; height: 2.4em; margin-top: 4px; overflow: hidden; }
 .bildchen { display: grid; place-items: center; width: 100%; aspect-ratio: 40 / 26; font-size: 1.3rem; font-style: normal; background: var(--tief); border: 1px solid var(--rand); border-radius: 6px; }
 .arten { display: flex; flex-wrap: wrap; gap: 8px; } .arten [aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); border-color: var(--tuerkis); }
-.drin { display: flex; flex-wrap: wrap; gap: 8px; max-height: 420px; overflow: auto; } .drin button { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 4px 12px 4px 5px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .drin button:hover { border-color: #f87171; } .drin img, .drin i { flex: none; width: 50px; font-size: 1rem; } .drin span { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; } .drin span:last-child { flex: none; color: var(--leise); }
+.drin { display: flex; flex-wrap: wrap; gap: 8px; max-height: 420px; overflow: auto; } .drin button { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 4px 12px 4px 5px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .drin button:hover { border-color: #f87171; } .drin img, .drin i { flex: none; width: 50px; font-size: 1rem; } .drin span { min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.drin > div { display: flex; max-width: 100%; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .drin > div button { border: 0; background: none; } .drin > div button:first-child { min-width: 0; } .drin > div button:last-child { flex: none; justify-content: center; width: 44px; padding: 0; color: var(--leise); border-left: 1px solid var(--rand); border-radius: 0 10px 10px 0; } .drin > div button:last-child:hover { color: #f87171; }
+.bilder button { padding: 0; background: none; border: 0; border-radius: 6px; }
+dialog { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 14px; overflow: auto; overscroll-behavior: contain; color: inherit; background: var(--panel); border: 1px solid var(--rand); border-radius: 16px; } dialog::backdrop { background: rgba(0,0,0,.7); }
+.schau { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .schau .kopf { display: flex; align-items: center; gap: 10px; } .schau .kopf h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; } .schau .gross { position: relative; } .schau .gross > * { width: 100%; font-size: 3rem; } .schau canvas { display: block; aspect-ratio: 40 / 26; image-rendering: pixelated; background: #07090d; border: 1px solid var(--rand); border-radius: 10px; }
+.schau .was { min-height: 3em; } .schau .was b, .schau .was small { display: block; overflow-wrap: anywhere; } .schau .tasten { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 8px; } .schau .tasten .knopf { padding: 0 6px; }
+.folge { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 4px; max-height: 38dvh; overflow: auto; } .folge button { display: grid; grid-template-columns: 50px 54px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 48px; padding: 5px 8px; text-align: left; background: none; border: 1px solid transparent; border-radius: 10px; } .folge button[aria-current=true] { background: var(--tief); border-color: var(--tuerkis); } .folge b { font-variant-numeric: tabular-nums; font-weight: 600; } .folge span { min-width: 0; overflow-wrap: anywhere; } .folge .bildchen { font-size: 1rem; }
 .misch { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } .misch input[type=color] { width: 70px; padding: 4px; }
 .woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .woche > div { display: grid; gap: 2px; justify-items: center; padding: 8px 2px; font-variant-numeric: tabular-nums; border: 1px solid var(--rand); border-radius: 10px; } .woche > .heute { border-color: var(--tuerkis); } .woche small { white-space: nowrap; }
 .tage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .tage > div { display: grid; grid-template-columns: 64px repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; } .tage label { display: flex; align-items: center; gap: 8px; min-height: 44px; color: inherit; font-size: 1rem; }
@@ -97,8 +103,8 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
     }
     _karte(e) {
       const wann = e.art === "ablauf" ? (e.immer ? `${e.von} bis ${e.bis} Uhr, auch gegen den Zeitplan` : "Nur, wenn der Zeitplan dann an ist") : e.immer ? `${e.von} bis ${e.bis} Uhr, auch gegen den Zeitplan` : "Solange der Zeitplan an ist";
-      const k = el("section", { className: "kasten" + (e.an ? "" : " aus") + (e.jetzt ? " jetzt" : "") }, this._kopf(e), el("div", { className: "bilder" }, e.bilder.slice(0, 5).map((n) => this._bildchen(n))),
-        el("div", { className: "fuss" }, el("small", { textContent: wann }), el("button", { type: "button", className: "knopf", textContent: "Einstellen", onclick: () => {
+      const k = el("section", { className: "kasten" + (e.an ? "" : " aus") + (e.jetzt ? " jetzt" : "") }, this._kopf(e), el("div", { className: "bilder" }, e.bilder.slice(0, 5).map((n) => el("button", { type: "button", "aria-label": `Ansehen: ${this._inhalt(n).name}`, onclick: () => this._ansehen(e, n) }, this._bildchen(n)))),
+        el("div", { className: "fuss" }, el("small", { textContent: wann }), el("button", { type: "button", className: "knopf", textContent: "Ansehen", onclick: () => this._ansehen(e) }), el("button", { type: "button", className: "knopf", textContent: "Einstellen", onclick: () => {
           if (this._offen) return this._sagen("Bitte zuerst das offene Event speichern oder abbrechen.", true);
           this._einstellen(e, k);
         } })));
@@ -120,7 +126,7 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
       if (e.eigen) teile.push(el("div", {}, el("div", { className: "felder" }, feld("Name", "name", { type: "text", maxLength: 30 }), feld("Erster Tag", "beginn", { type: "date" }), feld("Letzter Tag", "ende", { type: "date" })), el("p", { textContent: "Wiederholt sich jedes Jahr. Für einen einzigen Tag reicht „Erster Tag“." })));
       {
         const wechsel = el("select", { onchange: (x) => { e.wechsel = Number(x.target.value); } }, [[0, "nie"], [5, "alle 5 Minuten"], [10, "alle 10 Minuten"], [15, "alle 15 Minuten"], [30, "alle 30 Minuten"], [60, "jede Stunde"]].map(([w, t]) => el("option", { value: w, textContent: t, selected: w === e.wechsel })));
-        teile.push(el("div", {}, el("div", { className: "felder" }, el("label", {}, "Wechseln", wechsel), ablauf ? null : feld("Gruß zum Start", "gruss", { type: "text", maxLength: 40 })), el("p", { textContent: ablauf ? "Die Auswahl läuft von 23:01 bis 23:44 Uhr, danach kommt der Countdown. Abläufe gehen hier nicht, damit er sicher startet." : "Der Gruß erscheint Wort für Wort: höchstens 4 Wörter mit je 6 Buchstaben. Leer heißt kein Gruß." })));
+        teile.push(el("div", {}, el("div", { className: "felder" }, el("label", {}, "Wechseln", wechsel), ablauf ? null : feld("Gruß zum Start", "gruss", { type: "text", maxLength: 40 })), el("p", { textContent: ablauf ? `Die Auswahl läuft von ${e0.programm?.length ? e0.von : "23:01"} bis 23:44 Uhr, um 23:50 Uhr startet der Countdown. Abläufe gehen hier nicht, damit er sicher startet.${e0.programm?.length ? " Wählst du am Abend etwas anderes, bleibt es bis zum Countdown. Zurück zum Programm: Event aus und wieder an." : ""}` : "Der Gruß erscheint Wort für Wort: höchstens 4 Wörter mit je 6 Buchstaben. Leer heißt kein Gruß." })));
         teile.push(this._auswahl(e, ablauf));
       }
       const speichern = el("button", { type: "button", className: "knopf haupt", textContent: "Speichern", onclick: () => {
@@ -138,6 +144,8 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
     /** Inhalte eines Events: „0270“ Design, „e…“ eigenes Bild, „a…“ Ablauf, „s…“ große Szene, „f…“ Farbe. */
     _inhalt(n) {
       const d = this._auswahlen || {}, suche = (liste, id) => (liste || []).find((x) => x.id === id);
+      const teil = (this._d.events || []).flatMap((e) => e.programm || []).find((x) => x.n === n && x.name);
+      if (teil) return { art: "teil", name: teil.name };
       if (/^f[0-9a-f]{6}$/.test(n)) return { art: "farbe", name: "Farbe", farbe: "#" + n.slice(1) };
       if (/^e[0-9a-f]{12}$/.test(n)) return { art: "eigene", name: suche(d.entwuerfe, n.slice(1))?.name || "Eigenes Bild" };
       if (/^a[0-9a-f]{12}$/.test(n)) return { art: "ablaeufe", name: suche(this._d.ablaeufe, n.slice(1))?.name || "Ablauf" };
@@ -146,7 +154,7 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
     }
     _bildchen(n) {
       const x = this._inhalt(n);
-      if (x.art === "designs" || x.art === "eigene") return el("img", { alt: "", title: x.name, "data-nr": n });
+      if (x.art === "designs" || x.art === "eigene" || x.art === "teil") return el("img", { alt: "", title: x.name, "data-nr": n });
       return el("i", { className: "bildchen", title: x.name, "aria-hidden": "true", textContent: x.art === "ablaeufe" ? "🎬" : x.art === "szenen" ? x.e || "✨" : "",
         style: x.farbe ? `background:${x.farbe}` : x.a ? `background:linear-gradient(135deg,${x.a},${x.b})` : "" });
     }
@@ -174,7 +182,7 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
       };
       const gewaehlt = () => {
         zahl.textContent = `Was gezeigt wird (${e.bilder.length} von höchstens ${MAX})`;
-        drin.replaceChildren(...e.bilder.map((n) => { const x = this._inhalt(n); return el("button", { type: "button", "aria-label": `${x.name} herausnehmen`, title: `${x.name} herausnehmen`, onclick: () => um(n) }, this._bildchen(n), el("span", { textContent: x.name }), el("span", { "aria-hidden": "true", textContent: "✕" })); }));
+        drin.replaceChildren(...e.bilder.map((n) => { const x = this._inhalt(n); return el("div", {}, el("button", { type: "button", "aria-label": `Ansehen: ${x.name}`, onclick: () => this._ansehen(e, n) }, this._bildchen(n), el("span", { textContent: x.name })), el("button", { type: "button", "aria-label": `${x.name} herausnehmen`, title: "Herausnehmen", textContent: "✕", onclick: () => um(n) })); }));
         this._bilder(drin);
       };
       const fuellen = () => {
@@ -195,7 +203,83 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
       };
       gewaehlt(); fuellen();
       if (!this._auswahlen) this.designs({ aktion: "liste" }).then((d) => { this._auswahlen = d; gewaehlt(); fuellen(); }).catch(() => this._sagen("Die Bilderliste lädt gerade nicht.", true));
-      return el("div", {}, zahl, el("p", { textContent: "Läuft in dieser Reihenfolge. Tippe etwas an, um es herauszunehmen, und unten, um etwas hinzuzufügen." }), drin, reiter, suche, fund, wahl, mehr);
+      return el("div", {}, zahl, el("p", { textContent: "Läuft in dieser Reihenfolge. Antippen zeigt es groß, ✕ nimmt es heraus. Unten kannst du etwas hinzufügen." }), el("div", { className: "fuss" }, el("button", { type: "button", className: "knopf haupt", textContent: "▶ Ganzes Programm ansehen", onclick: () => this._ansehen(e) })), drin, reiter, suche, fund, wahl, mehr);
+    }
+    /** Was wann läuft: [{ n, ab }]. Feste Uhrzeiten gibt es nur an Silvester. */
+    _folge(e) {
+      if (!e.programm?.length) return e.bilder.map((n) => ({ n }));
+      const min = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), uhr = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, out = [];
+      if (e.bilder.length) {
+        const w = e.wechsel || 1440;
+        for (let i = 0, m = min(e.von); m < 1380; m += w, i++) out.push({ n: e.bilder[i % e.bilder.length], ab: uhr(m) });
+        for (let i = 0, m = 1380; m < 1424; m += w, i++) out.push({ n: e.bilder[i % e.bilder.length], ab: uhr(m) }); // um 23 Uhr beginnt die Auswahl von vorn
+      }
+      return [...out, ...e.programm];
+    }
+    async _film(n) {
+      const da = this._filme ||= {};
+      return da[n] ||= await this.designs({ aktion: "film", n });
+    }
+    /** Fenster mit großer, bewegter Vorschau und der ganzen Reihenfolge. Am Vorhang ändert sich nichts. */
+    _ansehen(e, erstes) {
+      const folge = this._folge(e);
+      if (!folge.length) return this._sagen("Hier ist noch nichts ausgewählt.", true);
+      let nr = Math.max(0, folge.findIndex((x) => x.n === erstes)), lauf = !erstes, uhr = 0, weiter = 0, offen = 0;
+      const gross = el("div", { className: "gross" }), name = el("b"), dazu = el("small"), liste = el("div", { className: "folge" });
+      const spielen = el("button", { type: "button", className: "knopf haupt", onclick: () => { lauf = !lauf; zeigen(false); } });
+      const dreh = (d) => { nr = (nr + d + folge.length) % folge.length; zeigen(); };
+      const d = el("dialog", { "aria-label": `Vorschau ${e.name}`, onclose: () => { offen = -1; clearTimeout(uhr); clearTimeout(weiter); d.remove(); }, onclick: (x) => { if (x.target === d) d.close(); } }, el("div", { className: "schau" },
+        el("div", { className: "kopf" }, el("h2", { textContent: `${SYMBOL[e.id] || "✨"} ${e.name}` }), el("button", { type: "button", className: "knopf", textContent: "Schließen", onclick: () => d.close() })),
+        gross, el("div", { className: "was", role: "status" }, name, dazu),
+        el("div", { className: "tasten" }, el("button", { type: "button", className: "knopf", "aria-label": "Zurück", textContent: "‹", onclick: () => dreh(-1) }), spielen, el("button", { type: "button", className: "knopf", "aria-label": "Weiter", textContent: "›", onclick: () => dreh(1) })), liste));
+      const reihe = folge.map((x, i) => el("button", { type: "button", onclick: () => { nr = i; lauf = false; zeigen(); } }, el("b", { textContent: x.ab || String(i + 1) }), this._bildchen(x.n), el("span", { textContent: this._inhalt(x.n).name })));
+      liste.append(...reihe);
+      const zeigen = async (neu = true) => {
+        spielen.textContent = lauf ? "❚❚ Anhalten" : "▶ Alles abspielen";
+        clearTimeout(weiter);
+        const x = folge[nr], was = this._inhalt(x.n), ich = neu ? ++offen : offen;
+        const spaeter = (ms) => { if (lauf && ich === offen) weiter = setTimeout(() => dreh(1), ms); };
+        if (!neu) return spaeter(1500);
+        clearTimeout(uhr);
+        name.textContent = was.name;
+        const text = [x.ab ? `Ab ${x.ab} Uhr` : `${nr + 1} von ${folge.length}` + (folge.length > 1 && e.wechsel ? `, wechselt ${e.wechsel === 60 ? "jede Stunde" : `alle ${e.wechsel} Minuten`}` : "")];
+        dazu.textContent = text[0];
+        reihe.forEach((b, i) => b.setAttribute("aria-current", String(i === nr)));
+        liste.scrollTop = reihe[nr].offsetTop - liste.offsetTop - liste.clientHeight / 2 + 24;
+        if (!["designs", "eigene", "teil"].includes(was.art)) {
+          gross.replaceChildren(this._bildchen(x.n));
+          if (was.art !== "farbe") dazu.textContent += ". Davon gibt es keine Vorschau.";
+          return spaeter(2500);
+        }
+        try {
+          const f = await this._film(x.n);
+          const bilder = await Promise.all(f.bilder.map(async (b) => { const i = new Image(); i.src = b.png ? "data:image/png;base64," + b.png : punkte(b.rgb); await i.decode(); return { i, ms: b.ms }; }));
+          if (ich !== offen) return;
+          const c = el("canvas", { width: 40, height: 26, role: "img", "aria-label": was.name }), stift = c.getContext("2d");
+          gross.replaceChildren(c);
+          if (f.bewegt) dazu.textContent += ". Am Vorhang bewegt es sich, hier siehst du ein Standbild.";
+          let k = 0;
+          const bild = () => {
+            const b = bilder[k++ % bilder.length];
+            stift.clearRect(0, 0, 40, 26);
+            stift.drawImage(b.i, 0, 0, 40, 26);
+            if (bilder.length > 1) uhr = setTimeout(bild, b.ms);
+          };
+          if (bilder.length) bild();
+          const summe = bilder.reduce((s, b) => s + b.ms, 0);
+          spaeter(bilder.length < 2 ? 2500 : Math.max(summe, summe < 2500 ? 3000 : 0));
+        } catch (err) {
+          if (ich !== offen) return;
+          gross.replaceChildren(el("i", { className: "bildchen", textContent: "?" }));
+          dazu.textContent = err?.message || "Die Vorschau lädt gerade nicht.";
+          spaeter(2500);
+        }
+      };
+      this.shadowRoot.append(d);
+      d.showModal();
+      zeigen();
+      this._bilder(liste);
+      if (!this._auswahlen) this.designs({ aktion: "liste" }).then((l) => { this._auswahlen = l; reihe.forEach((b, i) => { b.lastChild.textContent = this._inhalt(folge[i].n).name; }); name.textContent = this._inhalt(folge[nr].n).name; }).catch(() => {}); // dann bleiben die Nummern
     }
     async _bilder(wo) {
       const da = this._bild ||= {}, b = [...wo.querySelectorAll("img[data-nr]")], fehlt = [...new Set(b.map((x) => x.dataset.nr))].filter((n) => !(n in da));
@@ -204,9 +288,10 @@ input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 46px
       for (let i = 0; i < fehlt.length; i += 40) {
         const teil = fehlt.slice(i, i + 40), eigene = teil.filter((n) => n[0] === "e").map((n) => n.slice(1));
         try {
-          const d = await this.designs({ aktion: "bilder", nrn: teil.filter((n) => n[0] !== "e"), entwuerfe: eigene });
+          const d = await this.designs({ aktion: "bilder", nrn: teil.filter((n) => /^[0-9]/.test(n)), entwuerfe: eigene });
           for (const [n, x] of Object.entries(d.bilder)) da[n] = "data:image/png;base64," + x;
           for (const [n, x] of Object.entries(d.entwuerfe || {})) da["e" + n] = punkte(x);
+          for (const n of teil.filter((n) => n[0] === "p")) { const f = await this._film(n), b = f?.bilder[f.bilder.length - 1]; if (b) da[n] = b.png ? "data:image/png;base64," + b.png : punkte(b.rgb); }
         } catch { return; } // ohne Vorschau weiter
         setzen();
       }

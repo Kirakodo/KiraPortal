@@ -344,6 +344,11 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.39.0
+
+- **Events ansehen:** Ein Inhalt lässt sich antippen und zeigt sich groß und bewegt. **Ansehen** spielt das ganze Event der Reihe nach ab, an Silvester mit Uhrzeiten, Countdown, Feuerwerk und den Bildern nach Mitternacht. Herausnehmen geht jetzt nur noch über das ✕
+- **13 eigene Bilder für Silvester** unter Eigene Bilder, zum Beispiel Guten Rutsch, Sektgläser, Glücksschwein und die neue Jahreszahl. Sie bekommen jedes Jahr von selbst die richtige Zahl
+
 ### 0.38.2
 
 - Die Hauptdomain leitet nicht mehr um, das Portal öffnet sich immer direkt dort. So hängt sie nicht mehr an einer zweiten Adresse. Angemeldet bleibt man je Adresse

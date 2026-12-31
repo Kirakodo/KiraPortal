@@ -13,8 +13,10 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from . import silvester
 from .const import DOMAIN, VorhangFehler
 
 if TYPE_CHECKING:
@@ -136,6 +138,30 @@ class Designs:
                 continue
         return out
 
+    def _film(self, nr: str) -> dict[str, Any]:
+        """Alle Bilder einer Animation. Bewegte Ebenen rechnet nur der Vorhang selbst, davon gibt es ein Standbild."""
+        try:
+            d = json.loads((self._ordner / f"{nr}.json").read_text("utf-8"))
+            b = d["bilder"]
+            if d.get("modus", 1) == 1 and all(x["png"] for x in b):
+                return {"bilder": [{"ms": min(5000, max(100, x["dauer"])), "png": x["png"]} for x in b], "bewegt": False}
+            bewegt = True
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            bewegt = False
+        return {"bilder": [{"ms": 5000, "png": x} for x in self._bilder([nr]).values()], "bewegt": bewegt}
+
+    async def _ansehen(self, n: Any) -> dict[str, Any]:
+        """Vorschau auf einen Inhalt eines Events: „0270“ Design, „e…“ eigenes Bild, „p…“ Teil des Countdowns."""
+        if not isinstance(n, str):
+            raise ValueError("Anfrage abgelehnt")
+        if n in await self.liste():
+            return await self.hass.async_add_executor_job(self._film, n)
+        if n[:1] == "e" and await self._entwuerfe.name(n[1:]):
+            return {"bilder": (await self._entwuerfe.befehl({"aktion": "lesen", "id": n[1:]}, "", "", False))["entwurf"]["bilder"], "bewegt": False}
+        if film := await self.hass.async_add_executor_job(silvester.vorschau, n, silvester.jahr(dt_util.now().date())):
+            return {"bilder": silvester.als_bilder(film), "bewegt": False}
+        raise ValueError("Dieses Bild gibt es nicht mehr.")
+
     async def bereit(self) -> bool:
         return self.hass.services.has_service("script", SKRIPT)
 
@@ -149,6 +175,8 @@ class Designs:
                 raise ValueError("Anfrage abgelehnt")
             out = {"bilder": await self.hass.async_add_executor_job(self._bilder, [x for x in nrn if x in liste])}
             return out | {"entwuerfe": await self._entwuerfe.vorschauen(eigene)} if eigene else out
+        if aktion == "film":
+            return await self._ansehen(d.get("n"))
         if aktion == "starten" and "szene" in d:
             await self._vorhang.szene_starten(d["szene"])
             return {"ok": True}
