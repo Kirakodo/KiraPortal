@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+import logging
 
+from homeassistant.components.calendar import CalendarEntity, CalendarEntityFeature, CalendarEvent
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_component import EntityComponent
 from homeassistant.util import dt as dt_util
 import pytest
 
 from custom_components.kiraportal.arbeitszeit import feiertage, mit_pflichtpause
+from custom_components.kiraportal.termine import WORTE
 
 STD = 3600
 
@@ -189,8 +194,8 @@ async def test_dateien(ruf, web, portal) -> None:
 async def test_nur_eigene(hass, ruf, web, portal, mama) -> None:
     await ruf("kommen")
     assert set(portal.arbeitszeit._alle) == {mama.id}
-    assert portal.arbeitszeit.stand(["papa"])["laeuft"] is None
-    assert portal.arbeitszeit.stand(["papa", mama.id])["laeuft"]  # zusammengefasst
+    assert (await portal.arbeitszeit.stand(["papa"]))["laeuft"] is None
+    assert (await portal.arbeitszeit.stand(["papa", mama.id]))["laeuft"]  # zusammengefasst
     for falsch in ({}, {"aktion": "_von"}, {"aktion": "kommen", "monat": "2027-13"}, {"aktion": "eintrag", "pausen": "x"}, []):
         assert (await web.ruf("arbeitszeit", falsch))[0] == 400
     await portal.arbeitszeit.vergessen(mama.id)
@@ -375,7 +380,7 @@ async def test_wiedereingliederung_mit_woche(ruf, uhr) -> None:
     assert d["feierabend"]["muss"]["erreicht"]
 
 
-_REGELN = {"tage": 30, "jahre": {}, "ab": 2027, "rest": 3, "verfall": "03-31", "vorlauf": 14, "heiligabend": False}
+_REGELN = {"tage": 30, "jahre": {}, "ab": 2027, "rest": 3, "verfall": "03-31", "vorlauf": 14, "heilig": 100, "tausch": False}
 
 
 async def test_urlaubskonto(ruf, uhr, web) -> None:
@@ -446,5 +451,242 @@ async def test_urlaubsvorschlaege(ruf) -> None:
     # Keiner in der Wiedereingliederung
     stufe = {"von": "2027-01-11", "bis": "2027-12-31", "min": 120, "tage": [0, 1, 2, 3, 4]}
     assert (await ruf("stufen", stufen={"an": True, "liste": [stufe]}))["planer"]["vorschlaege"] == []
-    d = await ruf("urlaub", urlaub=_REGELN | {"heiligabend": True})
+    d = await ruf("urlaub", urlaub=_REGELN | {"heilig": 0})
     assert d["planer"]["tage"][-8] == d["planer"]["tage"][-1] == "f"
+
+
+async def test_heiligabend_und_silvester(ruf) -> None:
+    async def tage(**x):
+        d = await ruf("monat", monat="2027-12", jahr=2027)
+        return [(t["soll"] / STD, t["art"], (t["feiertag"] or {}).get("anteil")) for t in d["monat"]["tage"] if t["tag"][8:] in ("24", "31")], d["planer"]
+
+    assert "halben" in await ruf("urlaub", urlaub=_REGELN | {"tage": -1})
+    assert isinstance(await ruf("urlaub", urlaub=_REGELN | {"heilig": 101}), str)
+    # 2027 sind beide ein Freitag
+    d = await ruf("urlaub", urlaub=_REGELN | {"heilig": 50, "tausch": True})
+    t, p = await tage()
+    assert t == [(4, "", 50), (4, "", 50)] and p["heilig"] == {"wahl": "", "prozent": 50} and p["tage"][-8] == "h"
+    # Ein halber Tag kostet einen halben Urlaubstag
+    d = await ruf("antrag", antrag={"von": "2027-12-23", "bis": "2027-12-31", "art": "urlaub", "status": "geplant", "notiz": ""})
+    a = d["planer"]["antraege"][0]
+    assert (a["n"], a["zeit"], d["planer"]["bilanz"]["uebrig"]) == (6, 48 * STD, 27)
+    # Heiligabend ganz gearbeitet, Silvester frei, und im Jahr darauf wieder offen
+    await ruf("heilig", jahr=2027, wahl="24")
+    t, p = await tage()
+    assert t == [(8, "", None), (0, "feiertag", None)] and p["antraege"][0]["n"] == 6 and p["tage"][-1] == "f"
+    assert (await ruf("planer", jahr=2028))["planer"]["heilig"] is None  # Sonntag
+    await ruf("heilig", jahr=2027, wahl="31")
+    assert (await tage())[0] == [(0, "feiertag", None), (8, "", None)]
+    # Die Wahl bleibt beim Speichern der Regeln, gilt aber nur mit der Tauschregel
+    await ruf("urlaub", urlaub=_REGELN | {"heilig": 50, "tausch": False})
+    assert (await tage())[0] == [(4, "", 50), (4, "", 50)]
+    assert "abgelehnt" in await ruf("heilig", jahr=2027, wahl="26")
+
+
+async def test_arbeitgeber_wechseln(ruf, uhr, web) -> None:
+    def soll(d):
+        return {t["tag"][8:]: t["soll"] / STD for t in d["monat"]["tage"]}
+
+    await ruf("urlaub", urlaub=_REGELN)
+    await ruf("rechnen", rechnen={"pflichtpause": True, "land": "BE", "land2": "BB", "konto_ab": "2027-01-13", "konto_start": 600})
+    await ruf("angaben", angaben={"person": {"name": "Kim", "nummer": "7"}, "arbeitgeber": {k: "Alt" for k in
+              ("firma", "abteilung", "strasse", "ort", "ansprechpartner", "email", "telefon")}})  # fmt: skip
+    assert "nach dem letzten Tag" in await ruf("stelle_neu", ab="2027-02-15", ende="2027-02-20", firma="Neu")
+    d = await ruf("stelle_neu", ab="2027-02-15", ende="2027-02-10", firma="Neu", monat="2027-02")
+    assert [(s["ab"], s["bis"], s["arbeitgeber"]["firma"]) for s in d["stellen"]] == [("", "2027-02-10", "Alt"), ("2027-02-15", "", "Neu")]
+    assert d["stelle"] == "" and d["stellen"][1]["person"] == {"name": "Kim", "nummer": ""}
+    # In der Lücke gibt es kein Soll, der neue hat eigene Stunden und Feiertage
+    neu_modell = {"ab": "", "modus": "woche", "woche": 1800, "tage": [0, 1, 2, 3, 4], "je_tag": [0] * 7}
+    d = await ruf("modell", stelle="2027-02-15", monat="2027-02", modell=neu_modell)
+    assert [soll(d)[t] for t in ("10", "11", "12", "15", "16")] == [8, 0, 0, 6, 6]
+    d = await ruf("rechnen", stelle="2027-02-15", monat="2027-03", rechnen={"pflichtpause": True, "land": "BY", "land2": "", "konto_ab": "", "konto_start": 0})
+    assert soll(d)["08"] == 6 and d["einst"]["rechnen"]["land"] == "BE"  # Frauentag nur beim alten
+    assert "nicht in der Zeit" in await ruf("modell", stelle="", modell={"ab": "2027-03-01", "modus": "woche", "woche": 60, "tage": [0], "je_tag": [0] * 7})
+    assert "nicht löschen" in await ruf("modell_weg", ab="2027-02-15")
+    # Urlaub: beim alten ein voller Monat, beim neuen zehn
+    d = await ruf("urlaub", stelle="2027-02-15", urlaub=_REGELN | {"tage": 24, "rest": 0})
+    alt, neu = d["planer"]["bilanz"], d["planer"]["weitere"][0]
+    assert (alt["anspruch"], alt["anteilig"], neu["anspruch"], neu["uebrig"]) == (3, True, 20, 20)
+    assert "eigenen Antrag" in await ruf("antrag", antrag={"von": "2027-02-08", "bis": "2027-02-16", "art": "urlaub", "status": "geplant", "notiz": ""})
+    d = await ruf("antrag", antrag={"von": "2027-02-16", "bis": "2027-02-16", "art": "urlaub", "status": "geplant", "notiz": ""})
+    assert (d["planer"]["bilanz"]["uebrig"], d["planer"]["weitere"][0]["uebrig"]) == (6, 19)
+
+    # Nach dem Wechsel: neues Konto, alte Zeiten wie vorher, Stundenzettel getrennt
+    await ruf("eintrag", datum="2027-01-12", von="07:00", bis="07:30", pausen=[])
+    uhr("2027-02-17 18:00:00")
+    await web.rein()
+    assert (await ruf("monat"))["konto"] == {"stand": None, "ab": ""}
+    await ruf("eintrag", datum="2027-02-15", von="08:00", bis="15:00", pausen=[["12:00", "12:30"]])
+    d = await ruf("monat", monat="2027-01")
+    assert d["stelle"] == "2027-02-15" and d["konto"] == {"stand": 1800 - 6 * STD, "ab": "2027-02-15"} and soll(d)["14"] == 8
+    assert (await web.s.get("/api/arbeitszeit/zeiten.pdf?von=2027-02-01&bis=2027-02-28")).status != 200
+    assert (await web.s.get("/api/arbeitszeit/zeiten.pdf?von=2027-02-15&bis=2027-02-28")).status == 200
+    # Verschieben und löschen
+    assert "geht über den Wechsel" not in str(d := await ruf("stelle_daten", stelle="2027-02-15", ab="2027-02-12", ende="", monat="2027-02"))
+    assert [soll(d)[t] for t in ("10", "11", "12", "15")] == [8, 0, 6, 6]
+    assert "nicht löschen" in await ruf("stelle_weg", stelle="")
+    d = await ruf("stelle_weg", stelle="2027-02-12", monat="2027-02")
+    assert len(d["stellen"]) == 1 and [soll(d)[t] for t in ("10", "11", "15")] == [8, 8, 8]
+
+
+async def test_daten_von_frueher(ruf, portal, mama) -> None:
+    """Bis 0.47 gab es nur einen Arbeitgeber und nur ganz oder frei an Heiligabend."""
+    alt = {"rechnen": {"pflichtpause": False, "land": "BE", "konto_ab": "", "konto_start": 60}, "tage": {"2027-01-11": "urlaub"},
+           "person": {"name": "Kim", "nummer": ""},
+           "urlaub": {"tage": 30, "jahre": {}, "ab": 2027, "rest": 2, "verfall": "", "vorlauf": 7, "heiligabend": True}}  # fmt: skip
+    portal.arbeitszeit._alle[mama.id] = alt
+    d = await ruf("monat", monat="2027-12")
+    assert (d["einst"]["person"]["name"], d["einst"]["rechnen"]["pflichtpause"], d["planer"]["bilanz"]["uebrig"]) == ("Kim", False, 31)
+    assert d["monat"]["tage"][23]["art"] == "feiertag" and d["einst"]["urlaub"]["heilig"] == 0
+    await ruf("kommen")
+    assert set(portal.arbeitszeit._alle[mama.id]) >= {"stellen", "tage"} and "rechnen" not in portal.arbeitszeit._alle[mama.id]
+
+
+# ----- Kalender
+class Kalender(CalendarEntity):
+    _attr_supported_features = CalendarEntityFeature.CREATE_EVENT | CalendarEntityFeature.DELETE_EVENT
+
+    def __init__(self, name: str, nur_lesen: bool = False) -> None:
+        self._attr_name, self.entity_id, self.termine, self.kaputt, self._n = name, f"calendar.{name.lower()}", [], False, 0
+        if nur_lesen:
+            self._attr_supported_features = CalendarEntityFeature(0)
+
+    @property
+    def event(self) -> None:
+        return None
+
+    async def async_get_events(self, hass, start_date, end_date):
+        if self.kaputt:
+            raise HomeAssistantError("weg")
+        return [e for e in self.termine if e.start_datetime_local < end_date and e.end_datetime_local > start_date]
+
+    async def async_create_event(self, **d) -> None:
+        if self.kaputt:
+            raise HomeAssistantError("weg")
+        self.dazu(d["summary"], d["dtstart"], d["dtend"], d.get("description"))
+
+    async def async_delete_event(self, uid, recurrence_id=None, recurrence_range=None) -> None:
+        self.termine = [e for e in self.termine if e.uid != uid]
+
+    def dazu(self, titel: str, von, bis, text: str | None = None) -> None:
+        self._n += 1
+        self.termine.append(CalendarEvent(start=von, end=bis, summary=titel, description=text, uid=f"u{self._n}"))
+
+    def stand(self) -> list[tuple[str, str, str]]:
+        return [(e.summary, str(e.start), str(e.end)) for e in self.termine]
+
+
+@pytest.fixture
+async def kalender(hass, uhr):
+    k = EntityComponent(logging.getLogger(__name__), "calendar", hass)
+    hass.data["calendar"] = k
+    alle = Kalender("Privat"), Kalender("Arbeit"), Kalender("Fest", True)
+    await k.async_add_entities(alle)
+    yield alle
+    await k._async_reset()
+
+
+WAHL = {"ziel": "calendar.arbeit", "lesen": ["calendar.privat", "calendar.arbeit"], "worte": WORTE}
+
+
+@pytest.fixture
+async def chef(hass, mama):
+    """Nur Administratoren dürfen alle Kalender wählen."""
+    await hass.auth.async_update_user(mama, group_ids=["system-admin"])
+
+
+async def test_urlaub_kommt_in_den_kalender(ruf, uhr, kalender, chef, portal, mama) -> None:
+    _, arbeit, _ = kalender
+    d = await ruf("monat")
+    assert [(k["name"], k["schreiben"]) for k in d["kalender"]["liste"]] == [("Arbeit", True), ("Fest", False), ("Privat", True)]
+    assert "nicht wählen" in await ruf("kalender", kalender={**WAHL, "ziel": "calendar.fest"})
+    await ruf("kalender", kalender=WAHL)
+    a = {"von": "2027-02-01", "bis": "2027-02-05", "art": "urlaub", "status": "eingereicht", "notiz": "geheim"}
+    d = await ruf("antrag", antrag=a)
+    assert arbeit.stand() == []
+    nr = d["planer"]["antraege"][0]["id"]
+    d = await ruf("antrag_status", id=nr, status="genehmigt")
+    assert arbeit.stand() == [("Urlaub", "2027-02-01", "2027-02-06")] and "geheim" not in arbeit.termine[0].description
+    assert d["planer"]["antraege"][0]["termin"]
+    # Eigene Termine werden nicht zurückgelesen, und ein zweiter Abgleich legt nichts doppelt an
+    d = await ruf("abgleichen", monat="2027-02")
+    assert len(arbeit.termine) == 1 and not any(t["termin"] for t in d["monat"]["tage"])
+    # Abgebrochen, bevor es gespeichert war: Der Termin wird wiedergefunden
+    portal.arbeitszeit._alle[mama.id]["antraege"][0]["termin"] = None
+    await ruf("abgleichen")
+    assert len(arbeit.termine) == 1
+    await ruf("antrag", id=nr, antrag={**a, "bis": "2027-02-03", "status": "genehmigt"})
+    assert arbeit.stand() == [("Urlaub", "2027-02-01", "2027-02-04")]
+    # Ohne Verbindung wird es nachgeholt
+    arbeit.kaputt = True
+    d = await ruf("antrag_weg", id=nr)
+    assert d["planer"]["antraege"] == [] and "noch einmal" in d["kalender"]["fehler"] and len(arbeit.termine) == 1
+    arbeit.kaputt = False
+    d = await ruf("abgleichen")
+    assert (arbeit.termine, d["kalender"]["fehler"]) == ([], "")
+    assert portal.arbeitszeit._alle[mama.id]["kalender"]["weg"] == []
+    # Von Hand steht er schon drin
+    arbeit.dazu("Urlaub", date(2027, 3, 1), date(2027, 3, 3))
+    await ruf("antrag", antrag={**a, "von": "2027-03-01", "bis": "2027-03-02", "status": "genehmigt"})
+    assert len(arbeit.termine) == 1
+    # Ein anderer Kalender: Der Termin zieht um
+    await ruf("antrag", antrag={**a, "von": "2027-04-01", "bis": "2027-04-01", "status": "genehmigt"})
+    await ruf("kalender", kalender={**WAHL, "ziel": "calendar.privat"})
+    assert ("Urlaub", "2027-04-01", "2027-04-02") in kalender[0].stand() and len(arbeit.termine) == 1
+
+
+async def test_krank_aus_dem_kalender(ruf, uhr, kalender, chef) -> None:
+    privat = kalender[0]
+    zone = dt_util.get_default_time_zone()
+    privat.dazu("Krank", date(2027, 1, 14), date(2027, 1, 19))  # Donnerstag bis Montag
+    privat.dazu("🤒 krank (Erkältung)", date(2027, 1, 21), date(2027, 1, 22))
+    privat.dazu("Mama krank", date(2027, 1, 20), date(2027, 1, 21))
+    privat.dazu("Urlaub beantragen", date(2027, 1, 20), date(2027, 1, 21))
+    privat.dazu("Krankengymnastik", date(2027, 1, 20), date(2027, 1, 21))
+    privat.dazu("Krank melden", datetime(2027, 1, 20, 8, tzinfo=zone), datetime(2027, 1, 20, 9, tzinfo=zone))
+    privat.dazu("Urlaub", datetime(2027, 1, 22, 8, tzinfo=zone), datetime(2027, 1, 22, 17, tzinfo=zone))
+    await ruf("kalender", kalender={**WAHL, "ziel": ""})
+    d = await ruf("monat", monat="2027-01")
+
+    def arten(d):
+        return {t["tag"][8:]: t["art"] for t in d["monat"]["tage"] if t["art"] and t["art"] != "feiertag"}
+
+    soll = {"14": "krank", "15": "krank", "18": "krank", "21": "krank", "22": "urlaub"}
+    assert arten(d) == soll
+    t = next(t for t in d["monat"]["tage"] if t["tag"] == "2027-01-14")
+    assert (t["soll"], t["termin"]) == (0, {"art": "krank", "titel": "Krank", "grund": ""})
+    assert d["planer"]["bilanz"]["genehmigt"] == 1
+    # Die eigene Angabe geht vor und lässt sich zurücknehmen
+    d = await ruf("tage", von="2027-01-14", bis="2027-01-14", art="", monat="2027-01")
+    assert arten(d) == {k: v for k, v in soll.items() if k != "14"} and d["monat"]["tage"][13]["termin"]["grund"] == "eigen"
+    d = await ruf("abgleichen", monat="2027-01")
+    assert "14" not in arten(d)
+    assert arten(await ruf("tage", von="2027-01-14", bis="2027-01-14", art="kalender", monat="2027-01")) == soll
+    # Ausfall: Der letzte Stand bleibt. Danach verschwindet, was nicht mehr im Kalender steht
+    privat.kaputt = True
+    d = await ruf("abgleichen", monat="2027-01")
+    assert arten(d) == soll and "letzte Stand" in d["kalender"]["fehler"]
+    privat.kaputt, privat.termine = False, privat.termine[:1]
+    assert arten(await ruf("abgleichen", monat="2027-01")) == {k: "krank" for k in ("14", "15", "18")}
+    # Krank im genehmigten Urlaub gibt die Tage zurück
+    await ruf("urlaub", urlaub={"tage": 30, "jahre": {}, "ab": 2027, "rest": 0, "verfall": "03-31", "vorlauf": 14, "heilig": 100, "tausch": False})
+    d = await ruf("antrag", antrag={"von": "2027-01-14", "bis": "2027-01-20", "art": "urlaub", "status": "genehmigt", "notiz": ""}, monat="2027-01")
+    assert arten(d) == {"14": "krank", "15": "krank", "18": "krank", "19": "urlaub", "20": "urlaub"}
+    assert (d["planer"]["bilanz"]["uebrig"], d["planer"]["antraege"][0]["n"]) == (28, 2)
+    await ruf("antrag_weg", id=d["planer"]["antraege"][0]["id"])
+    # In der Wiedereingliederung bleibt die Stufe, auch wenn die Krankschreibung weiterläuft
+    await ruf("stufen", stufen={"an": True, "liste": [{"von": "2027-01-15", "bis": "2027-01-31", "min": 120, "tage": [0, 1, 2, 3, 4]}]})
+    t = (await ruf("monat", monat="2027-01"))["monat"]["tage"][17]
+    assert (t["termin"]["grund"], t["art"]) == ("stufe", "")
+    await ruf("kalender", kalender={**WAHL, "ziel": "", "lesen": []})
+    assert not any(t["termin"] for t in (await ruf("monat", monat="2027-01"))["monat"]["tage"])
+
+
+async def test_kalender_nur_freigegebene(ruf, kalender, portal, mama) -> None:
+    assert (await ruf("monat"))["kalender"]["liste"] == []
+    assert "nicht wählen" in await ruf("kalender", kalender={**WAHL, "ziel": ""}, darf=[{"id": "calendar.privat", "schreiben": True}])
+    b = {mama.id: {"an": True, "seiten": ["arbeitszeit", "kalender"], "geraete": []}}
+    await portal.aendern({"aktiv": ["arbeitszeit", "kalender"], "quellen": {"kalender": ["calendar.privat"]}, "benutzer": b})
+    assert [(k["id"], k["schreiben"]) for k in (await ruf("monat"))["kalender"]["liste"]] == [("calendar.privat", False)]
+    assert "nicht wählen" in await ruf("kalender", kalender={**WAHL, "ziel": "calendar.privat", "lesen": []})
+    assert (await ruf("kalender", kalender={**WAHL, "ziel": "", "lesen": ["calendar.privat"]}))["kalender"]["lesen"] == ["calendar.privat"]

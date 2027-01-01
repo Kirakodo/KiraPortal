@@ -31,7 +31,8 @@
   }
   const spanne = ([von, bis]) => `${von} bis ${bis} Uhr`;
   /** „Neujahr: Feiertag, arbeitsfrei“ oder „Frauentag: Feiertag in Berlin, kein freier Tag“ */
-  const feiertag = (f) => `${f.name ? f.name + ": " : ""}Feiertag${f.land ? ` in ${LAENDER[f.land]}` : ""}, ${f.frei ? "arbeitsfrei" : "kein freier Tag"}`;
+  const anteil = (p) => p === 50 ? "halber Arbeitstag" : p === 100 ? "normaler Arbeitstag" : p ? `zählt zu ${p} %` : "arbeitsfrei";
+  const feiertag = (f) => f.anteil != null ? `${f.name}: ${anteil(f.anteil)}` : `${f.name ? f.name + ": " : ""}Feiertag${f.land ? ` in ${LAENDER[f.land]}` : ""}, ${f.frei ? "arbeitsfrei" : "kein freier Tag"}`;
   /** Was an einem Tag gegen Kernzeit und erlaubte Arbeitszeit spricht. */
   const verstoesse = (t) => [t.kern_fehlt >= 60 && `${dauer(t.kern_fehlt)} Kernarbeitszeit gefehlt`, t.ausserhalb >= 60 && `${dauer(t.ausserhalb)} außerhalb der erlaubten Zeit${t.gekappt ? ", zählt nicht" : ""}`, t.zu_lang >= 60 && `${dauer(t.zu_lang)} über der Höchstzeit am Tag`].filter(Boolean);
   const STATUS = [["geplant", "Geplant"], ["eingereicht", "Eingereicht"], ["genehmigt", "Genehmigt"], ["abgelehnt", "Abgelehnt"]], TITEL = { urlaub: "Urlaub", ausgleich: "Überstunden abbauen" };
@@ -43,7 +44,7 @@
   const STIL = `
 :host { display: block; overflow-x: clip; width: 100%; color: #e6edf6; font: 16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color-scheme: dark; --blau: #3b82f6; --tuerkis: #2dd4bf; --leise: #a9b6c6; --rand: #2b3646; --panel: #131a24; --tief: #0a0d12; --rot: #f87171; --gelb: #fbbf24; }
 * { box-sizing: border-box; } [hidden] { display: none !important; } h2, h3, p, ul, dl, dd, fieldset { margin: 0; padding: 0; } h2 { font-size: 1.1rem; } h3 { font-size: 1rem; } p, small { color: var(--leise); font-size: .9rem; } ul { list-style: none; } fieldset { border: 0; min-width: 0; }
-button, input, select { font: inherit; color: inherit; } button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 2px solid var(--tuerkis); outline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; } button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 2px solid var(--tuerkis); outline-offset: 2px; }
 .karte, .stapel { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); } .karte { padding: 18px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; }
 .kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; } .kopf > h2 { min-width: 0; overflow-wrap: anywhere; } .reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ende { justify-content: flex-end; } .ende .links { margin-right: auto; }
 .knopf { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 14px; white-space: nowrap; color: inherit; text-decoration: none; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .knopf:hover:enabled, a.knopf:hover { border-color: var(--blau); } .knopf.haupt { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; } .knopf.sicher { background: #b91c1c; border-color: #ef4444; color: #fff; }
@@ -58,14 +59,14 @@ button, input, select { font: inherit; color: inherit; } button { cursor: pointe
 .gehen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .gehen > div { min-width: 0; padding: 10px 12px; background: var(--tief); border: 1px solid var(--tuerkis); border-radius: 12px; } .gehen > .muss { border-color: var(--gelb); } .gehen > :only-child { grid-column: 1 / -1; } .gehen dt { font-size: .85rem; color: var(--leise); } .gehen dd b { display: block; font-size: 1.3rem; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; } .gehen small { display: block; font-size: .8rem; }
 .kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; } .kalender > span { text-align: center; font-size: .8rem; color: var(--leise); } .kalender button { display: grid; align-content: center; justify-items: center; min-height: 48px; min-width: 0; padding: 2px 0; line-height: 1.25; font-variant-numeric: tabular-nums; background: var(--tief); border: 1px solid var(--rand); border-radius: 9px; } .kalender button small { min-height: 1.2em; font-size: .72rem; } .kalender .ruhe { color: var(--leise); background: none; } .kalender .heute { border: 2px solid var(--tuerkis); } .kalender .feiertag { border-color: #a78bfa; background: #241f3d; } .kalender .feiertag.heute { border-color: var(--tuerkis); } .kalender .feiertag.frei, .kalender .feiertag.frei small { color: #0e1116; background: #c4b5fd; } .kalender .weg, .kalender .weg small { color: #ccfbf1; background: #1d5f57; }
 .antrag { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); padding: 12px; background: #0e1116; border: 1px solid var(--rand); border-left: 4px solid var(--leise); border-radius: 12px; } .antrag b, .antrag small { display: block; overflow-wrap: anywhere; } .antrag.eingereicht { border-left-color: var(--gelb); } .antrag.genehmigt { border-left-color: var(--tuerkis); } .antrag.abgelehnt { border-left-color: var(--rot); } .antrag .marke { flex: none; } .marke { padding: 3px 10px; font-size: .85rem; font-weight: 600; white-space: nowrap; border: 1px solid var(--leise); border-radius: 99px; } .eingereicht .marke { color: var(--gelb); border-color: var(--gelb); } .genehmigt .marke { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); } .abgelehnt .marke { color: var(--rot); border-color: var(--rot); }
-.kalender .plan { border: 2px dashed var(--gelb); } .jahr { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 14px 12px; } .jahr h3 { margin-bottom: 4px; font-size: .9rem; } .mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; } .mini i, .legende i { font-style: normal; } .mini i { display: grid; place-items: center; aspect-ratio: 1; font-size: .7rem; font-variant-numeric: tabular-nums; border: 1px solid transparent; border-radius: 4px; } .mini .x { color: #7d8a9b; } .mini .f, .legende .f { color: #0e1116; background: #c4b5fd; } .mini .g, .legende .g { border: 1px solid #a78bfa; } .mini .u, .legende .u { color: #0e1116; background: var(--tuerkis); } .mini .a, .legende .a { color: #fff; background: #2563eb; } .mini .k { color: #fff; background: #b91c1c; } .mini .e, .legende .e { color: #0e1116; background: var(--gelb); } .mini .p, .legende .p { border: 1px dashed var(--gelb); } .mini .da { outline: 2px solid #fff; }
+.kalender .plan { border: 2px dashed var(--gelb); } .jahr { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 14px 12px; } .jahr h3 { margin-bottom: 4px; font-size: .9rem; } .mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; } .mini i, .legende i { font-style: normal; } .mini i { display: grid; place-items: center; aspect-ratio: 1; font-size: .7rem; font-variant-numeric: tabular-nums; border: 1px solid transparent; border-radius: 4px; } .mini .x { color: #7d8a9b; } .mini .f, .legende .f { color: #0e1116; background: #c4b5fd; } .mini .g, .legende .g { border: 1px solid #a78bfa; } .mini .h, .legende .h { background: linear-gradient(135deg, #a78bfa 50%, transparent 50%); } .mini .u, .legende .u { color: #0e1116; background: var(--tuerkis); } .mini .a, .legende .a { color: #fff; background: #2563eb; } .mini .k { color: #fff; background: #b91c1c; } .mini .e, .legende .e { color: #0e1116; background: var(--gelb); } .mini .p, .legende .p { border: 1px dashed var(--gelb); } .mini .da { outline: 2px solid #fff; }
 .legende { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--leise); } .legende li { display: inline-flex; align-items: center; gap: 6px; } .legende i { width: 14px; height: 14px; border-radius: 4px; }
 .tagzeile { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; min-height: 56px; padding: 8px 4px; text-align: left; background: none; border: 0; border-top: 1px solid var(--rand); } .tagzeile:hover { background: #1a2331; } .tagzeile b, .tagzeile small { display: block; overflow-wrap: anywhere; } .tagzeile > :last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .tagzeile.ruhig { min-height: 44px; } .tagzeile.ruhig b { font-weight: 400; color: var(--leise); } .tagzeile .offen { color: var(--tuerkis); }
 .eintrag { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rand); } .eintrag > div { min-width: 0; } .eintrag b, .eintrag small { display: block; overflow-wrap: anywhere; }
 .wahl { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; } .wahl button { flex: 1; min-height: 44px; padding: 0 8px; white-space: nowrap; color: var(--leise); background: none; border: 0; border-radius: 9px; } .wahl button[aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); }
 .tage { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .tage button { min-height: 44px; padding: 0; color: var(--leise); background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .tage [aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); border-color: var(--tuerkis); }
 form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-content: start; min-width: 0; color: var(--leise); font-size: .88rem; } .paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; } .drei { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
-input, select { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; color: #e6edf6; font-size: 1rem; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .paar input, .pausen input { padding: 10px 8px; } .stufe .paar input { font-size: .95rem; } .pausen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; align-items: end; } .pausen .knopf { min-height: 46px; padding: 0; }
+input, select, textarea { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; color: #e6edf6; font-size: 1rem; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .paar input, .pausen input { padding: 10px 8px; } .stufe .paar input { font-size: .95rem; } .pausen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; align-items: end; } .pausen .knopf { min-height: 46px; padding: 0; }
 .jetag { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .jetag label { grid-template-columns: minmax(0, 1fr) 110px; align-items: center; color: #e6edf6; font-size: 1rem; }
 .stufe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; background: #0e1116; border: 1px solid var(--rand); border-radius: 12px; } .stufe.jetzt { border-color: var(--tuerkis); }
 .schalter { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; width: 100%; padding: 0; background: none; border: 0; text-align: left; } .schalter span { flex: none; min-width: 64px; text-align: center; padding: 6px 14px; font-weight: 600; border: 1px solid var(--rand); border-radius: 99px; color: var(--leise); background: var(--tief); } .schalter[aria-checked=true] span { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); }
@@ -98,26 +99,28 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         this._alles.replaceChildren(this._an.feld);
         this.bereit?.(this._an);
       }
-      const heute = iso(new Date());
-      this._teil("stempel", [d.laeuft, d.heute, d.hinweise, d.rueck], () => this._stempel(d));
+      const heute = iso(new Date()), s = d.stellen.find((x) => x.ab === this._stelle) || d.stellen.find((x) => x.ab === d.stelle), dort = [s.ab, s.bis, d.stellen.length];
+      this._teil("stempel", [d.laeuft, d.heute, d.hinweise, d.rueck, d.einst.urlaub.tausch], () => this._stempel(d));
       this._teil("woche", [d.woche, heute], () => this._woche(d.woche, heute));
       this._teil("konto", d.konto, () => this._konto(d.konto));
-      this._teil("zettel", [d.monat, d.einst.arbeitgeber.email], () => this._zettel(d.monat));
+      this._teil("zettel", [d.monat, d.stellen], () => this._zettel(d.monat));
       this._teil("tage", [d.monat, heute], () => this._tage(d.monat, heute));
-      this._teil("urlaub", [d.planer, d.einst.urlaub, heute], () => this._urlaub(d.planer, d.einst.urlaub, heute));
-      this._teil("antraege", [d.planer, d.einst.arbeitgeber, heute], () => this._antraege(d.planer, heute));
-      this._teil("vorschlaege", [d.planer, d.einst.urlaub], () => this._vorschlaege(d.planer, d.einst.urlaub));
+      this._teil("urlaub", [d.planer, d.stellen, heute], () => this._urlaub(d.planer, heute));
+      this._teil("antraege", [d.planer, d.stellen, heute], () => this._antraege(d.planer, heute));
+      this._teil("vorschlaege", d.planer, () => this._vorschlaege(d.planer));
       this._teil("jahr", [d.planer.jahr, d.planer.tage, heute], () => this._jahr(d.planer, heute));
-      this._teil("urlaubsregeln", [d.einst.urlaub, heute.slice(0, 4)], () => this._urlaubsregeln(d.einst.urlaub, +heute.slice(0, 4)));
-      this._teil("modell", [d.einst.modelle, !!d.konto.ab, heute], () => this._modell(d.einst.modelle, heute));
+      this._teil("kalender", d.kalender, () => this._kalenderwahl(d.kalender));
+      this._teil("stellen", [d.stellen, s.ab], () => this._stellen(d, s));
+      this._teil("urlaubsregeln", [dort, s.urlaub, s.bilanz], () => this._urlaubsregeln(s));
+      this._teil("modell", [dort, d.einst.modelle, !!d.konto.ab, heute], () => this._modell(d.einst.modelle, heute, s));
       this._teil("stufen", [d.einst.stufen, heute], () => this._stufen(d.einst.stufen, heute));
-      this._teil("grenzen", d.einst.grenzen, () => this._grenzen(d.einst.grenzen));
-      this._teil("angaben", [d.einst.person, d.einst.arbeitgeber], () => this._angaben(d.einst));
-      this._teil("rechnen", d.einst.rechnen, () => this._rechnen(d.einst.rechnen));
+      this._teil("grenzen", [dort, s.grenzen], () => this._grenzen(s.grenzen));
+      this._teil("angaben", [dort, s.person, s.arbeitgeber], () => this._angaben(s));
+      this._teil("rechnen", [dort, s.rechnen], () => this._rechnen(s.rechnen));
       if (this.adresse && Date.now() - this._unterschrieben > 3600000) this._neuUnterschreiben(); // in Home Assistant laufen die Adressen ab
       this._an.setzen([["stempel", "Stempeln", "stempeln"], ["woche", "Diese Woche", "stempeln"], ["konto", "Überstunden", "stempeln"], ["zettel", "Stundenzettel", "zeiten"], ["tage", "Tage", "zeiten"],
-        ["urlaub", "Urlaubskonto", "urlaub"], ["antraege", "Anträge", "urlaub"], ["vorschlaege", "Vorschläge", "urlaub"], ["jahr", "Jahreskalender", "urlaub"], ["urlaubsregeln", "Urlaub", "einstellungen"],
-        ["modell", "Arbeitszeit", "einstellungen"], ["grenzen", "Kernzeit und erlaubte Zeit", "einstellungen"], ["stufen", "Wiedereingliederung", "einstellungen"], ["angaben", "Arbeitgeber und du", "einstellungen"], ["rechnen", "Pausen, Feiertage, Überstunden", "einstellungen"]]
+        ["urlaub", "Urlaubskonto", "urlaub"], ["antraege", "Anträge", "urlaub"], ["vorschlaege", "Vorschläge", "urlaub"], ["jahr", "Jahreskalender", "urlaub"], ["stellen", "Arbeitgeber", "einstellungen"], ["urlaubsregeln", "Urlaub", "einstellungen"], ["kalender", "Kalender", "einstellungen"],
+        ["modell", "Arbeitszeit", "einstellungen"], ["grenzen", "Kernzeit und erlaubte Zeit", "einstellungen"], ["stufen", "Wiedereingliederung", "einstellungen"], ["angaben", "Angaben für den Stundenzettel", "einstellungen"], ["rechnen", "Pausen, Feiertage, Überstunden", "einstellungen"]]
         .map(([id, titel, reiter]) => ({ id, titel, reiter, e: this._teile[id].e })));
       this._ticken();
     }
@@ -128,6 +131,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       t.stand = stand;
       t.e = bauen();
     }
+    _offeneStelle() { return (this._d.stellen.find((x) => x.ab === this._stelle) || { ab: this._d.stelle }).ab; }
     _offen(name) { this._teile[name].offen = true; }
     _sagen(t, schlecht = false) {
       const m = this._meldung;
@@ -222,6 +226,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const dann = st && this._d.einst.stufen.liste[st.nr];
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, status, h.tag !== iso(new Date()) ? el("small", { textContent: `Begonnen am ${datum(h.tag)}` }) : null),
         h.feiertag ? el("p", { className: "feier" + (h.feiertag.frei ? " frei" : ""), textContent: feiertag(h.feiertag) }) : null,
+        h.feiertag?.anteil != null && d.einst.urlaub.tausch ? el("p", { textContent: `Arbeitest du ${h.tag.endsWith("24") ? "Heiligabend" : "Silvester"} ganz, hast du ${h.tag.endsWith("24") ? "Silvester" : "Heiligabend"} frei. Das stellst du im Reiter „Urlaub“ ein.` }) : null,
         el("div", { className: "rest" }, z.rest, z.dazu), h.soll ? el("div", { className: "balken" }, z.balken) : null,
         el("div", { className: "stempel" }, ...(!l ? [knopf("ein", "Einstempeln", "kommen", "Eingestempelt")] : [l.pause ? knopf("ein", "Pause beenden", "weiter", "Weiter geht’s") : knopf("pause", "Pause machen", "pause", "Pause läuft"), knopf("aus", "Ausstempeln", "gehen", "Ausgestempelt")])),
         ...d.hinweise.map((t) => el("p", { className: "hinweis", textContent: "⚠ " + t })),
@@ -267,7 +272,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       return el("section", { className: "karte" }, el("h2", { textContent: "Diese Woche" }),
         el("dl", { className: "zahlen" }, ...[["Rest", auf(w.rest)], ["Gearbeitet", dauer(w.ist)], ["Soll", dauer(w.soll)]].map(([n, t]) => el("div", {}, el("dt", { textContent: n }), el("dd", { textContent: t })))),
         el("ul", { className: "woche" }, ...w.tage.map((t, i) => el("li", { className: (t.tag === heute ? "heute " : "") + (t.ist ? "" : "ruhig"), title: `${langTag(t.tag)}${t.feiertag ? ", " + feiertag(t.feiertag) : t.name ? ", " + t.name : ""}: ${dauer(t.ist)} von ${dauer(t.soll)}` },
-          el("small", { textContent: WOCHE[i] }), el("b", { textContent: t.ist ? dauer(t.ist) : "–" }), el("small", { textContent: t.art ? { urlaub: "Urlaub", krank: "Krank", feiertag: "Feiertag", ausgleich: "Frei" }[t.art] : t.soll ? dauer(t.soll) : "frei" }), t.feiertag ? el("small", { className: "feiertext", textContent: t.art === "feiertag" ? "frei" : "Feiertag" }) : null))),
+          el("small", { textContent: WOCHE[i] }), el("b", { textContent: t.ist ? dauer(t.ist) : "–" }), el("small", { textContent: t.art ? { urlaub: "Urlaub", krank: "Krank", feiertag: "Feiertag", ausgleich: "Frei" }[t.art] : t.soll ? dauer(t.soll) : "frei" }), t.feiertag ? el("small", { className: "feiertext", textContent: t.art === "feiertag" ? "frei" : t.feiertag.anteil != null ? "anteilig" : "Feiertag" }) : null))),
         el("small", { textContent: "Oben gearbeitet, darunter dein Soll." }));
     }
     _konto(k) {
@@ -280,16 +285,24 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const zu = (n) => this._tun({ aktion: "monat", monat: monatPlus(m.monat, n) });
       return el("div", { className: "reihe" }, this._knopf("‹", () => zu(-1), "", { "aria-label": "Monat zurück" }), this._knopf("›", () => zu(1), "", { "aria-label": "Monat weiter" }));
     }
+    /** Der Arbeitgeber an diesem Tag. */
+    _bei(tag) { return this._d.stellen.findLast((s) => s.ab <= tag); }
     _zettel(m) {
-      let von = m.monat + "-01", bis = monatEnde(m.monat);
-      const email = this._d.einst.arbeitgeber.email, name = this._d.einst.person.name;
+      // Wechselt im Monat der Arbeitgeber, geht es erst einmal um den neuen. Der soll die Zeiten davor nicht sehen
+      const ende = monatEnde(m.monat), wechsel = this._d.stellen.findLast((s) => s.ab > m.monat + "-01" && s.ab <= ende), anfang = wechsel?.ab || m.monat + "-01";
+      let von = anfang, bis = ende;
+      const mehrere = this._d.stellen.length > 1, gemischt = () => this._bei(von) !== this._bei(bis);
       const teilbar = (() => { try { return navigator.canShare?.({ files: [new File([""], "a.pdf", { type: "application/pdf" })] }); } catch { return false; } })();
       const url = (art, mehr = "") => `/api/arbeitszeit/zeiten.${art}?von=${von}&bis=${bis}${mehr}`;
       let lauf = 0;
-      const zeit = () => von === m.monat + "-01" && bis === monatEnde(m.monat) ? monatName(m.monat) : `${datum(von)} bis ${datum(bis)}`;
+      const zeit = () => von === m.monat + "-01" && bis === ende ? monatName(m.monat) : `${datum(von)} bis ${datum(bis)}`;
       const links = [["PDF ansehen", "pdf", "", { className: "knopf haupt", target: "_blank", rel: "noopener" }], ["PDF speichern", "pdf", "&laden=1", { className: "knopf", download: "" }], ["Für Excel (CSV)", "csv", "", { className: "knopf", download: "" }]].map(([t, art, mehr, w]) => [el("a", { ...w, textContent: t }), art, mehr]);
       const setzen = () => {
-        fuer.textContent = `Für ${zeit()}`;
+        const s = this._bei(bis);
+        fuer.className = gemischt() ? "minus" : "";
+        fuer.textContent = gemischt() ? `Am ${datum(s.ab)} wechselt dein Arbeitgeber. Bitte für jeden einen eigenen Zeitraum wählen.` : `Für ${zeit()}${mehrere && s.arbeitgeber.firma ? `, ${s.arbeitgeber.firma}` : ""}`;
+        for (const k of knoepfe) k.disabled = gemischt();
+        if (gemischt()) { lauf++; for (const [a] of links) a.removeAttribute("href"); return; }
         if (!this.adresse) { for (const [a, art, mehr] of links) a.href = url(art, mehr); return; }
         const nr = ++lauf;
         this._unterschrieben = Date.now();
@@ -311,10 +324,11 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       };
       const mailen = () => {
         links[1][0].click(); // das PDF liegt danach bei den Downloads
-        const text = `Guten Tag,\n\nim Anhang ist mein Arbeitszeitnachweis für ${zeit()}.\n\nViele Grüße${name ? "\n" + name : ""}`;
+        const { arbeitgeber: { email }, person: { name } } = this._bei(bis), text = `Guten Tag,\n\nim Anhang ist mein Arbeitszeitnachweis für ${zeit()}.\n\nViele Grüße${name ? "\n" + name : ""}`;
         setTimeout(() => { location.href = `mailto:${encodeURIComponent(email).replace("%40", "@")}?subject=${encodeURIComponent(`Arbeitszeitnachweis ${zeit()}`)}&body=${encodeURIComponent(text)}`; }, 600);
         this._sagen("Das PDF wird gespeichert. Hänge es an die E-Mail an.");
       };
+      const knoepfe = [teilbar ? this._knopf("Senden", senden) : null, this._bei(bis).arbeitgeber.email || !teilbar ? this._knopf("Per E-Mail", mailen) : null].filter(Boolean);
       const fuer = el("p"), eVon = el("input", { type: "date", value: von }), eBis = el("input", { type: "date", value: bis });
       const neu = () => {
         if (!eVon.value || !eBis.value || eVon.value > eBis.value) return;
@@ -325,11 +339,11 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       eVon.onchange = eBis.onchange = neu;
       setzen();
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: "Stundenzettel" })), fuer,
-        el("div", { className: "reihe" }, ...links.map(([a]) => a), teilbar ? this._knopf("Senden", senden) : null, email || !teilbar ? this._knopf("Per E-Mail", mailen) : null),
+        el("div", { className: "reihe" }, ...links.map(([a]) => a), ...knoepfe), wechsel ? el("small", { textContent: `Die Zeit vor dem ${datum(wechsel.ab)} beim vorigen Arbeitgeber wählst du unter „Anderer Zeitraum“.` }) : null,
         el("details", { ontoggle: (e) => { // zugeklappt gilt wieder der Monat
           if (e.target.open) return;
           this._teile.zettel.offen = false;
-          [von, bis] = [eVon.value, eBis.value] = [m.monat + "-01", monatEnde(m.monat)];
+          [von, bis] = [eVon.value, eBis.value] = [anfang, ende];
           setzen();
         } }, el("summary", { textContent: "Anderer Zeitraum" }), el("div", { className: "paar" }, el("label", {}, "Von", eVon), el("label", {}, "Bis", eBis))));
     }
@@ -351,7 +365,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
     }
     _kalender(m, heute) {
       const tage = m.tage.map((t) => {
-        const f = t.feiertag, kurz = t.zeiten.length ? dauer(t.ist) : f ? "Feiert." : { urlaub: "Urlaub", krank: "Krank", ausgleich: "Frei" }[t.art] || (t.plan ? t.plan.status === "geplant" ? "Plan" : "Antrag" : "");
+        const f = t.feiertag, kurz = t.zeiten.length ? dauer(t.ist) : f && f.anteil == null ? "Feiert." : f && !t.art && !t.plan ? f.anteil + " %" : { urlaub: "Urlaub", krank: "Krank", ausgleich: "Frei" }[t.art] || (t.plan ? t.plan.status === "geplant" ? "Plan" : "Antrag" : "");
         return el("button", { type: "button", className: [t.tag === heute && "heute", f && "feiertag", f?.frei && "frei", !f && t.art && "weg", t.plan && "plan", !t.soll && !t.art && !f && !t.zeiten.length && "ruhe"].filter(Boolean).join(" "),
           "aria-label": `${langTag(t.tag)}: ${[f && feiertag(f), !f && t.name, t.plan && `${TITEL[t.plan.art]} ${t.plan.status}`, t.zeiten.length && `gearbeitet ${dauer(t.ist)}`].filter(Boolean).join(", ") || (t.soll ? "nichts eingetragen" : "frei")}`, onclick: () => this._tag(t.tag) }, el("b", { textContent: mittag(t.tag).getDate() }), el("small", { textContent: kurz }));
       });
@@ -366,11 +380,12 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         t.feiertag ? el("p", { className: "feier" + (t.feiertag.frei ? " frei" : ""), textContent: feiertag(t.feiertag) }) : null,
         el("p", { textContent: [t.art !== "feiertag" ? t.name : "", `Gearbeitet ${dauer(t.ist)}`, `Soll ${dauer(t.soll)}`, t.abzug >= 60 ? `${dauer(t.abzug)} Pflichtpause abgezogen` : ""].filter(Boolean).join(" · ") }),
         t.plan ? el("p", { className: "minus", textContent: `${TITEL[t.plan.art]} ist ${t.plan.status}, aber noch nicht genehmigt.` }) : null,
+        t.termin && (t.termin.grund !== "eigen" || t.termin.art !== t.art) ? el("p", { textContent: `Im Kalender steht „${t.termin.titel}“${{ "": ".", eigen: ", hier gilt aber deine eigene Angabe.", stufe: ". In der Wiedereingliederung zählt trotzdem deine Stufe.", frei: ". Du hättest an dem Tag ohnehin nicht gearbeitet." }[t.termin.grund]}` }) : null,
         ...verstoesse(t).map((x) => el("p", { className: "minus", textContent: "⚠ " + x })),
         t.zeiten.length ? el("div", {}, ...t.zeiten.map((z) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: `${uhr(z.von)} bis ${z.bis ? uhr(z.bis) : "jetzt"}` }),
           el("small", { textContent: [...z.pausen.map(([a, b]) => `Pause ${uhr(a)}–${b ? uhr(b) : "jetzt"}`), z.notiz].filter(Boolean).join(" · ") || "Ohne Pause" })), this._knopf("Ändern", () => { f.zu(); this._eintrag(tag, z); })))) : null,
         tag <= iso(new Date()) ? el("div", { className: "reihe" }, this._knopf("+ Zeit nachtragen", () => { f.zu(); this._eintrag(tag); })) : null,
-        el("h3", { textContent: "Dieser Tag ist" }), this._wahl("Dieser Tag ist", [["", "Normal"], ...ARTEN], eigene || "", (art) => f.tun({ aktion: "tage", von: tag, bis: tag, art }, art ? `${ARTEN.find(([a]) => a === art)[1]} eingetragen` : "Gespeichert")),
+        el("h3", { textContent: "Dieser Tag ist" }), this._wahl("Dieser Tag ist", [["", "Normal"], ...ARTEN, ...(t.termin?.grund === "eigen" && t.termin.art !== t.art ? [["kalender", "Wie im Kalender"]] : [])], eigene || "", (art) => f.tun({ aktion: "tage", von: tag, bis: tag, art }, art && art !== "kalender" ? `${ARTEN.find(([a]) => a === art)[1]} eingetragen` : "Gespeichert")),
       ]);
     }
     _frei(heute) {
@@ -402,23 +417,27 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
     }
 
     // ----- Urlaub
-    _urlaub(p, u, heute) {
+    _urlaub(p, heute) {
       const b = p.bilanz, k = p.konto, zu = (n) => this._tun({ aktion: "planer", jahr: p.jahr + n }), da = +heute.slice(0, 4);
       const zahlen = (w) => el("dl", { className: "zahlen" }, ...w.map(([n, t, art = ""]) => el("div", {}, el("dt", { textContent: n }), el("dd", { className: art, textContent: t }))));
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: `Urlaub ${p.jahr}` }), el("div", { className: "reihe" }, this._knopf("‹", () => zu(-1), "", { "aria-label": "Jahr zurück", disabled: p.jahr <= da - 1 }), this._knopf("›", () => zu(1), "", { "aria-label": "Jahr weiter", disabled: p.jahr >= da + 2 }))),
-        u.tage ? [el("div", { className: "rest " + (b.uebrig < 0 ? "minus" : "") }, el("b", { textContent: zahl(b.uebrig).replace("-", "−") }), el("span", { textContent: b.uebrig < 0 ? "Urlaubstage zu viel verplant" : "Urlaubstage noch frei zu planen" })),
-          zahlen([["Genommen", zahl(b.genommen)], ["Genehmigt", zahl(b.genehmigt)], ["Eingereicht", zahl(b.eingereicht)], ["Geplant", zahl(b.geplant)], ["Im Jahr", zahl(b.anspruch)], [p.jahr > da ? "Rest, etwa" : "Resturlaub", zahl(b.rest)]]),
+        p.weitere.length ? el("p", { textContent: this._firma(b.stelle) }) : null,
+        b.eingestellt ? [el("div", { className: "rest " + (b.uebrig < 0 ? "minus" : "") }, el("b", { textContent: zahl(b.uebrig).replace("-", "−") }), el("span", { textContent: b.uebrig < 0 ? "Urlaubstage zu viel verplant" : "Urlaubstage noch frei zu planen" })),
+          zahlen([["Genommen", zahl(b.genommen)], ["Genehmigt", zahl(b.genehmigt)], ["Eingereicht", zahl(b.eingereicht)], ["Geplant", zahl(b.geplant)], [b.anteilig ? "Anteilig" : "Im Jahr", zahl(b.anspruch)], [p.jahr > da ? "Rest, etwa" : "Resturlaub", zahl(b.rest)]]),
           b.verfaellt ? el("p", { className: "hinweis", textContent: `⚠ ${tage(b.verfaellt)} Resturlaub ${b.verfaellt === 1 ? "verfällt" : "verfallen"} nach dem ${datum(b.verfall)}, wenn du bis dahin keinen Urlaub nimmst.` }) : null,
           b.verfallen ? el("p", { textContent: `${tage(b.verfallen)} Resturlaub ${b.verfallen === 1 ? "ist" : "sind"} seit dem ${datum(b.verfall)} verfallen.` }) : null]
           : el("p", { className: "hinweis", textContent: "⚠ Trag unter Einstellungen bei „Urlaub“ ein, wie viele Urlaubstage du im Jahr hast. Dann siehst du hier, was noch übrig ist." }),
+        ...p.weitere.map((w) => el("p", { className: "info", textContent: `${this._firma(w.stelle)}: ${w.eingestellt ? `noch ${zahl(w.uebrig)} von ${tage(w.anspruch + w.rest, "Urlaubstag")}${w.anteilig ? " (anteilig)" : ""}` : "Urlaubstage noch nicht eingestellt"}.` })),
+        p.heilig ? el("div", { className: "stapel" }, el("h3", { textContent: `Heiligabend und Silvester ${p.jahr}` }), this._wahl("Heiligabend und Silvester", [["", p.heilig.prozent === 50 ? "Beide halb" : `Beide ${p.heilig.prozent} %`], ["24", "Heiligabend arbeiten"], ["31", "Silvester arbeiten"]], p.heilig.wahl, (wahl) => this._tun({ aktion: "heilig", wahl }, "Gespeichert")),
+          el("small", { textContent: p.heilig.wahl ? `${p.heilig.wahl === "24" ? "Heiligabend" : "Silvester"} ist ein ganzer Arbeitstag, ${p.heilig.wahl === "24" ? "Silvester" : "Heiligabend"} hast du frei.` : "Arbeitest du einen der beiden Tage ganz, hast du den anderen frei." })) : null,
         k ? el("p", { textContent: `Überstunden: ${mitZeichen(k.stand) || "0:00"} Std.${k.fest || k.offen ? `, davon verplant ${dauer(k.fest + k.offen)}. Bleiben ${mitZeichen(k.frei) || "0:00"}.` : "."}` }) : null,
         el("div", { className: "reihe" }, this._knopf("+ Urlaub planen", () => this._antrag({ art: "urlaub" }), "haupt"), this._knopf("+ Überstunden abbauen", () => this._antrag({ art: "ausgleich" }))));
     }
     _antraege(p, heute) {
       const zeigen = (a) => {
-        const an = this._d.einst.arbeitgeber.email, setzen = (status, text) => this._tun({ aktion: "antrag_status", id: a.id, status }, text), fehlt = a.art === "ausgleich" && p.konto && a.status !== "abgelehnt" && a.bis >= heute ? -p.konto.frei : 0;
+        const an = this._bei(a.von).arbeitgeber.email, setzen = (status, text) => this._tun({ aktion: "antrag_status", id: a.id, status }, text), fehlt = a.art === "ausgleich" && p.konto && a.status !== "abgelehnt" && a.bis >= heute ? -p.konto.frei : 0;
         return el("div", { className: "antrag " + a.status }, el("div", { className: "kopf" }, el("b", { textContent: TITEL[a.art] }), el("span", { className: "marke", textContent: STATUS.find(([s]) => s === a.status)[1] })),
-          el("div", {}, el("b", { textContent: zeitraum(a.von, a.bis) }), el("small", { textContent: [a.status === "abgelehnt" ? "" : tage(a.n, "Arbeitstag") + (a.art === "ausgleich" ? `, ${dauer(a.zeit)} Überstunden` : ""), `${STATUS.find(([s]) => s === a.status)[1]} am ${datum(a.am)}`, a.notiz].filter(Boolean).join(" · ") })),
+          el("div", {}, el("b", { textContent: zeitraum(a.von, a.bis) }), el("small", { textContent: [a.status === "abgelehnt" ? "" : tage(a.n, "Arbeitstag") + (a.art === "ausgleich" ? `, ${dauer(a.zeit)} Überstunden` : ""), `${STATUS.find(([s]) => s === a.status)[1]} am ${datum(a.am)}`, a.termin ? "steht im Kalender" : "", a.notiz].filter(Boolean).join(" · ") })),
           fehlt >= 60 ? el("small", { className: "minus", textContent: `⚠ Für alles Geplante fehlen dir noch ${auf(fehlt)} Überstunden.` }) : null,
           a.stufe && a.art === "urlaub" ? el("small", { className: "minus", textContent: "⚠ Liegt in der Wiedereingliederung. Da geht in der Regel kein Urlaub, frag bitte nach." }) : null,
           a.status === "geplant" && a.von <= plus(heute, this._d.einst.urlaub.vorlauf) && a.bis >= heute ? el("small", { className: "minus", textContent: "⚠ Noch nicht eingereicht." }) : null,
@@ -427,18 +446,22 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const neu = p.antraege.filter((a) => a.bis >= heute), alt = p.antraege.filter((a) => a.bis < heute);
       return el("section", { className: "karte" }, el("h2", { textContent: "Anträge" }), neu.length ? neu.map(zeigen) : el("p", { textContent: "Nichts geplant. Such dir einen Vorschlag aus oder plane selbst." }),
         alt.length ? el("details", {}, el("summary", { textContent: `Vergangene (${alt.length})` }), el("div", { className: "stapel" }, ...alt.reverse().map(zeigen))) : null,
-        neu.length ? el("small", { textContent: "Erst wenn du „Ist genehmigt“ tippst, stehen die Tage als frei in deinen Zeiten." }) : null);
+        neu.length ? el("small", { textContent: "Erst wenn du „Ist genehmigt“ tippst, stehen die Tage als frei in deinen Zeiten" + (this._d.kalender.ziel ? " und im Kalender." : ". In den Einstellungen kannst du einen Kalender wählen, in den sie dann auch kommen.") }) : null);
     }
     _einreichen(a, an) {
-      const { person, arbeitgeber } = this._d.einst, was = a.art === "urlaub" ? "Urlaub" : "Überstundenabbau", wann = a.von === a.bis ? `am ${datum(a.von)}` : `vom ${datum(a.von)} bis ${datum(a.bis)}`;
+      const { person, arbeitgeber } = this._bei(a.von), was = a.art === "urlaub" ? "Urlaub" : "Überstundenabbau", wann = a.von === a.bis ? `am ${datum(a.von)}` : `vom ${datum(a.von)} bis ${datum(a.bis)}`;
       const text = `Guten Tag${arbeitgeber.ansprechpartner ? " " + arbeitgeber.ansprechpartner : ""},\n\nhiermit beantrage ich ${was} ${wann} (${tage(a.n, "Arbeitstag")}).\n\nBitte bestätigen Sie mir den Antrag kurz.\n\nViele Grüße${person.name ? "\n" + person.name : ""}`;
       location.href = `mailto:${encodeURIComponent(an).replace("%40", "@")}?subject=${encodeURIComponent(`Antrag auf ${was} ${wann}`)}&body=${encodeURIComponent(text)}`;
       this._sagen("Schick die E-Mail ab und tippe dann auf „Ist eingereicht“.");
     }
-    _vorschlaege(p, u) {
-      const gruppen = [["1–2 Tage", 1, 2], ["3–5 Tage", 3, 5], ["6–10 Tage", 6, 10], ["11–15 Tage", 11, 15]].map(([t, a, b]) => [t, p.vorschlaege.filter((v) => a <= v.n && v.n <= b)]).filter(([, v]) => v.length), feld = el("div", { className: "stapel" });
-      if (!gruppen.length) return el("section", { className: "karte" }, el("h2", { textContent: "Lange frei mit wenig Urlaub" }), el("p", { textContent: u.tage && p.bilanz.uebrig <= 0 ? "Für dieses Jahr ist dein Urlaub schon verplant." : "In diesem Jahr gibt es keine Vorschläge mehr. Blättere oben ins nächste Jahr." }));
-      const zeigen = (liste) => feld.replaceChildren(...liste.map((v) => el("div", { className: "antrag" }, el("div", {}, el("b", { textContent: `${v.lang} Tage frei mit ${v.n === 1 ? "1 Urlaubstag" : v.n + " Urlaubstagen"}` }), el("small", { textContent: `${zeitraum(v.von, v.bis)}, mit ${[...new Set(v.namen)].join(", ")}` }), el("small", { textContent: `Dafür nehmen: ${zeitraum(v.ab, v.ende)}` })),
+    _firma(ab) {
+      const s = this._d.stellen.find((x) => x.ab === ab);
+      return s.arbeitgeber.firma || (s.ab ? `Arbeitgeber ab ${datum(s.ab)}` : "Erster Arbeitgeber");
+    }
+    _vorschlaege(p) {
+      const gruppen = [["1–2 Tage", 1, 2], ["3–5 Tage", 3, 5], ["6–10 Tage", 6, 10], ["11–15 Tage", 11, 15]].map(([t, a, b]) => [t, p.vorschlaege.filter((v) => a - 1 < v.n && v.n <= b)]).filter(([, v]) => v.length), feld = el("div", { className: "stapel" });
+      if (!gruppen.length) return el("section", { className: "karte" }, el("h2", { textContent: "Lange frei mit wenig Urlaub" }), el("p", { textContent: p.bilanz.eingestellt && p.bilanz.uebrig <= 0 ? "Für dieses Jahr ist dein Urlaub schon verplant." : "In diesem Jahr gibt es keine Vorschläge mehr. Blättere oben ins nächste Jahr." }));
+      const zeigen = (liste) => feld.replaceChildren(...liste.map((v) => el("div", { className: "antrag" }, el("div", {}, el("b", { textContent: `${v.lang} Tage frei mit ${v.n === 1 ? "1 Urlaubstag" : v.n < 1 ? `${zahl(v.n)} Urlaubstag` : zahl(v.n) + " Urlaubstagen"}` }), el("small", { textContent: `${zeitraum(v.von, v.bis)}, mit ${[...new Set(v.namen)].join(", ")}` }), el("small", { textContent: `Dafür nehmen: ${zeitraum(v.ab, v.ende)}` })),
         el("div", { className: "reihe" }, this._knopf("Urlaub planen", () => this._antrag({ art: "urlaub", von: v.ab, bis: v.ende })), p.konto && p.konto.frei >= v.zeit ? this._knopf("Mit Überstunden", () => this._antrag({ art: "ausgleich", von: v.ab, bis: v.ende })) : null))));
       const da = gruppen.some(([t]) => t === this._gruppe) ? this._gruppe : gruppen[0][0], tipp = p.konto && p.vorschlaege.filter((v) => v.zeit <= p.konto.frei).sort((a, b) => b.lang / b.n - a.lang / a.n || b.lang - a.lang)[0];
       zeigen(gruppen.find(([t]) => t === da)[1]);
@@ -447,7 +470,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         el("small", { textContent: "So viel Urlaub möchtest du nehmen" }), this._wahl("Urlaubstage", gruppen.map(([t]) => [t, t]), da, (x) => { this._gruppe = x; zeigen(gruppen.find(([t]) => t === x)[1]); }), feld);
     }
     _jahr(p, heute) {
-      const NAMEN = { f: "Feiertag", u: "Urlaub", a: "Überstunden frei", k: "Krank", e: "eingereicht", p: "geplant", g: "Feiertag, kein freier Tag" };
+      const NAMEN = { h: "zählt anteilig", f: "Feiertag", u: "Urlaub", a: "Überstunden frei", k: "Krank", e: "eingereicht", p: "geplant", g: "Feiertag, kein freier Tag" };
       let i = 0;
       const monate = Array.from({ length: 12 }, (_, m) => {
         const n = new Date(p.jahr, m + 1, 0).getDate(), felder = [], text = [];
@@ -460,7 +483,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         const name = new Date(p.jahr, m, 1).toLocaleDateString("de-DE", { month: "long" });
         return el("div", {}, el("h3", { textContent: name }), el("div", { className: "mini", role: "img", "aria-label": `${name}: ${text.join(", ") || "nichts eingetragen"}` }, ...felder));
       });
-      return el("section", { className: "karte" }, el("h2", { textContent: `Jahreskalender ${p.jahr}` }), el("ul", { className: "legende" }, ...[["u", "Urlaub"], ["a", "Überstunden frei"], ["e", "Eingereicht"], ["p", "Geplant"], ["f", "Feiertag"], ["g", "Feiertag, kein freier Tag"]].filter(([z]) => z !== "g" || p.tage.includes("g")).map(([z, t]) => el("li", {}, el("i", { className: z }), t))), el("div", { className: "jahr" }, ...monate));
+      return el("section", { className: "karte" }, el("h2", { textContent: `Jahreskalender ${p.jahr}` }), el("ul", { className: "legende" }, ...[["u", "Urlaub"], ["a", "Überstunden frei"], ["e", "Eingereicht"], ["p", "Geplant"], ["f", "Feiertag"], ["g", "Feiertag, kein freier Tag"], ["h", "Zählt anteilig"]].filter(([z]) => !"gh".includes(z) || p.tage.includes(z)).map(([z, t]) => el("li", {}, el("i", { className: z }), t))), el("div", { className: "jahr" }, ...monate));
     }
     /** Ein Antrag zum Anlegen oder, wenn er schon eine Kennung hat, zum Ändern. */
     _antrag(a) {
@@ -470,7 +493,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         const { jahr, tage: z } = this._d.planer, nr = (t) => Math.round((mittag(t) - mittag(`${jahr}-01-01`)) / 86400000);
         const ok = von.value && bis.value && von.value <= bis.value && von.value.startsWith(jahr) && bis.value.startsWith(jahr);
         info.hidden = !ok || !!a.id;
-        if (ok) info.textContent = `Das ${(n => n === 1 ? "ist 1 Arbeitstag" : `sind ${n} Arbeitstage`)([...z.slice(nr(von.value), nr(bis.value) + 1)].filter((x) => x === "." || x === "g").length)}.`;
+        if (ok) info.textContent = `Das sind ${tage([...z.slice(nr(von.value), nr(bis.value) + 1)].reduce((n, x) => n + (x === "." || x === "g" ? 1 : x === "h" ? this._bei(von.value).urlaub.heilig / 100 : 0), 0), "Arbeitstag")}.`.replace("sind 1 ", "ist 1 ");
       };
       von.onchange = () => { if (!bis.value || bis.value < von.value) bis.value = von.value; rechnen(); };
       bis.onchange = rechnen;
@@ -482,17 +505,57 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
     }
 
     // ----- Einstellungen
-    _urlaubsregeln(u, da) {
+    _stellen(d, da) {
+      const name = (s) => s.arbeitgeber.firma || (s.ab ? "Neuer Arbeitgeber" : d.stellen.length > 1 ? "Erster Arbeitgeber" : "Mein Arbeitgeber");
+      const wann = (s) => [s.ab && `ab ${datum(s.ab)}`, s.bis && `bis ${datum(s.bis)}`].filter(Boolean).join(" ") || "ohne Anfang und Ende";
+      const wahl = el("select", { onchange: (e) => {
+        for (const n of ["urlaubsregeln", "modell", "grenzen", "angaben", "rechnen"]) this._teile[n].offen = false;
+        this._stelle = e.target.value;
+        this._setzen(this._d);
+      } }, ...d.stellen.map((s) => el("option", { value: s.ab, textContent: `${name(s)}, ${wann(s)}`, selected: s === da })));
+      return el("section", { className: "karte" }, el("h2", { textContent: "Arbeitgeber" }),
+        d.stellen.length > 1 ? [el("label", {}, "Einstellungen anzeigen für", wahl), da.ab !== d.stelle ? el("p", { className: "hinweis", textContent: `⚠ Du änderst gerade die Einstellungen für ${name(da)}, ${wann(da)}. Das gilt nicht für heute.` }) : null]
+          : el("p", { textContent: `${name(da)}, ${wann(da)}. Alle Einstellungen hier gelten für diesen Arbeitgeber.` }),
+        el("small", { textContent: "Nach einem Wechsel bleiben deine alten Zeiten, Stunden und Regeln, wie sie waren. Urlaub und Überstunden beginnen neu." }),
+        el("div", { className: "reihe" }, this._knopf("Arbeitgeber wechseln", () => this._wechseln(d.stellen.at(-1))), this._knopf(da.ab ? "Anfang und Ende ändern" : "Letzter Arbeitstag", () => this._stellenDaten(da))));
+    }
+    _wechseln(alt) {
+      const ab = el("input", { type: "date" }), ende = el("input", { type: "date", value: alt.ende }), firma = el("input", { maxLength: 120, autocomplete: "organization" });
+      this._fenster("Arbeitgeber wechseln", [el("label", {}, "Neuer Arbeitgeber", firma), el("label", {}, "Erster Tag beim neuen", ab), el("label", {}, "Letzter Tag beim bisherigen, nur wenn dazwischen eine Lücke ist", ende),
+        el("small", { textContent: "Arbeitszeit, Pausen, Feiertage und Kernzeit werden erst einmal übernommen. Danach stellst du alles für den neuen ein. Urlaubstage trägst du neu ein." })],
+      () => { if (!ab.value) return "Bitte den ersten Tag beim neuen Arbeitgeber wählen."; this._stelle = ab.value; return [{ aktion: "stelle_neu", ab: ab.value, ende: ende.value, firma: firma.value.trim() }, "Angelegt. Bitte jetzt die Einstellungen prüfen."]; });
+    }
+    _stellenDaten(s) {
+      const ab = el("input", { type: "date", value: s.ab }), ende = el("input", { type: "date", value: s.ende });
+      this._fenster(s.ab ? "Anfang und Ende" : "Letzter Arbeitstag", [s.ab ? el("label", {}, "Erster Tag", ab) : null, el("label", {}, "Letzter Tag, leer lassen ohne Ende", ende), el("small", { textContent: "Nach dem letzten Tag hast du kein Soll mehr, bis ein neuer Arbeitgeber beginnt." })],
+        () => { if (s.ab && !ab.value) return "Bitte den ersten Tag wählen."; if (s.ab) this._stelle = ab.value; return [{ aktion: "stelle_daten", stelle: s.ab, ab: ab.value, ende: ende.value }, "Gespeichert"]; },
+        s.ab ? (f) => this._sicher("Löschen", "Mit allen Einstellungen löschen?", () => f.tun({ aktion: "stelle_weg", stelle: s.ab }, "Arbeitgeber gelöscht"), "links") : null);
+    }
+    _urlaubsregeln(s) {
       // Der eingetragene Resturlaub bleibt bei seinem Jahr, bis jemand ihn neu einträgt
-      let heilig = u.heiligabend;
+      const u = s.urlaub, da = s.jahr, b = s.bilanz;
+      let { heilig, tausch } = u;
+      const prozent = el("input", { value: String(heilig), autocomplete: "off", inputMode: "numeric", oninput: () => { heilig = Number(prozent.value.trim() || NaN); zeigen(); } }), feldProzent = el("label", { hidden: [100, 50, 0].includes(heilig) }, "So viel Prozent zählt jeder der beiden Tage", prozent);
+      const schalter = this._schalter("Einen ganz arbeiten, den anderen frei", tausch, (x) => { tausch = x; this._offen("urlaubsregeln"); zeigen(); }), info = el("small");
+      const zeigen = () => {
+        schalter.hidden = !(heilig > 0 && heilig < 100);
+        info.textContent = schalter.hidden ? "" : tausch ? "Im Reiter „Urlaub“ wählst du jedes Jahr, welchen der beiden Tage du ganz arbeitest. Ohne Wahl zählen beide anteilig." : "Soll und Urlaub zählen an diesen Tagen nur anteilig.";
+        info.hidden = !info.textContent;
+      };
+      zeigen();
       const text = (w, mehr = {}) => el("input", { value: w, autocomplete: "off", inputMode: "decimal", ...mehr }), lesen = (e) => e.value.trim() ? Number(e.value.trim().replace(",", ".")) : null, gut = (n) => n >= 0 && n <= 366 && n * 2 % 1 === 0;
-      const im = text(u.tage ? zahl(u.tage) : "", { placeholder: "zum Beispiel 30" }), jahre = [da, da + 1].map((j) => [j, text(u.jahre[j] != null ? zahl(u.jahre[j]) : "", { placeholder: "Wie immer" })]);
-      const altRest = u.ab === da ? u.rest : this._d.planer.jahr === da && u.tage ? this._d.planer.bilanz.rest : 0, rest = text(altRest ? zahl(altRest) : "", { placeholder: "0" }), vorlauf = text(String(u.vorlauf), { inputMode: "numeric" });
+      const im = text(u.tage ? zahl(u.tage) : "", { placeholder: "zum Beispiel 30" }), jahre = [da, da + 1].map((j) => [j, text(u.jahre[j] != null ? zahl(u.jahre[j]) : "", { placeholder: j === da && b.anteilig && u.tage ? `Anteilig ${zahl(b.anspruch)}` : "Wie immer" })]);
+      const altRest = u.ab === da ? u.rest : u.tage ? b.rest : 0, rest = text(altRest ? zahl(altRest) : "", { placeholder: "0" }), vorlauf = text(String(u.vorlauf), { inputMode: "numeric" });
       const verfall = el("select", {}, ...[["03-31", "31. März"], ["06-30", "30. Juni"], ["09-30", "30. September"], ["12-31", "31. Dezember"], ["", "Verfällt nicht"]].map(([k, t]) => el("option", { value: k, textContent: t, selected: k === u.verfall })));
       return this._formular("urlaubsregeln", "Urlaub", [
         el("label", {}, "Urlaubstage im Jahr", im), el("div", { className: "paar" }, ...jahre.map(([j, e]) => el("label", {}, `Nur ${j} anders`, e))),
-        el("div", { className: "paar" }, el("label", {}, `Resturlaub aus ${da - 1}`, rest), el("label", {}, "Resturlaub verfällt nach dem", verfall)), el("small", { textContent: "In den nächsten Jahren rechnet KiraPortal den Resturlaub selbst aus." }),
-        this._schalter("Heiligabend und Silvester arbeitsfrei", heilig, (x) => { heilig = x; this._offen("urlaubsregeln"); }), el("small", { textContent: "Andere freie Tage deiner Firma trägst du unter „Zeiten“ als Feiertag ein. Dann zählen sie bei den Vorschlägen mit." }),
+        el("div", { className: "paar" }, el("label", {}, s.ab.startsWith(da) ? "Resturlaub zu Beginn" : `Resturlaub aus ${da - 1}`, rest), el("label", {}, "Resturlaub verfällt nach dem", verfall)), el("small", { textContent: "In den nächsten Jahren rechnet KiraPortal den Resturlaub selbst aus." }),
+        b.anteilig ? el("small", { textContent: `${da} bist du nicht das ganze Jahr dort. Für jeden vollen Monat zählt ein Zwölftel. Steht es im Vertrag anders, trag es bei „Nur ${da} anders“ ein.` }) : null,
+        el("h3", { textContent: "Heiligabend und Silvester" }), this._wahl("Heiligabend und Silvester", [["100", "Normal"], ["50", "Je halb"], ["0", "Frei"], ["", "Andere"]], [100, 50, 0].includes(heilig) ? String(heilig) : "", (x) => {
+          feldProzent.hidden = !!x;
+          if (x) { heilig = +x; prozent.value = x; }
+          this._offen("urlaubsregeln"); zeigen();
+        }), feldProzent, schalter, info, el("small", { textContent: "Andere freie Tage deiner Firma trägst du unter „Zeiten“ als Feiertag ein. Dann zählen sie bei den Vorschlägen mit." }),
         el("label", {}, "Urlaub so viele Tage vorher einreichen", vorlauf), el("small", { textContent: "Vorschläge beginnen erst danach, und du siehst einen Hinweis, wenn etwas noch nicht eingereicht ist." }),
       ], () => {
         const n = lesen(im) ?? 0, r = lesen(rest) ?? 0, v = lesen(vorlauf) ?? 0, j = { ...u.jahre };
@@ -502,7 +565,27 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
           if (x == null) delete j[jahr]; else if (gut(x)) j[jahr] = x; else return `Bitte die Urlaubstage für ${jahr} in ganzen oder halben Tagen eintragen oder leer lassen.`;
         }
         if (!(Number.isInteger(v) && v >= 0 && v <= 365)) return "Bitte eintragen, wie viele Tage vorher du einreichst, zum Beispiel 14.";
-        return { aktion: "urlaub", urlaub: { tage: n, jahre: j, ab: u.ab !== da && u.tage && r === altRest ? u.ab : da, rest: u.ab !== da && u.tage && r === altRest ? u.rest : r, verfall: verfall.value, vorlauf: v, heiligabend: heilig } };
+        if (!(Number.isInteger(heilig) && heilig >= 0 && heilig <= 100)) return "Bitte für Heiligabend und Silvester eine Zahl von 0 bis 100 eintragen.";
+        return { aktion: "urlaub", stelle: s.ab, urlaub: { tage: n, jahre: j, ab: u.ab !== da && u.tage && r === altRest ? u.ab : da, rest: u.ab !== da && u.tage && r === altRest ? u.rest : r, verfall: verfall.value, vorlauf: v, heilig, tausch: tausch && heilig > 0 && heilig < 100 } };
+      });
+    }
+    _kalenderwahl(k) {
+      if (!k.liste.length) return el("section", { className: "karte" }, el("h2", { textContent: "Kalender" }), el("p", { textContent: "Hier kannst du Urlaub in einen Kalender eintragen lassen und „Krank“ daraus übernehmen. Dafür ist noch kein Kalender für dich freigegeben." }));
+      const lesen = new Set(k.lesen), ziele = k.liste.filter((x) => x.schreiben);
+      const ziel = el("select", {}, el("option", { value: "", textContent: "Nicht eintragen" }), ...ziele.map((x) => el("option", { value: x.id, textContent: x.name, selected: x.id === k.ziel })));
+      const worte = [["krank", "Krank"], ["urlaub", "Urlaub"], ["ausgleich", "Überstunden frei"], ["feiertag", "Bezahlt frei, ohne Urlaub zu verbrauchen"]].map(([id, t]) => [id, t, el("textarea", { rows: 3, value: k.worte[id].join(", "), autocomplete: "off" })]);
+      return this._formular("kalender", "Kalender", [
+        k.fehler ? el("p", { className: "minus", textContent: "⚠ " + k.fehler }) : k.zuletzt ? el("p", { textContent: `Zuletzt abgeglichen um ${uhr(k.zuletzt)} Uhr.` }) : null,
+        ziele.length ? [el("label", {}, "Genehmigten Urlaub eintragen in", ziel), el("small", { textContent: "Auch genehmigter Überstundenabbau kommt dorthin. Änderst oder löschst du den Antrag, ändert sich der Termin mit." })] : null,
+        el("h3", { textContent: "Krank, Urlaub und Ähnliches übernehmen aus" }),
+        ...k.liste.map((x) => this._schalter(x.name, lesen.has(x.id), (an) => { an ? lesen.add(x.id) : lesen.delete(x.id); this._offen("kalender"); })),
+        el("small", { textContent: "Es zählen ganztägige Termine, die mit einem der Wörter unten beginnen, zum Beispiel „Krank“. Was du an einem Tag selbst einträgst, geht vor. Nur wenn du im Urlaub krank wirst, bekommst du den Urlaubstag zurück." }),
+        el("details", {}, el("summary", { textContent: "Wörter im Kalender" }), el("div", { className: "stapel" }, ...worte.map(([, t, e]) => el("label", {}, t, e)), el("small", { textContent: "Mit Komma trennen. Groß und klein ist egal." }))),
+      ].flat(), () => {
+        const w = Object.fromEntries(worte.map(([id, , e]) => [id, e.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean)]));
+        if (Object.values(w).flat().some((x) => x.length < 2 || x.length > 40)) return "Jedes Wort braucht 2 bis 40 Zeichen.";
+        if (Object.values(w).some((x) => x.length > 40)) return "Bitte höchstens 40 Wörter je Feld.";
+        return { aktion: "kalender", kalender: { ziel: ziel.value, lesen: [...lesen], worte: w } };
       });
     }
     /** Karte mit Formular. speichern() gibt einen Fehlertext zurück oder den Befehl. */
@@ -517,12 +600,13 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         this._tun(x, "Gespeichert", name);
       } }, el("h2", { textContent: titel }), ...inhalt, fehler, el("div", { className: "reihe" }, el("button", { className: "knopf haupt", textContent: "Speichern" })));
     }
-    _modell(modelle, heute) {
-      const da = modelle.filter((m) => m.ab <= heute).at(-1), m = structuredClone(da), offen = () => this._offen("modell");
-      let gilt = this._d.konto.ab ? "heute" : "immer";
+    _modell(alle, heute, s) {
+      const jetzt = s.ab === this._d.stelle, zuletzt = s.bis || "9", modelle = alle.filter((m) => m.ab >= s.ab && m.ab <= zuletzt);
+      const da = modelle.filter((m) => m.ab <= (jetzt ? heute : s.ab > heute ? s.ab : zuletzt)).at(-1), m = structuredClone(da), offen = () => this._offen("modell");
+      let gilt = jetzt && this._d.konto.ab ? "heute" : "immer";
       const woche = el("input", { value: hm(m.woche), autocomplete: "off", oninput: () => rechnen() }), info = el("p");
       const felder = m.je_tag.map((x) => el("input", { value: hm(x), autocomplete: "off", oninput: () => rechnen() }));
-      const ab = el("input", { type: "date", value: heute }), abFeld = el("label", { hidden: true }, "Gilt ab", ab);
+      const ab = el("input", { type: "date", value: jetzt ? heute : s.ab || heute }), abFeld = el("label", { hidden: true }, "Gilt ab", ab);
       const proWoche = el("div", { className: "stapel" }, el("label", {}, "Stunden in der Woche", woche), el("div", { className: "stapel" }, el("small", { textContent: "An diesen Tagen" }), this._wochentage(m.tage, (t) => { m.tage = t; offen(); rechnen(); })));
       const proTag = el("div", { className: "jetag" }, ...felder.map((e, i) => el("label", {}, TAGE[i], e)));
       const rechnen = () => {
@@ -535,16 +619,16 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const text = (x) => x.modus === "tag" ? `${hm(x.je_tag.reduce((a, b) => a + b, 0))} Std. in der Woche, je Tag eingestellt` : `${hm(x.woche)} Std. in der Woche, ${x.tage.map((i) => WOCHE[i]).join(", ")}`;
       return this._formular("modell", "Arbeitszeit", [
         this._wahl("Art der Arbeitszeit", [["woche", "Pro Woche"], ["tag", "Pro Tag"]], m.modus, (x) => { m.modus = x; offen(); rechnen(); }), proWoche, proTag, info,
-        el("small", { textContent: "Ab wann gilt das?" }), this._wahl("Ab wann", [["heute", "Ab heute"], ["datum", "Ab Datum"], ["immer", "Für alles"]], gilt, (x) => { gilt = x; abFeld.hidden = x !== "datum"; offen(); }), abFeld,
-        modelle.length > 1 ? el("div", {}, ...modelle.map((x) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: (x.ab ? `Ab ${datum(x.ab)}` : "Am Anfang") + (x === da ? " (gilt jetzt)" : "") }), el("small", { textContent: text(x) })),
-          x.ab ? this._sicher("✕", "Löschen?", () => this._tun({ aktion: "modell_weg", ab: x.ab }, "Gelöscht", "modell")) : null))) : null,
+        el("small", { textContent: "Ab wann gilt das?" }), this._wahl("Ab wann", [...(jetzt ? [["heute", "Ab heute"]] : []), ["datum", "Ab Datum"], ["immer", this._d.stellen.length > 1 ? "Ganze Zeit dort" : "Für alles"]], gilt, (x) => { gilt = x; abFeld.hidden = x !== "datum"; offen(); }), abFeld,
+        modelle.length > 1 ? el("div", {}, ...modelle.map((x) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: (x.ab ? `Ab ${datum(x.ab)}` : "Am Anfang") + (x === da && jetzt ? " (gilt jetzt)" : "") }), el("small", { textContent: text(x) })),
+          x.ab !== s.ab ? this._sicher("✕", "Löschen?", () => this._tun({ aktion: "modell_weg", ab: x.ab }, "Gelöscht", "modell")) : null))) : null,
       ], () => {
         m.woche = minuten(woche.value);
         m.je_tag = felder.map((e) => minuten(e.value));
         if (m.modus === "woche") { m.je_tag = da.je_tag; if (!(m.woche >= 0 && m.woche <= 10080)) return "Bitte die Stunden in der Woche eintragen, zum Beispiel 38,5."; if (!m.tage.length) return "Bitte mindestens einen Tag wählen."; }
         else { m.woche = da.woche; if (!m.tage.length) m.tage = da.tage; if (m.je_tag.some((x) => !(x >= 0 && x <= 1440))) return "Bitte für jeden Tag Stunden eintragen, zum Beispiel 7:42. An freien Tagen 0."; }
         if (gilt === "datum" && !ab.value) return "Bitte ein Datum wählen.";
-        return { aktion: "modell", modell: { ...m, ab: gilt === "immer" ? "" : gilt === "heute" ? heute : ab.value } };
+        return { aktion: "modell", stelle: s.ab, modell: { ...m, ab: gilt === "immer" ? "" : gilt === "heute" ? heute : ab.value } };
       });
     }
     _stufen(s, heute) {
@@ -596,7 +680,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         if (!(m >= 0 && m <= 1440)) return "Bitte die Stunden am Tag eintragen, zum Beispiel 10.";
         if (!k.von || !k.bis || !r.von || !r.bis) return "Bitte Anfang und Ende eintragen.";
         if (!k.tage.length) return "Bitte mindestens einen Tag für die Kernarbeitszeit wählen.";
-        return { aktion: "grenzen", grenzen: { kern: k, rahmen: r, hoechst: m } };
+        return { aktion: "grenzen", stelle: this._offeneStelle(), grenzen: { kern: k, rahmen: r, hoechst: m } };
       });
     }
     _angaben({ person, arbeitgeber }) {
@@ -605,8 +689,8 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const a = { firma: feld(arbeitgeber.firma, "Firma", { autocomplete: "organization" }), abteilung: feld(arbeitgeber.abteilung, "Abteilung"), strasse: feld(arbeitgeber.strasse, "Straße und Hausnummer", { autocomplete: "off" }), ort: feld(arbeitgeber.ort, "PLZ und Ort", { autocomplete: "off" }),
         ansprechpartner: feld(arbeitgeber.ansprechpartner, "Ansprechpartner", { autocomplete: "off" }), email: feld(arbeitgeber.email, "E-Mail für den Stundenzettel", { type: "email", autocomplete: "off" }), telefon: feld(arbeitgeber.telefon, "Telefon", { type: "tel", autocomplete: "off" }) };
       const zeigen = (x) => el("div", { className: "drei" }, ...Object.values(x).map(([e, t]) => el("label", {}, t, e))), lesen = (x) => Object.fromEntries(Object.entries(x).map(([k, [e]]) => [k, e.value.trim()]));
-      return this._formular("angaben", "Arbeitgeber und du", [el("p", { textContent: "Steht oben auf dem Stundenzettel. Alles ist freiwillig." }), zeigen(p), el("h3", { textContent: "Arbeitgeber" }), zeigen(a)],
-        () => a.email[0].value.trim() && !a.email[0].checkValidity() ? "Die E-Mail-Adresse stimmt so nicht." : { aktion: "angaben", angaben: { person: lesen(p), arbeitgeber: lesen(a) } });
+      return this._formular("angaben", "Angaben für den Stundenzettel", [el("p", { textContent: "Steht oben auf dem Stundenzettel. Alles ist freiwillig." }), zeigen(p), el("h3", { textContent: "Arbeitgeber" }), zeigen(a)],
+        () => a.email[0].value.trim() && !a.email[0].checkValidity() ? "Die E-Mail-Adresse stimmt so nicht." : { aktion: "angaben", stelle: this._offeneStelle(), angaben: { person: lesen(p), arbeitgeber: lesen(a) } });
     }
     _rechnen(r) {
       let pflicht = r.pflichtpause;
@@ -622,7 +706,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         el("small", { textContent: "Ohne Datum wird ab deinem ersten Stempel gezählt. Minusstunden mit einem Minus davor, zum Beispiel -3:30." }),
       ], () => {
         const m = minuten(start.value || "0");
-        return Number.isNaN(m) ? "Bitte die Überstunden zum Beispiel als 12:30 oder -3 eintragen." : { aktion: "rechnen", rechnen: { pflichtpause: pflicht, land: land.value, land2: land2.value, konto_ab: ab.value, konto_start: m } };
+        return Number.isNaN(m) ? "Bitte die Überstunden zum Beispiel als 12:30 oder -3 eintragen." : { aktion: "rechnen", stelle: this._offeneStelle(), rechnen: { pflichtpause: pflicht, land: land.value, land2: land2.value, konto_ab: ab.value, konto_start: m } };
       });
     }
   }

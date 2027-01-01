@@ -133,7 +133,7 @@ class Portal:
         self.designs = Designs(hass)
         self.fernbedienung = Fernbedienung(hass)
         self.gesundheit = Gesundheit(hass)
-        self.arbeitszeit = Arbeitszeit(hass)
+        self.arbeitszeit = Arbeitszeit(hass, self._meine_kalender)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
@@ -698,10 +698,20 @@ class Portal:
         b = self.einst["benutzer"].get(self.meine_ids(user)[0]) or {}
         return user.is_admin or bool(b.get("an") and seite in b.get("seiten", []))
 
+    async def _meine_kalender(self, ids: list[str]) -> list[dict[str, Any]]:
+        """Die Kalender, die jemand für die Arbeitszeit wählen darf: Administratoren alle, sonst die freigegebenen und nur zum Lesen."""
+        alle = self.arbeitszeit.termine.liste()
+        for i in ids:
+            if (u := await self.hass.auth.async_get_user(i)) and u.is_active and u.is_admin:
+                return alle
+        b, e = self.einst["benutzer"], self.einst
+        darf = "kalender" in e["aktiv"] and any("kalender" in (b.get(i) or {}).get("seiten", []) for i in ids)
+        return [{**k, "schreiben": False} for k in alle if darf and k["id"] in e["quellen"].get("kalender", [])]
+
     async def _arbeitszeit(self, r: web.Request) -> web.Response:
         ids = self._meine(await self._wer(r, "arbeitszeit"))
         try:
-            return web.json_response(await self.arbeitszeit.befehl(await r.json(), ids) if r.method == "POST" else self.arbeitszeit.stand(ids))
+            return web.json_response(await self.arbeitszeit.befehl(await r.json(), ids) if r.method == "POST" else await self.arbeitszeit.stand(ids))
         except ValueError as err:
             return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 

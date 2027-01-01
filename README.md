@@ -74,9 +74,13 @@ Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für 
 - **Stempeln:** Einstempeln, Pause machen, Pause beenden, Ausstempeln. Oben steht, wie viel heute noch fehlt, wann man **frühestens gehen kann** und **spätestens gehen muss**, mit dem Grund dahinter, und ob Feiertag ist, darunter die Woche und die Überstunden. Ein falscher Stempel lässt sich zehn Minuten lang zurücknehmen.
 - **Zeiten:** ein Kalender mit den Feiertagen und alle Tage eines Monats. Antippen zum Ändern, dazu Zeiten nachtragen und Urlaub, krank oder Überstunden frei eintragen. Der **Stundenzettel** lässt sich als PDF ansehen, speichern und senden oder als CSV für Excel speichern, für einen Monat oder einen anderen Zeitraum. **Senden** öffnet die Auswahl des Handys mit dem PDF im Anhang. **Per E-Mail** speichert das PDF und öffnet eine fertige E-Mail an den Arbeitgeber, das PDF hängst du selbst an.
 - **Urlaub:** Urlaub oder Überstundenabbau planen, dann bestätigen: eingereicht, genehmigt oder abgelehnt. Erst genehmigte Tage stehen als frei in den Zeiten. Dazu das Urlaubskonto mit Resturlaub, ein Jahreskalender und **Vorschläge**, wie sich mit wenigen Tagen rund um Feiertage lange frei machen lässt. Zeiten der Wiedereingliederung bleiben dabei außen vor.
-- **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden am Tag, Höchststunden in der Woche und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Feiertage nach Bundesland (die aus einem zweiten, zum Beispiel dem Wohnort, werden nur angezeigt), Pflichtpause und Startwert der Überstunden.
+- **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden am Tag, Höchststunden in der Woche und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Heiligabend und Silvester (ganz, halb oder frei, auf Wunsch einen arbeiten und den anderen frei), Feiertage nach Bundesland (die aus einem zweiten, zum Beispiel dem Wohnort, werden nur angezeigt), Pflichtpause und Startwert der Überstunden.
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-arbeitszeit` für Dashboards in Home Assistant, am besten als Ansicht vom Typ „Panel“. Auch dort sieht jeder nur die eigenen Zeiten. Sie steht Administratoren offen und allen, denen die Seite im Portal freigegeben ist.
+
+**Arbeitgeber wechseln** geht in den Einstellungen mit dem ersten Tag beim neuen. Ab dann gelten eigene Stunden, Regeln, Urlaubstage und Angaben, das Überstundenkonto beginnt neu. Alles davor bleibt unverändert, und ein Stundenzettel enthält immer nur einen Arbeitgeber.
+
+**Kalender:** In den Einstellungen wählst du, in welchen Kalender aus Home Assistant genehmigter Urlaub und Überstundenabbau kommen. Änderst oder löschst du den Antrag, ändert sich der Termin mit. Andere Termine fasst KiraPortal nicht an. Aus gewählten Kalendern übernimmt es ganztägige Termine, die mit Wörtern wie „Krank“, „Urlaub“ oder „Betriebsferien“ beginnen. Die Wörter lassen sich ändern. Eigene Angaben gehen vor, krank im Urlaub gibt den Urlaubstag zurück, und in der Wiedereingliederung zählt weiter die Stufe. Abgeglichen wird alle 10 Minuten. Administratoren können alle Kalender wählen, andere nur die auf der Seite „Kalender“ freigegebenen und nur zum Lesen.
 
 **Kernarbeitszeit und erlaubte Arbeitszeit** stehen in den Einstellungen und sind am Anfang aus. In der Kernarbeitszeit muss man da sein, Pausen sind erlaubt. An freien Tagen und in der Wiedereingliederung gilt sie nicht. Die erlaubte Arbeitszeit hat einen frühesten Anfang, ein spätestes Ende und eine Höchstdauer am Tag (voreingestellt 10 Stunden). KiraPortal weist beim Stempeln darauf hin und markiert die Tage unter „Zeiten“. Auf dem Stundenzettel steht davon nur Zeit, die nicht mitzählt.
 
@@ -361,6 +365,12 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.48.0
+
+- **Arbeitszeit, Heiligabend und Silvester:** zählen normal, halb, gar nicht oder mit einem eigenen Prozentwert. Auf Wunsch arbeitet man einen der beiden Tage ganz und hat den anderen frei, wählbar für jedes Jahr. Soll, Urlaub und Vorschläge rechnen damit
+- **Arbeitgeber wechseln:** Arbeitszeit, Urlaub, Feiertage, Kernzeit, Überstunden und Angaben gelten jetzt je Arbeitgeber. Alte Zeiten bleiben, wie sie waren. Im Jahr des Wechsels wird der Urlaub anteilig gerechnet
+- **Arbeitszeit und Kalender:** Genehmigter Urlaub landet automatisch im gewählten Kalender. „Krank“, „Urlaub“ und Ähnliches aus dem Kalender zählen in der Arbeitszeit mit
 
 ### 0.47.0
 

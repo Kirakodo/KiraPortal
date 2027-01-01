@@ -117,6 +117,7 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
         await portal.entwuerfe.mitliefern(neu, {i: (name, silvester.als_bilder(film)) for i, (name, film) in bilder.items()})
     await portal.ablaeufe.starten(portal.vorhang.grosse_szenen)
     await portal.starten()
+    entry.async_on_unload(portal.arbeitszeit.termine.starten())
     entry.async_on_unload(portal.produktdaten.starten(lambda: "grocy" in portal.einst["aktiv"]))
 
 
