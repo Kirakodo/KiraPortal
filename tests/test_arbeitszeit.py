@@ -241,3 +241,62 @@ async def test_karte_in_home_assistant(hass, portal, uhr, mama, hass_ws_client, 
     assert (await c.get(u)).status == 403
     await portal.aendern({"benutzer": {mama.id: ohne, hass_admin_user.id: {**ohne, "zu": mama.id}}})
     assert (await admin("kiraportal/arbeitszeit", **anfrage("lesen")))["result"]["laeuft"]
+
+
+async def test_kernzeit_und_erlaubte_zeit(ruf, uhr) -> None:
+    kern, rahmen = {"an": True, "von": "09:00", "bis": "15:00", "tage": [0, 1, 2, 3, 4]}, {"an": True, "von": "06:00", "bis": "20:00", "kappen": False}
+
+    async def setze(k=None, r=None, hoechst=600):
+        return await ruf("grenzen", grenzen={"kern": kern | (k or {}), "rahmen": rahmen | (r or {}), "hoechst": hoechst})
+
+    async def tag(t: str):
+        return next(x for x in (await ruf("monat", monat=t[:7]))["monat"]["tage"] if x["tag"] == t)
+
+    assert "muss in der erlaubten" in await setze({"von": "05:00"})
+    assert "muss in der erlaubten" in await setze({"bis": "21:00"})
+    assert "gleich" in await setze({"bis": "09:00"})
+    assert "Uhrzeit" in await setze({"bis": ""})
+    assert not isinstance(await setze({"von": "23:00", "bis": "02:00"}, {"von": "22:00", "bis": "06:00"}), str)
+    d = await setze()
+    assert (d["heute"]["kern"], d["heute"]["erlaubt"], d["hinweise"]) == (["09:00", "15:00"], ["06:00", "20:00"], [])
+    uhr("2027-01-13 09:10:00")
+    assert "Gerade ist Kernarbeitszeit" in (await ruf("monat"))["hinweise"][0]
+    assert (await ruf("kommen"))["hinweise"] == []
+    uhr("2027-01-13 14:00:00")
+    assert "noch bis 15:00" in (await ruf("gehen"))["hinweise"][0]
+    uhr("2027-01-14 05:30:00")
+    assert (await tag("2027-01-13"))["kern_fehlt"] == 70 * 60
+
+    # Vor dem erlaubten Anfang: Hinweis, und ohne Mitzählen verschiebt sich der Feierabend
+    d = await ruf("kommen")
+    assert "außerhalb" in d["hinweise"][0] and d["laeuft"]["zaehlt"]
+    d = await setze(r={"kappen": True})
+    assert "zählt nicht mit" in d["hinweise"][0] and not d["laeuft"]["zaehlt"]
+    assert dt_util.as_local(dt_util.utc_from_timestamp(d["heute"]["ende"])).strftime("%H:%M") == "14:30"
+    uhr("2027-01-14 19:30:00")
+    d = await ruf("monat")
+    assert any("endet um 20:00" in h for h in d["hinweise"]) and any("über der erlaubten" in h for h in d["hinweise"])
+    uhr("2027-01-14 20:30:00")
+    await ruf("gehen")
+    t = await tag("2027-01-14")
+    # 5:30 bis 20:30 sind 15 Stunden, 14 davon erlaubt, ohne Pause gehen 45 Minuten ab
+    assert (t["ausserhalb"], t["gekappt"], t["ist"], t["zu_lang"], t["kern_fehlt"]) == (STD, True, 13 * STD + 900, 3 * STD + 900, 0)
+    await setze(hoechst=0)
+    t = await tag("2027-01-14")
+    assert (t["ausserhalb"], t["gekappt"], t["ist"], t["zu_lang"]) == (STD, False, 14 * STD + 900, 0)
+
+    # Urlaub und Wiedereingliederung: keine Kernzeit
+    await ruf("tage", von="2027-01-13", bis="2027-01-13", art="ausgleich")
+    assert (await tag("2027-01-13"))["kern_fehlt"] == 0
+    await ruf("tage", von="2027-01-13", bis="2027-01-13", art="")
+    await ruf("stufen", stufen={"an": True, "liste": [{"von": "2027-01-11", "bis": "2027-01-22", "min": 240, "tage": [0, 1, 2, 3, 4]}]})
+    assert (await tag("2027-01-13"))["kern_fehlt"] == 0
+
+
+async def test_erlaubte_zeit_ueber_mitternacht(ruf, uhr) -> None:
+    kern, rahmen = {"an": True, "von": "23:00", "bis": "03:00", "tage": [2]}, {"an": True, "von": "22:00", "bis": "06:00", "kappen": True}
+    await ruf("grenzen", grenzen={"kern": kern, "rahmen": rahmen, "hoechst": 600})
+    uhr("2027-01-14 12:00:00")
+    d = await ruf("eintrag", datum="2027-01-13", von="21:30", bis="06:30", pausen=[["02:00", "02:30"]])
+    t = next(x for x in d["monat"]["tage"] if x["tag"] == "2027-01-13")
+    assert (t["ausserhalb"], t["ist"], t["kern_fehlt"]) == (STD, 7.5 * STD, 0)

@@ -36,6 +36,11 @@ VORGABE: dict[str, Any] = {
     "modelle": [{"ab": "", "modus": "woche", "woche": 2400, "tage": [0, 1, 2, 3, 4], "je_tag": [480] * 5 + [0, 0]}],
     "stufen": {"an": False, "liste": []},
     "rechnen": {"pflichtpause": True, "land": "", "konto_ab": "", "konto_start": 0},
+    "grenzen": {
+        "kern": {"an": False, "von": "09:00", "bis": "15:00", "tage": [0, 1, 2, 3, 4]},  # da muss man arbeiten
+        "rahmen": {"an": False, "von": "06:00", "bis": "20:00", "kappen": False},  # nur da darf man arbeiten
+        "hoechst": 600,  # Minuten am Tag, 0: keine Grenze
+    },
     "zeiten": [],  # id, von, bis (None: läuft), pausen [[von, bis]], notiz
     "tage": {},  # Datum -> Urlaub, krank ...
     "rueck": None,
@@ -58,6 +63,13 @@ def _uhr(x: Any) -> uhrzeit:
         return datetime.strptime(x, "%H:%M").time()
     except (TypeError, ValueError):
         raise ValueError("Bitte eine Uhrzeit eintragen.") from None
+
+
+def _uhrtext(x: Any) -> str:
+    try:
+        return _uhr(x).strftime("%H:%M")
+    except ValueError as err:
+        raise vol.Invalid(str(err)) from None
 
 
 def _ganz(x: Any) -> int:
@@ -89,6 +101,12 @@ _ANGABEN = vol.Schema({
 }, **_ALLES)  # fmt: skip
 _RECHNEN = vol.Schema({
     "pflichtpause": bool, "land": vol.In(_LAENDER), "konto_ab": vol.Any("", _datum), "konto_start": vol.All(_ganz, vol.Range(min=-600000, max=600000)),
+}, **_ALLES)  # fmt: skip
+
+_GRENZEN = vol.Schema({
+    "kern": {vol.Required("an"): bool, vol.Required("von"): _uhrtext, vol.Required("bis"): _uhrtext, vol.Required("tage"): _TAGE},
+    "rahmen": {vol.Required("an"): bool, vol.Required("von"): _uhrtext, vol.Required("bis"): _uhrtext, vol.Required("kappen"): bool},
+    "hoechst": _TAG_MIN,
 }, **_ALLES)  # fmt: skip
 
 
@@ -158,6 +176,11 @@ def mit_pflichtpause(netto: float, pausen: float) -> float:
     return netto
 
 
+def _schnitt(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> float:
+    """Sekunden, die in beiden Listen vorkommen. In sich überschneiden sich die Zeiten einer Liste nicht."""
+    return sum(max(0, min(e, f) - max(s, t)) for s, e in a for t, f in b)
+
+
 class Rechner:
     """Alles, was sich aus den Daten einer Person ergibt. Ändert nichts."""
 
@@ -197,17 +220,61 @@ class Rechner:
     def soll(self, t: date) -> int:
         return 0 if self.frei(t)[0] in ("urlaub", "krank", "feiertag") else self._normal(t) * 60
 
+    # Kernarbeitszeit und erlaubte Arbeitszeit. Liegt das Ende vor dem Anfang, ist es am nächsten Tag
+    def _fenster(self, t: date, g: dict[str, Any]) -> tuple[float, float]:
+        zone = dt_util.get_default_time_zone()
+        von, bis = _uhr(g["von"]), _uhr(g["bis"])
+        return (datetime.combine(t, von, zone).timestamp(), datetime.combine(t + timedelta(bis <= von), bis, zone).timestamp())
+
+    def _rundum(self, t: date) -> list[dict[str, Any]]:
+        return [z for n in (-1, 0, 1) for z in self.je_tag.get(t + timedelta(n), [])]
+
+    def kern(self, t: date) -> tuple[float, float] | None:
+        """Die Kernarbeitszeit dieses Tages. In der Wiedereingliederung und an freien Tagen gilt keine."""
+        g = self.d["grenzen"]["kern"]
+        return self._fenster(t, g) if g["an"] and t.weekday() in g["tage"] and not self.frei(t)[0] and not self.stufe(t) and self._normal(t) else None
+
+    def erlaubt(self, t: date) -> list[tuple[float, float]] | None:
+        """Was rund um diesen Tag erlaubt ist, mit den Tagen daneben für Arbeit über Mitternacht."""
+        g = self.d["grenzen"]["rahmen"]
+        if not g["an"]:
+            return None
+        aus: list[tuple[float, float]] = []
+        for n in (-1, 0, 1):
+            a, b = self._fenster(t + timedelta(n), g)
+            if aus and a <= aus[-1][1]:  # schließt an, zum Beispiel von 0 bis 0 Uhr
+                a = aus.pop()[0]
+            aus.append((a, b))
+        return aus
+
+    def _kern_fehlt(self, t: date) -> float:
+        """Pausen sind in der Kernzeit erlaubt, hier zählt nur, ob man da war. Ohne Eintrag fehlt schon der ganze Tag."""
+        if not (k := self.kern(t)) or not self.je_tag.get(t):
+            return 0
+        k = (k[0], min(k[1], self.jetzt))
+        return max(0, k[1] - k[0] - _schnitt([(z["von"], z["bis"] or self.jetzt) for z in self._rundum(t)], [k]))
+
     def tag(self, t: date) -> dict[str, Any]:
         brutto = pausen = luecken = 0.0
         vorher = None
+        arbeit: list[tuple[float, float]] = []
         for z in self.je_tag.get(t, []):
-            bis = z["bis"] or self.jetzt
+            bis, ab = z["bis"] or self.jetzt, z["von"]
+            for a, b in z["pausen"]:
+                arbeit.append((ab, a))
+                ab = b or self.jetzt
+            arbeit.append((ab, bis))
             brutto += bis - z["von"]
             pausen += sum((b or self.jetzt) - a for a, b in z["pausen"])
             if vorher:
                 luecken += max(0, z["von"] - vorher)
             vorher = bis
         roh = max(0, brutto - pausen)
+        erlaubt = self.erlaubt(t)
+        ausserhalb = max(0, roh - _schnitt(arbeit, erlaubt)) if erlaubt else 0
+        if kappt := self.d["grenzen"]["rahmen"]["kappen"]:
+            roh -= ausserhalb
+        hoechst = self.d["grenzen"]["hoechst"] * 60
         ist = mit_pflichtpause(roh, pausen + luecken) if self.d["rechnen"]["pflichtpause"] else roh
         soll, (art, name) = self.soll(t), self.frei(t)
         if art == "krank" and ist:  # krank nach Hause gegangen: Der Rest des Tages gilt als erledigt
@@ -217,7 +284,9 @@ class Rechner:
         zaehlt = self.konto_ab is not None and self.konto_ab <= t and vorbei and not any(z["bis"] is None for z in zeiten)
         return {"tag": t.isoformat(), "art": art, "name": name, "soll": soll, "ist": int(ist), "roh": int(roh),
                 "pause": int(pausen + luecken), "abzug": int(roh - ist),
-                "diff": int(ist - soll) if zaehlt else None, "stufe": self.stufe(t), "zeiten": zeiten}  # fmt: skip
+                "diff": int(ist - soll) if zaehlt else None, "stufe": self.stufe(t), "zeiten": zeiten,
+                "kern_fehlt": int(self._kern_fehlt(t)), "ausserhalb": int(ausserhalb), "gekappt": bool(kappt and ausserhalb >= 60),
+                "zu_lang": int(max(0, ist - hoechst)) if hoechst else 0}  # fmt: skip
 
     def spanne(self, von: date, bis: date) -> list[dict[str, Any]]:
         return [self.tag(von + timedelta(i)) for i in range((bis - von).days + 1)]
@@ -236,17 +305,28 @@ class Rechner:
         rest, pause_seit = max(0, h["soll"] - h["ist"]), offen["pausen"][-1][0] if offen and offen["pausen"] and offen["pausen"][-1][1] is None else None
         fehlt = max(0, pflichtpause(h["soll"]) - h["pause"]) if self.d["rechnen"]["pflichtpause"] else 0
         ende = self.jetzt + h["soll"] - h["roh"] + fehlt if offen and rest else None
+        erlaubt, g = self.erlaubt(bezug), self.d["grenzen"]
+        drin = not erlaubt or any(a <= self.jetzt < b for a, b in erlaubt)
+        if ende and erlaubt and g["rahmen"]["kappen"]:
+            # Was außerhalb liegt, zählt nicht. Vor dem Anfang verschiebt sich der Feierabend, hinter dem Ende geht es heute nicht mehr
+            start = next((a for a, _ in erlaubt if a > self.jetzt), None) if not drin else self.jetzt
+            schluss = next((b for a, b in erlaubt if start is not None and a <= start < b), None)
+            ende = ende + start - self.jetzt if start is not None and tag_von(start) == bezug else None
+            if ende and schluss and ende > schluss:
+                ende = None
         montag = bezug - timedelta(bezug.weekday())
         woche = self.spanne(montag, montag + timedelta(6))
         ws, wi = sum(t["soll"] for t in woche if t["art"] != "ausgleich"), sum(t["ist"] for t in woche)
         kurz = ("tag", "art", "name", "soll", "ist")
         return {
             "jetzt": self.jetzt,
-            "laeuft": {"id": offen["id"], "von": offen["von"], "pause": pause_seit} if offen else None,
-            "heute": {**h, "rest": rest, "ende": ende, "pause_fehlt": fehlt if ende else 0},
+            "laeuft": {"id": offen["id"], "von": offen["von"], "pause": pause_seit, "zaehlt": drin or not g["rahmen"]["kappen"]} if offen else None,
+            "heute": {**h, "rest": rest, "ende": ende, "pause_fehlt": fehlt if ende else 0,
+                      "kern": [g["kern"]["von"], g["kern"]["bis"]] if self.kern(bezug) else None,
+                      "erlaubt": [g["rahmen"]["von"], g["rahmen"]["bis"]] if erlaubt else None},
             "woche": {"soll": ws, "ist": wi, "rest": max(0, ws - wi), "tage": [{k: t[k] for k in kurz} for t in woche]},
             "konto": {"stand": self.konto(), "ab": self.konto_ab.isoformat() if self.konto_ab else ""},
-            "hinweise": self._hinweise(h, offen, pause_seit),
+            "hinweise": self._hinweise(h, offen, pause_seit) + self._grenzhinweise(bezug, h, offen, pause_seit),
             "rueck": bool((r := self.d["rueck"]) and self.jetzt - r["zeit"] < _RUECK),
         }
 
@@ -259,8 +339,26 @@ class Rechner:
             out.append(f"Deine Stufe der Wiedereingliederung sieht {dauer(s['min'] * 60)} Stunden am Tag vor. Du bist {mehr} darüber.")
         if offen and not pause and h["roh"] >= 5.75 * STD and h["pause"] < 1800:
             out.append("Denk an deine Pause: Bei mehr als 6 Stunden Arbeit sind mindestens 30 Minuten vorgeschrieben.")
-        if h["ist"] > 10 * STD:
-            out.append("Mehr als 10 Stunden Arbeit am Tag erlaubt das Arbeitszeitgesetz in der Regel nicht.")
+        return out
+
+    def _grenzhinweise(self, t: date, h: dict[str, Any], offen: dict[str, Any] | None, pause: float | None) -> list[str]:
+        out, g, arbeitet = [], self.d["grenzen"], bool(offen and not pause)
+        if offen and self.jetzt - offen["von"] > _VERGESSEN:
+            return out
+        if (k := self.kern(t)) and not offen and k[0] <= self.jetzt < k[1]:
+            out.append(f"Gerade ist Kernarbeitszeit, noch bis {_hm(k[1])} Uhr. Du bist nicht eingestempelt.")
+        if arbeitet and (erlaubt := self.erlaubt(t)):
+            r, bis = g["rahmen"], next((b for a, b in erlaubt if a <= self.jetzt < b), None)
+            if bis is None:
+                mit = " Das zählt nicht mit." if r["kappen"] else ""
+                out.append(f"Du arbeitest außerhalb der erlaubten Arbeitszeit ({r['von']} bis {r['bis']} Uhr).{mit}")
+            elif bis - self.jetzt <= 1800:
+                out.append(f"Die erlaubte Arbeitszeit endet um {_hm(bis)} Uhr.")
+        if hoechst := g["hoechst"] * 60:
+            if h["ist"] > hoechst:
+                out.append(f"Du bist über der erlaubten Arbeitszeit von {dauer(hoechst)} Stunden am Tag.")
+            elif arbeitet and hoechst - h["ist"] <= 1800:
+                out.append(f"Gleich erreichst du die erlaubte Arbeitszeit von {dauer(hoechst)} Stunden am Tag.")
         return out
 
     def monat(self, m: str) -> dict[str, Any]:
@@ -302,7 +400,8 @@ def _bemerkung(t: dict[str, Any], z: dict[str, Any] | None, erste: bool) -> str:
     teile = []
     if erste:
         teile = [t["name"], f"Wiedereingliederung Stufe {t['stufe']['nr']}" if t["stufe"] and (t["soll"] or t["ist"]) else "",
-                 f"{dauer(t['abzug'])} Pflichtpause abgezogen" if t["abzug"] >= 60 else ""]  # fmt: skip
+                 f"{dauer(t['abzug'])} Pflichtpause abgezogen" if t["abzug"] >= 60 else "",
+                 f"{dauer(t['ausserhalb'])} außerhalb der erlaubten Arbeitszeit, zählt nicht" if t["gekappt"] else ""]  # fmt: skip
     return ", ".join(x for x in [*teile, z["notiz"] if z else "", "läuft noch" if z and z["bis"] is None else ""] if x)
 
 
@@ -422,7 +521,7 @@ class Arbeitszeit:
 
     def _antwort(self, d: dict[str, Any], monat: str | None = None) -> dict[str, Any]:
         r = Rechner(d, dt_util.utcnow().timestamp())
-        einst = {k: d[k] for k in ("person", "arbeitgeber", "modelle", "stufen", "rechnen")}
+        einst = {k: d[k] for k in ("person", "arbeitgeber", "modelle", "stufen", "rechnen", "grenzen")}
         return {**r.stand(), "monat": r.monat(monat or f"{r.heute:%Y-%m}"), "einst": einst}
 
     def stand(self, ids: list[str]) -> dict[str, Any]:
@@ -617,3 +716,21 @@ class Arbeitszeit:
 
     def _b_rechnen(self, d: dict[str, Any], b: dict[str, Any]) -> None:
         d["rechnen"] = _pruefen(_RECHNEN, b.get("rechnen"))
+
+    def _b_grenzen(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        g = _pruefen(_GRENZEN, b.get("grenzen"))
+        k, r = g["kern"], g["rahmen"]
+
+        def minuten(x: dict[str, Any], nach: int = 0) -> tuple[int, int]:
+            a, e = (int(x[n][:2]) * 60 + int(x[n][3:]) for n in ("von", "bis"))
+            a += 1440 * (a < nach)
+            return a, a + ((e - a) % 1440 or 1440)
+
+        if k["an"] and k["von"] == k["bis"]:
+            raise ValueError("Bei der Kernarbeitszeit sind Anfang und Ende gleich.")
+        if k["an"] and r["an"]:
+            a, e = minuten(r)
+            ka, ke = minuten(k, a)
+            if e - a < 1440 and not (a <= ka and ke <= e):
+                raise ValueError("Die Kernarbeitszeit muss in der erlaubten Arbeitszeit liegen.")
+        d["grenzen"] = g

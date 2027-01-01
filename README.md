@@ -77,6 +77,8 @@ Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für 
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-arbeitszeit` für Dashboards in Home Assistant, am besten als Ansicht vom Typ „Panel“. Auch dort sieht jeder nur die eigenen Zeiten. Sie steht Administratoren offen und allen, denen die Seite im Portal freigegeben ist.
 
+**Kernarbeitszeit und erlaubte Arbeitszeit** stehen in den Einstellungen und sind am Anfang aus. In der Kernarbeitszeit muss man da sein, Pausen sind erlaubt. An freien Tagen und in der Wiedereingliederung gilt sie nicht. Die erlaubte Arbeitszeit hat einen frühesten Anfang, ein spätestes Ende und eine Höchstdauer am Tag (voreingestellt 10 Stunden). KiraPortal weist beim Stempeln darauf hin und markiert die Tage unter „Zeiten“. Auf dem Stundenzettel steht davon nur Zeit, die nicht mitzählt.
+
 Gestempelt wird auf volle Minuten. Arbeit über Mitternacht zählt zu dem Tag, an dem sie beginnt. Fehlt Pause, zieht KiraPortal sie ab (über 6 Stunden 30 Minuten, über 9 Stunden 45 Minuten), das lässt sich ausschalten. Lücken zwischen zwei Einträgen am selben Tag zählen als Pause. Die Zeiten liegen in `.storage/kiraportal.arbeitszeit` und sind damit in jeder Sicherung von Home Assistant.
 
 ## Lichtvorhang
@@ -356,6 +358,11 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.42.0
+
+- **Kernarbeitszeit:** Zeitraum und Tage, an denen man da sein muss. Fehlt etwas davon, steht es beim Stempeln und am Tag
+- **Erlaubte Arbeitszeit:** frühester Anfang, spätestes Ende und Höchstdauer am Tag mit Hinweisen. Auf Wunsch zählt Zeit davor und danach nicht mit
 
 ### 0.41.0
 
