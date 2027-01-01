@@ -100,7 +100,7 @@ async def test_fremde_seite_kann_nichts_ausloesen(portal, web) -> None:
 
 async def test_dateien(portal, web) -> None:
     for pfad in (
-        "/", "/app-maske.png", "/portal.js", "/portal.css", "/logo.svg", "/app.webmanifest", "/app-192.png", "/app-512.png",
+        "/", "/app-maske.png", "/sw.js", "/portal.js", "/portal.css", "/logo.svg", "/app.webmanifest", "/app-192.png", "/app-512.png",
         "/anordnung.js", "/events.js", "/gesundheit.js", "/leaflet/leaflet.js",
     ):  # fmt: skip
         async with web.s.get(pfad) as r:

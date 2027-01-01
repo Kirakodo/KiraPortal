@@ -20,11 +20,11 @@
   async function ruf(pfad, daten) {
     const r = await fetch("/api/" + pfad, daten
       ? { method: "POST", headers: { "Content-Type": "application/json", "X-Portal": "1" }, body: JSON.stringify(daten) }
-      : { cache: "no-store" });
+      : { cache: "no-store", signal: AbortSignal.timeout(pfad === "ich" ? 8000 : 25000) }); // eine hängende Verbindung meldet sich sonst nie
     const v = r.headers.get("X-Kira-Version");
     if (v) { veraltet = !!version && v !== version; version ||= v; }
     let d = {};
-    try { d = await r.json(); } catch { /* Fehlerseiten sind Text */ }
+    try { d = await r.json(); } catch (e) { if (!(e instanceof SyntaxError)) throw e; /* Fehlerseiten sind Text */ }
     return { ok: r.ok, status: r.status, d };
   }
 
@@ -734,5 +734,30 @@
     };
   }
 
-  ruf("ich").then(({ ok, d }) => ok ? start(d) : login()).catch(() => login("Keine Verbindung."));
+  // ----- Verbinden: Anmelden erscheint nur, wenn der Server das sagt, nicht bei gestörter Verbindung
+  let verbindet = false, nochmal = 0;
+  async function verbinden() {
+    if (verbindet || ich) return;
+    verbindet = true;
+    clearTimeout(nochmal);
+    const knopf = app.querySelector(".warten button");
+    if (knopf) { knopf.disabled = true; knopf.textContent = "Verbinde …"; }
+    try {
+      const { ok, status, d } = await ruf("ich");
+      window.removeEventListener("online", verbinden);
+      if (ok) start(d);
+      else if (status === 401) login();
+      else throw new Error();
+    } catch {
+      window.addEventListener("online", verbinden);
+      app.replaceChildren(el("div", { className: "login" }, el("div", { className: "warten", role: "status" }, el("img", { src: "/logo.svg", alt: "" }), el("h1", { textContent: "Keine Verbindung" }),
+        el("p", { textContent: "Das Portal antwortet gerade nicht. Es wird von selbst weiter versucht." }),
+        el("ol", {}, el("li", { textContent: "Schalte das WLAN am Handy kurz aus und wieder an." }), el("li", { textContent: "Hilft das nicht, öffne das Portal über mobile Daten." })),
+        el("button", { type: "button", className: "haupt", textContent: "Nochmal versuchen", onclick: verbinden }))));
+      nochmal = setTimeout(verbinden, 6000);
+    }
+    verbindet = false;
+  }
+  navigator.serviceWorker?.register("/sw.js").catch(() => {}); // ohne geht es auch, nur nicht bei hängender Verbindung
+  verbinden();
 })();

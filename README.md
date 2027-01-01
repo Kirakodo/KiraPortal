@@ -344,6 +344,11 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.39.1
+
+- **App bleibt nicht mehr beim Startbild stehen:** Antwortet die Verbindung nicht, steht nach wenigen Sekunden da, was los ist und was hilft. Das Portal versucht es von selbst weiter. Die Oberfläche liegt dafür am Gerät bereit, Daten werden nicht gespeichert
+- Bei gestörter Verbindung erscheint nicht mehr die Anmeldung
+
 ### 0.39.0
 
 - **Events ansehen:** Ein Inhalt lässt sich antippen und zeigt sich groß und bewegt. **Ansehen** spielt das ganze Event der Reihe nach ab, an Silvester mit Uhrzeiten, Countdown, Feuerwerk und den Bildern nach Mitternacht. Herausnehmen geht jetzt nur noch über das ✕

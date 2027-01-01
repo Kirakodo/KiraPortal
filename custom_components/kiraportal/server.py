@@ -54,6 +54,7 @@ _DNS = "https://dns.google/resolve"  # sieht, was auch Besucher von außen sehen
 _ZIEL_TAKT = timedelta(minutes=5)
 _DATEIEN = {
     "/": ("index.html", "text/html"),
+    "/sw.js": ("sw.js", "text/javascript"),
     "/portal.js": ("portal.js", "text/javascript"),
     "/fernbedienung.js": ("fernbedienung.js", "text/javascript"),
     "/bestand.js": ("bestand.js", "text/javascript"),
