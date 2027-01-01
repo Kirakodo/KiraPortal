@@ -199,3 +199,45 @@ async def test_nur_eigene(hass, ruf, web, portal, mama) -> None:
     assert (await web.ruf("arbeitszeit"))[0] == 403
     async with web.s.get("/api/arbeitszeit/zeiten.pdf?von=2027-01-01&bis=2027-01-31") as r:
         assert r.status == 403
+
+
+async def test_karte_in_home_assistant(hass, portal, uhr, mama, hass_ws_client, hass_client_no_auth, hass_admin_user) -> None:
+    """Die Karte teilt sich die Zeiten mit dem Portal, jeder sieht nur die eigenen."""
+    async def verbinden(user):
+        ws = await hass_ws_client(hass, hass.auth.async_create_access_token(await hass.auth.async_create_refresh_token(user, "https://example.com/app")))
+
+        async def ruf(typ, **d):
+            await ws.send_json_auto_id({"type": typ, **d})
+            return await ws.receive_json()
+
+        return ruf
+
+    def anfrage(aktion, **d):
+        return {"anfrage": {"aktion": aktion, **d}}
+
+    admin, sie = await verbinden(hass_admin_user), await verbinden(mama)
+    assert (await sie("kiraportal/arbeitszeit", **anfrage("kommen")))["result"]["laeuft"]
+    assert (await admin("kiraportal/arbeitszeit", **anfrage("lesen")))["result"]["laeuft"] is None
+    assert "nicht eingestempelt" in (await admin("kiraportal/arbeitszeit", **anfrage("gehen")))["error"]["message"]
+    assert not (await admin("kiraportal/arbeitszeit", **anfrage("__init__")))["success"]
+    assert set(portal.arbeitszeit._alle) == {mama.id}
+
+    # Der Stundenzettel braucht eine unterschriebene Adresse und gilt nur für den, der sie geholt hat
+    pfad = "/api/kiraportal/arbeitszeit/zeiten.%s?von=2027-01-01&bis=2027-01-31"
+    c = await hass_client_no_auth()
+    assert (await c.get(pfad % "pdf")).status == 401
+    for art, typ in (("pdf", "application/pdf"), ("csv", "text/csv")):
+        u = (await sie("auth/sign_path", path=pfad % art + "&laden=1", expires=60))["result"]["path"]
+        r = await c.get(u)
+        assert (r.status, r.content_type) == (200, typ)
+        assert "attachment" in r.headers["Content-Disposition"]
+        assert (await c.get(u.replace("01-31", "01-30"))).status == 401
+
+    # Ohne Freigabe nichts, zusammengefasste Logins teilen sich die Zeiten
+    u = (await sie("auth/sign_path", path=pfad % "pdf", expires=60))["result"]["path"]
+    ohne = {"an": True, "seiten": ["geraete"], "geraete": []}
+    await portal.aendern({"benutzer": {mama.id: ohne}})
+    assert "nicht freigegeben" in (await sie("kiraportal/arbeitszeit", **anfrage("lesen")))["error"]["message"]
+    assert (await c.get(u)).status == 403
+    await portal.aendern({"benutzer": {mama.id: ohne, hass_admin_user.id: {**ohne, "zu": mama.id}}})
+    assert (await admin("kiraportal/arbeitszeit", **anfrage("lesen")))["result"]["laeuft"]

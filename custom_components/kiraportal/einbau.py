@@ -6,7 +6,9 @@ from functools import partial
 import re
 from typing import Any
 
+from aiohttp import web
 from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -25,8 +27,27 @@ from .senden import Sender
 from .server import Portal
 from .unterseiten import Unterseiten
 
-_KARTEN = ("symbol.js", "ablaeufe.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js")
+_KARTEN = ("symbol.js", "anordnung.js", "ablaeufe.js", "arbeitszeit.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js")
 DATEIEN = {"panel.js": "panel.js", **{k: f"web/{k}" for k in (*_KARTEN, "zxing.js")}}  # unter /kiraportal_app/
+
+
+class _Stundenzettel(HomeAssistantView):
+    """PDF und CSV für die Karte in Home Assistant. Adressen lassen sich nicht abmelden, deshalb gibt es sie einmal und sie reicht weiter."""
+
+    url = "/api/kiraportal/arbeitszeit/zeiten.{art:pdf|csv}"
+    name = "api:kiraportal:arbeitszeit"
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    async def get(self, r: web.Request, art: str) -> web.Response:
+        user = r["hass_user"]
+        if not (eintraege := self._hass.config_entries.async_loaded_entries(DOMAIN)):
+            return web.Response(status=503)
+        p = eintraege[0].runtime_data
+        if not p.darf(user, "arbeitszeit"):
+            return web.Response(status=403)
+        return p.stundenzettel(r, p.meine_ids(user), user.name or "")
 
 
 def _hinweis_weg(hass: HomeAssistant, version: str) -> None:
@@ -51,6 +72,9 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
     portal.ablaeufe.sender = portal.sender
 
     verwaltung.anmelden(hass)  # ersetzt die Befehle der vorigen Version
+    if "stundenzettel" not in daten:
+        daten["stundenzettel"] = True
+        hass.http.register_view(_Stundenzettel(hass))
     dyndns = DynDns(hass)
     if "dyndns" in daten:
         dyndns.stand = daten["dyndns"].stand
@@ -72,7 +96,7 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
     _hinweis_weg(hass, version)
     entry.async_on_unload(hass.bus.async_listen(ir.EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED, hinweis))
 
-    # Karten für jedes Dashboard: custom:kiraportal-ablaeufe, -bestand, -designer und -designs
+    # Karten für jedes Dashboard: custom:kiraportal-ablaeufe, -arbeitszeit, -bestand, -designer und -designs
     for datei in _KARTEN:
         karte = f"/kiraportal_app/{datei}?v={version}"
         frontend.add_extra_js_url(hass, karte)

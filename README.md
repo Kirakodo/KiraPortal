@@ -75,6 +75,8 @@ Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für 
 - **Zeiten:** alle Tage eines Monats. Antippen zum Ändern, dazu Zeiten nachtragen und Urlaub, krank oder Überstunden frei eintragen. Der **Stundenzettel** lässt sich als PDF ansehen, speichern und senden oder als CSV für Excel speichern, für einen Monat oder einen anderen Zeitraum. **Senden** öffnet die Auswahl des Handys mit dem PDF im Anhang. **Per E-Mail** speichert das PDF und öffnet eine fertige E-Mail an den Arbeitgeber, das PDF hängst du selbst an.
 - **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Feiertage nach Bundesland, Pflichtpause und Startwert der Überstunden.
 
+Dieselbe Seite gibt es als Karte `custom:kiraportal-arbeitszeit` für Dashboards in Home Assistant, am besten als Ansicht vom Typ „Panel“. Auch dort sieht jeder nur die eigenen Zeiten. Sie steht Administratoren offen und allen, denen die Seite im Portal freigegeben ist.
+
 Gestempelt wird auf volle Minuten. Arbeit über Mitternacht zählt zu dem Tag, an dem sie beginnt. Fehlt Pause, zieht KiraPortal sie ab (über 6 Stunden 30 Minuten, über 9 Stunden 45 Minuten), das lässt sich ausschalten. Lücken zwischen zwei Einträgen am selben Tag zählen als Pause. Die Zeiten liegen in `.storage/kiraportal.arbeitszeit` und sind damit in jeder Sicherung von Home Assistant.
 
 ## Lichtvorhang
@@ -354,6 +356,10 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.41.0
+
+- **Arbeitszeit in Home Assistant:** neue Karte `custom:kiraportal-arbeitszeit` mit Stempeln, Zeiten, Stundenzettel und Einstellungen. Portal und Karte zeigen dieselben Zeiten
 
 ### 0.40.0
 

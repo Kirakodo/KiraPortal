@@ -93,7 +93,8 @@ _AENDERUNG = vol.Schema({
 
 @callback
 def anmelden(hass: HomeAssistant) -> None:
-    for befehl in (lesen, setzen, benutzer, abmelden, konto, zusammenfassen, live_seite, unterseite, bild, bild_lesen, ablaeufe, bestand, designer, designs):
+    for befehl in (lesen, setzen, benutzer, abmelden, konto, zusammenfassen, live_seite, unterseite, bild, bild_lesen,
+                   ablaeufe, arbeitszeit, bestand, designer, designs):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -431,6 +432,21 @@ async def bestand(hass: HomeAssistant, verbindung: websocket_api.ActiveConnectio
             verbindung.send_result(msg["id"], app if "fehler" in app else app | await p.bestand.antwort(msg["anfrage"], user))
         except GrocyFehler as err:
             verbindung.send_error(msg["id"], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/arbeitszeit", vol.Required("anfrage"): dict})
+@websocket_api.async_response
+async def arbeitszeit(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Die eigene Arbeitszeit im Dashboard. Jeder sieht nur seine Zeiten, auch Administratoren."""
+    if p := _portal(hass, verbindung, msg):
+        if not p.darf(verbindung.user, "arbeitszeit"):
+            verbindung.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Die Arbeitszeit ist für dich nicht freigegeben.")
+            return
+        ids, anfrage = p.meine_ids(verbindung.user), msg["anfrage"]
+        try:
+            verbindung.send_result(msg["id"], p.arbeitszeit.stand(ids) if anfrage.get("aktion") == "lesen" else await p.arbeitszeit.befehl(anfrage, ids))
         except ValueError as err:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
 
