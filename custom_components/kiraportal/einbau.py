@@ -27,7 +27,7 @@ from .senden import Sender
 from .server import Portal
 from .unterseiten import Unterseiten
 
-_KARTEN = ("symbol.js", "anordnung.js", "ablaeufe.js", "arbeitszeit.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js")
+_KARTEN = ("symbol.js", "anordnung.js", "ablaeufe.js", "arbeitszeit.js", "bestand-mehr.js", "bestand.js", "designer.js", "designs.js", "events.js")
 DATEIEN = {"panel.js": "panel.js", **{k: f"web/{k}" for k in (*_KARTEN, "zxing.js")}}  # unter /kiraportal_app/
 
 
@@ -96,7 +96,7 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
     _hinweis_weg(hass, version)
     entry.async_on_unload(hass.bus.async_listen(ir.EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED, hinweis))
 
-    # Karten für jedes Dashboard: custom:kiraportal-ablaeufe, -arbeitszeit, -bestand, -designer und -designs
+    # Karten für jedes Dashboard: custom:kiraportal-ablaeufe, -arbeitszeit, -bestand, -designer, -designs und -events
     for datei in _KARTEN:
         karte = f"/kiraportal_app/{datei}?v={version}"
         frontend.add_extra_js_url(hass, karte)

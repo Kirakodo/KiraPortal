@@ -88,7 +88,9 @@ Die Seite schaltet `light.lichtvorhang`, bei einer Gruppe immer alle Vorhänge z
 
 ### Events und Zeitplan
 
-Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst etwas Passendes zeigt: Designs, eigene Bilder, große Szenen, Abläufe und Farben, auch gemischt. Jedes Event lässt sich ein- und ausschalten. Unter **Einstellen** stehen Inhalte, Wechsel, Gruß, „Zeitplan ignorieren“ und bei eigenen Events Name und Tage. Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`.
+Gibt es `sensor.lichtvorhang_events`, zeigt das Portal unter **Events** die Festtage, an denen der Vorhang von selbst etwas Passendes zeigt: Designs, eigene Bilder, große Szenen, Abläufe und Farben, auch gemischt. In der Liste wird nichts geschaltet: Antippen öffnet ein Event. Dort lässt es sich ein- und ausschalten, und Name, Tag, Uhrzeit, Inhalte sowie Wechsel und Gruß werden einzeln geändert. Erst **Speichern** gilt. **Neues Event** führt in fünf Schritten zu einem eigenen Event, **Event löschen** fragt nach und lässt sich zurücknehmen. Gelöschte Festtage stehen am Ende der Liste und kommen mit allen Einstellungen wieder.
+
+Das Rechnen und Starten übernimmt Home Assistant. Der Sensor liefert im Attribut `liste` alle Events, gespeichert wird in `input_boolean.lichtvorhang_ev_<id>` und `input_text.lichtvorhang_ev_<id>`. Eigene Events ohne Tag sind freie Plätze, so viele neue lassen sich anlegen. Dieselbe Seite gibt es für Dashboards als Karte `custom:kiraportal-events`.
 
 Der **Zeitplan** `schedule.govee_vorhang_zeitplan` steht im selben Reiter. Dort lassen sich die Zeiten je Wochentag ändern und die Automation `automation.goovee_lichtvorhang` ein- und ausschalten.
 
@@ -359,6 +361,14 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.47.0
+
+- **Events neu aufgebaut:** Die Liste schaltet nichts mehr. Antippen öffnet ein Event, geändert wird immer nur ein Teil davon, und erst **Speichern** gilt. Verwerfen, Ausschalten eines laufenden Events und der Zeitplan-Schalter fragen nach
+- **Neues Event** führt in fünf Schritten durch Name mit Symbol, Tag, Uhrzeit, Inhalte und Gruß. Angelegt wird es erst am Ende
+- **Event löschen** mit Nachfrage und **Rückgängig**. Gelöschte Festtage lassen sich auch später wiederherstellen
+- Die Zurück-Taste am Handy geht einen Schritt zurück und verliert keine Eingaben mehr
+- Neue Karte `custom:kiraportal-events`: dieselbe Seite im Dashboard von Home Assistant
 
 ### 0.46.0
 

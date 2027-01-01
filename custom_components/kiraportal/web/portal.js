@@ -443,6 +443,7 @@
     plan.api = (befehl) => hol("events", befehl);
     events.api = plan.api;
     events.designs = (befehl) => hol("designs", befehl);
+    events.addEventListener("tief", (x) => { plan.style.display = x.detail ? "none" : ""; }); // im Event stört der Zeitplan darunter
     let planAb = 0;
     async function planen() { // Zeitplan und Events ändern sich selten
       if (Date.now() < planAb) return;
@@ -451,7 +452,7 @@
         const d = await hol("events", { aktion: "liste" });
         plan.daten = d.plan;
         events.daten = d;
-        festtage = !!d.events.length;
+        festtage = !!(d.events.length || d.geloescht.length || d.frei);
         zeiten = !!d.plan;
         ordnen();
       } catch { /* die nächste Runde holt es nach */ }
@@ -469,8 +470,8 @@
         ...(szenen.has("") ? [{ id: "szenen", titel: "Szenen ohne Vorschau", reiter: "designs", breit: true, e: szenen.get("").e }] : []),
         { id: "designer", titel: "Eigene Bilder malen", reiter: "eigene", breit: true, kopf: true, e: () => teil("designer") },
         { id: "ablaeufe", titel: "Abläufe", reiter: "ablaeufe", breit: true, kopf: true, e: () => teil("ablaeufe") },
-        ...(!zeiten ? [] : [{ id: "zeitplan", titel: "Zeitplan", reiter: "events", breit: true, e: plan }]),
-        ...(festtage ? [{ id: "events", titel: "Events", reiter: "events", breit: true, kopf: true, e: () => events }] : [])]);
+        ...(festtage ? [{ id: "events", titel: "Events", reiter: "events", breit: true, kopf: true, e: () => events }] : []),
+        ...(!zeiten ? [] : [{ id: "zeitplan", titel: "Zeitplan", reiter: "events", breit: true, e: plan }])]);
     }
     const offen = new Set(); // aufgeklappte Gruppen
     let gruppen = "", arbeit = false, danach = null;
