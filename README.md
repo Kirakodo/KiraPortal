@@ -359,6 +359,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.43.0
+
+- **16 eigene Bilder für Neujahr** unter Eigene Bilder, alle bewegt: zum Beispiel Sonnenaufgang mit Jahreszahl, Kalenderblatt, Schornsteinfeger, Hufeisen, Marienkäfer, Sektkorken, Wunderkerzen und Luftballons. Auch sie bekommen jedes Jahr die richtige Zahl
+
 ### 0.42.0
 
 - **Kernarbeitszeit:** Zeitraum und Tage, an denen man da sein muss. Fehlt etwas davon, steht es beim Stempeln und am Tag
