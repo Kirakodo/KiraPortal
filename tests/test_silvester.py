@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from custom_components.kiraportal import govee_ble, neujahr, silvester
+from custom_components.kiraportal import geburtstag, govee_ble, neujahr, silvester
 from custom_components.kiraportal.entwuerfe import ORDNER
 
 PNG = base64.b64encode(b"\x89PNG-bild").decode()
@@ -19,7 +19,8 @@ def test_bilder() -> None:
     bilder = silvester.bilder(2027)
     assert len(bilder) == 13
     neue = neujahr.bilder(2027)
-    assert len(neue) == 16 and not neue.keys() & bilder.keys()
+    neue |= geburtstag.bilder()
+    assert len(neue) == 16 + 15 and not neue.keys() & bilder.keys()
     for name, film in [*bilder.values(), *neue.values()]:
         assert 0 < len(name) <= 40
         assert len({px for _, px in film}) > 1, name  # bewegt sich

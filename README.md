@@ -359,6 +359,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.44.0
+
+- **15 eigene Bilder für Geburtstage** unter Eigene Bilder, alle bewegt: zum Beispiel Torte, Geschenk, Luftballons, Blumenstrauß und Krone, dazu sechs für den Hund, der Geburtstag hat
+
 ### 0.43.0
 
 - **16 eigene Bilder für Neujahr** unter Eigene Bilder, alle bewegt: zum Beispiel Sonnenaufgang mit Jahreszahl, Kalenderblatt, Schornsteinfeger, Hufeisen, Marienkäfer, Sektkorken, Wunderkerzen und Luftballons. Auch sie bekommen jedes Jahr die richtige Zahl

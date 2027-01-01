@@ -2,7 +2,7 @@
 (() => {
   if (customElements.get("kira-events")) return;
   const SEITE = 60, KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
-  const SYMBOL = { silvester: "🎆", neujahr: "🥂", geburtstag: "🎂", eigen1: "⭐", eigen2: "🌟", valentin: "❤️", karneval: "🎭", stpatrick: "🍀", ostern: "🥚", vatertag: "👔", muttertag: "💐", kindertag: "🧸", halloween: "🎃", nikolaus: "👢", weihnachten: "🎄", advent: "🕯️", fruehling: "🌷", sommer: "☀️", herbst: "🍂", winter: "❄️" };
+  const SYMBOL = { silvester: "🎆", neujahr: "🥂", geburtstag: "🎂", geb1: "🎂", geb2: "🎁", geb3: "🎈", geb4: "🐶", eigen1: "⭐", eigen2: "🌟", valentin: "❤️", karneval: "🎭", stpatrick: "🍀", ostern: "🥚", vatertag: "👔", muttertag: "💐", kindertag: "🧸", halloween: "🎃", nikolaus: "👢", weihnachten: "🎄", advent: "🕯️", fruehling: "🌷", sommer: "☀️", herbst: "🍂", winter: "❄️" };
   const el = (tag, w = {}, ...k) => {
     const e = document.createElement(tag);
     for (const [n, v] of Object.entries(w)) n.startsWith("on") ? e.addEventListener(n.slice(2), v) : n in e ? e[n] = v : e.setAttribute(n, v);
