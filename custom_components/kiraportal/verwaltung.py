@@ -446,7 +446,7 @@ async def arbeitszeit(hass: HomeAssistant, verbindung: websocket_api.ActiveConne
             return
         ids, anfrage = p.meine_ids(verbindung.user), msg["anfrage"]
         try:
-            verbindung.send_result(msg["id"], p.arbeitszeit.stand(ids) if anfrage.get("aktion") == "lesen" else await p.arbeitszeit.befehl(anfrage, ids))
+            verbindung.send_result(msg["id"], await p.arbeitszeit.stand(ids) if anfrage.get("aktion") == "lesen" else await p.arbeitszeit.befehl(anfrage, ids))
         except ValueError as err:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
 
