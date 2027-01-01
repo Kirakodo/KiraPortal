@@ -94,7 +94,7 @@ _AENDERUNG = vol.Schema({
 @callback
 def anmelden(hass: HomeAssistant) -> None:
     for befehl in (lesen, setzen, benutzer, abmelden, konto, zusammenfassen, live_seite, unterseite, bild, bild_lesen,
-                   ablaeufe, arbeitszeit, bestand, designer, designs):
+                   ablaeufe, arbeitszeit, bestand, designer, designs, events):
         websocket_api.async_register_command(hass, befehl)
 
 
@@ -482,5 +482,16 @@ async def designs(hass: HomeAssistant, verbindung: websocket_api.ActiveConnectio
     if p := _portal(hass, verbindung, msg):
         try:
             verbindung.send_result(msg["id"], await p.designs.befehl(msg["anfrage"]))
+        except ValueError as err:
+            verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kiraportal/events", vol.Required("anfrage"): dict})
+@websocket_api.async_response
+async def events(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Die Events am Lichtvorhang im Dashboard. Ihre Helfer stehen in Home Assistant ohnehin jedem offen."""
+    if p := _portal(hass, verbindung, msg):
+        try:
+            verbindung.send_result(msg["id"], await p.festtage.befehl(msg["anfrage"]))
         except ValueError as err:
             verbindung.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, str(err))
