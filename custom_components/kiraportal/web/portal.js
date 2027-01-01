@@ -244,7 +244,7 @@
     if (id === "vorhang") return !k.da ? "Nicht erreichbar" : !k.an ? "Aus" : k.szene || "An";
     if (id === "fernbedienung") return k.an?.length ? `An: ${k.an.join(", ")}` : "Alle Fernseher aus";
     if (id === "gesundheit") return k.alle == null ? "Ansehen" : k.offen ? `${k.offen} jetzt fällig` : k.spaeter ? `Heute noch ${k.spaeter}` : k.alle ? "Für heute alles erledigt" : "Heute nichts geplant";
-    if (id === "arbeitszeit") return (!k.an ? "Nicht eingestempelt" : k.pause ? "Pause" : "Eingestempelt") + (k.an && k.rest >= 60 ? ` · noch ${Math.floor(Math.ceil(k.rest / 60) / 60)}:${String(Math.ceil(k.rest / 60) % 60).padStart(2, "0")} Std.` : "");
+    if (id === "arbeitszeit") return (k.feiertag ? k.feiertag.frei ? "Feiertag, arbeitsfrei · " : "Feiertag, kein freier Tag · " : "") + (!k.an ? "Nicht eingestempelt" : k.pause ? "Pause" : "Eingestempelt") + (k.an && k.rest >= 60 ? ` · noch ${Math.floor(Math.ceil(k.rest / 60) / 60)}:${String(Math.ceil(k.rest / 60) % 60).padStart(2, "0")} Std.` : "");
     if (id === "grocy") return [k.bald ? `${k.bald} bald aufbrauchen` : "", k.einkauf ? `${k.einkauf} auf der Einkaufsliste` : ""].filter(Boolean).join(" · ") || "Vorräte und Einkauf";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";

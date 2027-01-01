@@ -30,6 +30,8 @@
     return /^[+-]?\d{1,4}([.,]\d{1,2})?$/.test(t) ? Math.round(Number(t.replace(",", ".")) * 60) : NaN;
   }
   const spanne = ([von, bis]) => `${von} bis ${bis} Uhr`;
+  /** „Neujahr: Feiertag, arbeitsfrei“ oder „Frauentag: Feiertag in Berlin, kein freier Tag“ */
+  const feiertag = (f) => `${f.name ? f.name + ": " : ""}Feiertag${f.land ? ` in ${LAENDER[f.land]}` : ""}, ${f.frei ? "arbeitsfrei" : "kein freier Tag"}`;
   /** Was an einem Tag gegen Kernzeit und erlaubte Arbeitszeit spricht. */
   const verstoesse = (t) => [t.kern_fehlt >= 60 && `${dauer(t.kern_fehlt)} Kernarbeitszeit gefehlt`, t.ausserhalb >= 60 && `${dauer(t.ausserhalb)} außerhalb der erlaubten Zeit${t.gekappt ? ", zählt nicht" : ""}`, t.zu_lang >= 60 && `${dauer(t.zu_lang)} über der Höchstzeit am Tag`].filter(Boolean);
   const ZEICHEN = { ein: "▶", pause: "❚❚", aus: "■" };
@@ -47,12 +49,15 @@ button, input, select { font: inherit; color: inherit; } button { cursor: pointe
 .stempel { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .stempel button { display: flex; align-items: center; flex-direction: column; justify-content: center; gap: 2px; min-height: 76px; padding: 6px; font-size: 1.05rem; font-weight: 600; white-space: nowrap; border: 1px solid var(--rand); border-radius: 14px; background: var(--tief); } .stempel .ein { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); } .stempel .pause { color: #0e1116; background: var(--gelb); border-color: var(--gelb); } .stempel .aus { border-color: var(--rot); } .stempel i { font-style: normal; font-size: .9rem; }
 .zahlen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .zahlen div { min-width: 0; padding: 8px 10px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .zahlen dt { font-size: .85rem; color: var(--leise); } .zahlen dd { font-weight: 600; font-variant-numeric: tabular-nums; } .plus { color: var(--tuerkis); } .minus { color: var(--gelb); }
 .hinweis { padding: 12px; color: #fde68a; border: 1px solid var(--gelb); border-radius: 12px; } .info { padding: 12px 14px; color: #ccfbf1; background: #0f2f2c; border: 1px solid #1d5f57; border-radius: 12px; }
-.woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .woche li { display: grid; gap: 4px; justify-items: center; padding: 8px 2px; font-variant-numeric: tabular-nums; border: 1px solid var(--rand); border-radius: 10px; } .woche small { font-size: .8rem; } .woche .heute { border-color: var(--tuerkis); } .woche .ruhig b { color: var(--leise); font-weight: 400; } @media (max-width: 480px) { .woche { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .woche li { display: grid; gap: 4px; justify-items: center; padding: 8px 2px; font-variant-numeric: tabular-nums; border: 1px solid var(--rand); border-radius: 10px; } .woche small { font-size: .8rem; } .woche .feiertext { color: #c4b5fd; } .woche .heute { border-color: var(--tuerkis); } .woche .ruhig b { color: var(--leise); font-weight: 400; } @media (max-width: 480px) { .woche { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.feier { padding: 12px 14px; font-weight: 600; font-size: 1rem; border: 1px solid #a78bfa; border-radius: 12px; color: #ddd6fe; background: #241f3d; } .feier.frei { color: #0e1116; background: #c4b5fd; }
+.gehen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .gehen > div { min-width: 0; padding: 10px 12px; background: var(--tief); border: 1px solid var(--tuerkis); border-radius: 12px; } .gehen > .muss { border-color: var(--gelb); } .gehen > :only-child { grid-column: 1 / -1; } .gehen dt { font-size: .85rem; color: var(--leise); } .gehen dd b { display: block; font-size: 1.3rem; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; } .gehen small { display: block; font-size: .8rem; }
+.kalender { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; } .kalender > span { text-align: center; font-size: .8rem; color: var(--leise); } .kalender button { display: grid; align-content: center; justify-items: center; min-height: 48px; min-width: 0; padding: 2px 0; line-height: 1.25; font-variant-numeric: tabular-nums; background: var(--tief); border: 1px solid var(--rand); border-radius: 9px; } .kalender button small { min-height: 1.2em; font-size: .72rem; } .kalender .ruhe { color: var(--leise); background: none; } .kalender .heute { border: 2px solid var(--tuerkis); } .kalender .feiertag { border-color: #a78bfa; background: #241f3d; } .kalender .feiertag.heute { border-color: var(--tuerkis); } .kalender .feiertag.frei, .kalender .feiertag.frei small { color: #0e1116; background: #c4b5fd; } .kalender .weg, .kalender .weg small { color: #ccfbf1; background: #1d5f57; }
 .tagzeile { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; min-height: 56px; padding: 8px 4px; text-align: left; background: none; border: 0; border-top: 1px solid var(--rand); } .tagzeile:hover { background: #1a2331; } .tagzeile b, .tagzeile small { display: block; overflow-wrap: anywhere; } .tagzeile > :last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .tagzeile.ruhig { min-height: 44px; } .tagzeile.ruhig b { font-weight: 400; color: var(--leise); } .tagzeile .offen { color: var(--tuerkis); }
 .eintrag { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rand); } .eintrag > div { min-width: 0; } .eintrag b, .eintrag small { display: block; overflow-wrap: anywhere; }
 .wahl { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; } .wahl button { flex: 1; min-height: 44px; padding: 0 8px; white-space: nowrap; color: var(--leise); background: none; border: 0; border-radius: 9px; } .wahl button[aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); }
 .tage { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .tage button { min-height: 44px; padding: 0; color: var(--leise); background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .tage [aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); border-color: var(--tuerkis); }
-form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-content: start; min-width: 0; color: var(--leise); font-size: .88rem; } .paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .drei { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-content: start; min-width: 0; color: var(--leise); font-size: .88rem; } .paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; } .drei { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
 input, select { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; color: #e6edf6; font-size: 1rem; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .paar input, .pausen input { padding: 10px 8px; } .stufe .paar input { font-size: .95rem; } .pausen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; align-items: end; } .pausen .knopf { min-height: 46px; padding: 0; }
 .jetag { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .jetag label { grid-template-columns: minmax(0, 1fr) 110px; align-items: center; color: #e6edf6; font-size: 1rem; }
 .stufe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; background: #0e1116; border: 1px solid var(--rand); border-radius: 12px; } .stufe.jetzt { border-color: var(--tuerkis); }
@@ -198,20 +203,34 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const l = d.laeuft, h = d.heute, st = h.stufe;
       const knopf = (art, text, aktion, meldung) => el("button", { type: "button", className: art, onclick: () => this._tun({ aktion }, meldung) }, el("i", { "aria-hidden": "true", textContent: ZEICHEN[art] }), text);
       const status = el("span", { className: "status" + (l ? l.pause ? " pause" : " an" : ""), textContent: l ? l.pause ? `Pause seit ${uhr(l.pause)} Uhr` : `Eingestempelt seit ${uhr(l.von)} Uhr` : "Nicht eingestempelt" });
-      this._live = { rest: el("b"), dazu: el("span"), balken: el("i"), ist: el("dd"), pause: el("dd"), ende: el("p") };
+      this._live = { rest: el("b"), dazu: el("span"), balken: el("i"), ist: el("dd"), pause: el("dd"), kann: el("b"), muss: el("b") };
       const z = this._live;
       const dann = st && this._d.einst.stufen.liste[st.nr];
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, status, h.tag !== iso(new Date()) ? el("small", { textContent: `Begonnen am ${datum(h.tag)}` }) : null),
+        h.feiertag ? el("p", { className: "feier" + (h.feiertag.frei ? " frei" : ""), textContent: feiertag(h.feiertag) }) : null,
         el("div", { className: "rest" }, z.rest, z.dazu), h.soll ? el("div", { className: "balken" }, z.balken) : null,
         el("div", { className: "stempel" }, ...(!l ? [knopf("ein", "Einstempeln", "kommen", "Eingestempelt")] : [l.pause ? knopf("ein", "Pause beenden", "weiter", "Weiter geht’s") : knopf("pause", "Pause machen", "pause", "Pause läuft"), knopf("aus", "Ausstempeln", "gehen", "Ausgestempelt")])),
         ...d.hinweise.map((t) => el("p", { className: "hinweis", textContent: "⚠ " + t })),
         el("dl", { className: "zahlen" }, el("div", {}, el("dt", { textContent: "Gearbeitet" }), z.ist), el("div", {}, el("dt", { textContent: "Pause" }), z.pause), el("div", {}, el("dt", { textContent: "Soll" }), el("dd", { textContent: dauer(h.soll) }))),
-        z.ende,
+        ...this._feierabend(d.feierabend),
         h.kern || h.erlaubt ? el("p", { textContent: [h.kern && `Kernarbeitszeit ${spanne(h.kern)}`, h.erlaubt && `Erlaubt ${spanne(h.erlaubt)}`].filter(Boolean).join(" · ") }) : null,
         h.abzug >= 60 ? el("p", { textContent: `${dauer(h.abzug)} Pflichtpause ist schon abgezogen, weil die eingetragene Pause zu kurz ist.` }) : null,
-        st ? el("p", { className: "info", textContent: `Wiedereingliederung, Stufe ${st.nr} von ${st.von_allen}: ${hm(st.min)} Std. am Tag bis ${datum(st.bis)}.${dann ? ` Danach ${hm(dann.min)} Std.` : ""}` }) : null,
+        st ? el("p", { className: "info", textContent: `Wiedereingliederung, Stufe ${st.nr} von ${st.von_allen}: ${hm(st.min)} Std. am Tag${st.woche ? `, höchstens ${hm(st.woche)} in der Woche` : ""} bis ${datum(st.bis)}.${st.woche ? ` Diese Woche noch ${auf(Math.max(0, st.woche * 60 - st.woche_ist))}.` : ""}${dann ? ` Danach ${hm(dann.min)} Std.` : ""}` }) : null,
         l || d.rueck ? el("div", { className: "reihe" }, d.rueck ? this._knopf("Letzten Stempel zurücknehmen", () => this._tun({ aktion: "rueckgaengig" }, "Zurückgenommen")) : null,
           l ? this._knopf("Zeit berichtigen", () => this._eintrag(h.tag, h.zeiten.find((x) => x.id === l.id))) : null) : null);
+    }
+    /** Wann man gehen kann und gehen muss. Die Uhrzeiten setzt _ticken() ein. */
+    _feierabend(f) {
+      const z = this._live;
+      if (!f || !f.kann && !f.muss) return [];
+      const mit = (x) => x.grund + (x.fehlt >= 60 ? `, mit ${auf(x.fehlt)} Pause, die noch fehlt` : "");
+      const feld = (art, name, x, ziel) => el("div", { className: art }, el("dt", { textContent: name }), el("dd", {}, ziel, el("small", { textContent: mit(x) })));
+      // Reicht die Zeit nicht für das Soll oder ist beides gleich, zählt nur, wann Schluss sein muss
+      const zugleich = f.kann && f.muss && f.kann.zeit >= f.muss.zeit - 59;
+      return [f.da ? null : el("p", { textContent: "Wenn du jetzt einstempelst:" }),
+        el("dl", { className: "gehen" }, f.kann && !zugleich ? feld("kann", "Feierabend frühestens", f.kann, z.kann) : null, f.muss ? feld("muss", zugleich ? "Feierabend" : "Feierabend spätestens", f.muss, z.muss) : null),
+        zugleich && f.kann.zeit > f.muss.zeit + 59 ? el("p", { textContent: "Dein Soll für heute schaffst du bis dahin nicht." }) : null,
+        f.pause_bis ? el("p", { textContent: `Pause spätestens um ${uhr(Math.floor(f.pause_bis / 60) * 60)} Uhr, nach 6 Stunden Arbeit am Stück.` }) : null].filter(Boolean);
     }
     /** Zwischen zwei Abfragen zählt die Uhr hier weiter. */
     _ticken() {
@@ -223,15 +242,18 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       z.balken.style.width = Math.min(100, h.soll ? ist / h.soll * 100 : 0) + "%";
       z.ist.textContent = dauer(ist);
       z.pause.textContent = dauer(h.pause + (l?.pause ? s : 0));
-      const ende = h.ende && h.ende + (l?.pause && !h.pause_fehlt ? s : 0);
-      z.ende.hidden = !ende || !rest;
-      z.ende.textContent = ende ? `Feierabend um ${uhr(Math.ceil(ende / 60) * 60)} Uhr${h.pause_fehlt >= 60 ? `, mit ${auf(h.pause_fehlt)} Pause, die noch fehlt` : ""}` : "";
+      for (const n of ["kann", "muss"]) {
+        const x = d.feierabend?.[n];
+        if (!x) continue;
+        const um = x.zeit + (!x.fest && (!l || l.pause && !x.fehlt) ? s : 0);
+        z[n].textContent = x.erreicht || um <= d.jetzt + s ? n === "kann" ? "Ab jetzt" : "Jetzt" : (n === "kann" ? uhr(Math.ceil(um / 60) * 60) : uhr(Math.floor(um / 60) * 60)) + " Uhr";
+      }
     }
     _woche(w, heute) {
       return el("section", { className: "karte" }, el("h2", { textContent: "Diese Woche" }),
         el("dl", { className: "zahlen" }, ...[["Rest", auf(w.rest)], ["Gearbeitet", dauer(w.ist)], ["Soll", dauer(w.soll)]].map(([n, t]) => el("div", {}, el("dt", { textContent: n }), el("dd", { textContent: t })))),
-        el("ul", { className: "woche" }, ...w.tage.map((t, i) => el("li", { className: (t.tag === heute ? "heute " : "") + (t.ist ? "" : "ruhig"), title: `${langTag(t.tag)}${t.name ? ", " + t.name : ""}: ${dauer(t.ist)} von ${dauer(t.soll)}` },
-          el("small", { textContent: WOCHE[i] }), el("b", { textContent: t.ist ? dauer(t.ist) : "–" }), el("small", { textContent: t.art ? { urlaub: "Urlaub", krank: "Krank", feiertag: "Feiertag", ausgleich: "Frei" }[t.art] : t.soll ? dauer(t.soll) : "frei" })))),
+        el("ul", { className: "woche" }, ...w.tage.map((t, i) => el("li", { className: (t.tag === heute ? "heute " : "") + (t.ist ? "" : "ruhig"), title: `${langTag(t.tag)}${t.feiertag ? ", " + feiertag(t.feiertag) : t.name ? ", " + t.name : ""}: ${dauer(t.ist)} von ${dauer(t.soll)}` },
+          el("small", { textContent: WOCHE[i] }), el("b", { textContent: t.ist ? dauer(t.ist) : "–" }), el("small", { textContent: t.art ? { urlaub: "Urlaub", krank: "Krank", feiertag: "Feiertag", ausgleich: "Frei" }[t.art] : t.soll ? dauer(t.soll) : "frei" }), t.feiertag ? el("small", { className: "feiertext", textContent: t.art === "feiertag" ? "frei" : "Feiertag" }) : null))),
         el("small", { textContent: "Oben gearbeitet, darunter dein Soll." }));
     }
     _konto(k) {
@@ -301,21 +323,34 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const zeilen = m.tage.filter((t) => t.tag <= heute || t.art || t.zeiten.length).reverse();
       const zeile = (t) => {
         const offen = t.zeiten.some((z) => z.bis == null), wann = t.zeiten.map((z) => `${uhr(z.von)}–${z.bis ? uhr(z.bis) : "jetzt"}`).join(", "), notiz = t.zeiten.map((z) => z.notiz).filter(Boolean).join(", ");
-        const was = [t.name, t.pause >= 60 ? `Pause ${dauer(t.pause)}` : "", t.stufe && (t.soll || t.ist) ? `Stufe ${t.stufe.nr}` : "", notiz].filter(Boolean).join(" · ");
+        const was = [t.feiertag ? feiertag(wann || t.art !== "feiertag" ? t.feiertag : { ...t.feiertag, name: "" }) : "", t.art !== "feiertag" ? t.name : "", t.pause >= 60 ? `Pause ${dauer(t.pause)}` : "", t.stufe && (t.soll || t.ist) ? `Stufe ${t.stufe.nr}` : "", notiz].filter(Boolean).join(" · ");
         return el("button", { type: "button", className: "tagzeile" + (t.zeiten.length || t.art ? "" : " ruhig"), "aria-label": `${langTag(t.tag)} öffnen`, onclick: () => this._tag(t.tag) },
           el("span", {}, el("b", { textContent: mittag(t.tag).getDate() + "." }), el("small", { textContent: WOCHE[(mittag(t.tag).getDay() + 6) % 7] })),
-          el("span", {}, el("b", { textContent: wann || t.name || (t.soll ? "Nichts eingetragen" : "Frei") }), wann && was || !wann && was !== t.name ? el("small", { textContent: was }) : null, ...verstoesse(t).map((x) => el("small", { className: "minus", textContent: "⚠ " + x }))),
+          el("span", {}, el("b", { textContent: wann || t.name || (t.soll ? "Nichts eingetragen" : "Frei") }), wann && was || !wann && was && was !== t.name ? el("small", { textContent: was }) : null, ...verstoesse(t).map((x) => el("small", { className: "minus", textContent: "⚠ " + x }))),
           el("span", {}, t.zeiten.length ? el("b", { className: offen ? "offen" : "", textContent: dauer(t.ist) }) : null, t.diff && (t.zeiten.length || t.soll) ? el("small", { className: klasse(t.diff), textContent: mitZeichen(t.diff) }) : null));
       };
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: monatName(m.monat) }), this._blaettern(m)),
         el("dl", { className: "zahlen" }, ...[["Gearbeitet", dauer(m.ist), ""], ["Soll", dauer(m.soll), ""], [m.monat < heute.slice(0, 7) ? "Differenz" : "Bis gestern", mitZeichen(m.diff) || "0:00", klasse(m.diff)]].map(([n, t, k]) => el("div", {}, el("dt", { textContent: n }), el("dd", { className: k, textContent: t })))),
         el("div", { className: "reihe" }, this._knopf("+ Zeit nachtragen", () => this._eintrag(m.monat === heute.slice(0, 7) ? heute : m.monat + "-01")), this._knopf("Urlaub, krank …", () => this._frei(heute))),
+        this._kalender(m, heute),
         zeilen.length ? el("div", {}, ...zeilen.map(zeile)) : el("p", { textContent: "In diesem Monat steht noch nichts." }));
+    }
+    _kalender(m, heute) {
+      const tage = m.tage.map((t) => {
+        const f = t.feiertag, kurz = t.zeiten.length ? dauer(t.ist) : f ? "Feiert." : { urlaub: "Urlaub", krank: "Krank", ausgleich: "Frei" }[t.art] || "";
+        return el("button", { type: "button", className: [t.tag === heute && "heute", f && "feiertag", f?.frei && "frei", !f && t.art && "weg", !t.soll && !t.art && !f && !t.zeiten.length && "ruhe"].filter(Boolean).join(" "),
+          "aria-label": `${langTag(t.tag)}: ${[f && feiertag(f), !f && t.name, t.zeiten.length && `gearbeitet ${dauer(t.ist)}`].filter(Boolean).join(", ") || (t.soll ? "nichts eingetragen" : "frei")}`, onclick: () => this._tag(t.tag) }, el("b", { textContent: mittag(t.tag).getDate() }), el("small", { textContent: kurz }));
+      });
+      tage[0].style.gridColumnStart = (mittag(m.tage[0].tag).getDay() + 6) % 7 + 1;
+      const feiertage = m.tage.filter((t) => t.feiertag);
+      return [el("div", { className: "kalender" }, ...WOCHE.map((t) => el("span", { textContent: t })), ...tage),
+        feiertage.length ? el("ul", { className: "stapel" }, ...feiertage.map((t) => el("li", {}, el("b", { textContent: `${mittag(t.tag).getDate()}. ` }), feiertag(t.feiertag)))) : null];
     }
     _tag(tag) {
       const t = this._d.monat.tage.find((x) => x.tag === tag), eigene = t.art;
       const f = this._fenster(langTag(tag), [
-        el("p", { textContent: [t.name, `Gearbeitet ${dauer(t.ist)}`, `Soll ${dauer(t.soll)}`, t.abzug >= 60 ? `${dauer(t.abzug)} Pflichtpause abgezogen` : ""].filter(Boolean).join(" · ") }),
+        t.feiertag ? el("p", { className: "feier" + (t.feiertag.frei ? " frei" : ""), textContent: feiertag(t.feiertag) }) : null,
+        el("p", { textContent: [t.art !== "feiertag" ? t.name : "", `Gearbeitet ${dauer(t.ist)}`, `Soll ${dauer(t.soll)}`, t.abzug >= 60 ? `${dauer(t.abzug)} Pflichtpause abgezogen` : ""].filter(Boolean).join(" · ") }),
         ...verstoesse(t).map((x) => el("p", { className: "minus", textContent: "⚠ " + x })),
         t.zeiten.length ? el("div", {}, ...t.zeiten.map((z) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: `${uhr(z.von)} bis ${z.bis ? uhr(z.bis) : "jetzt"}` }),
           el("small", { textContent: [...z.pausen.map(([a, b]) => `Pause ${uhr(a)}–${b ? uhr(b) : "jetzt"}`), z.notiz].filter(Boolean).join(" · ") || "Ohne Pause" })), this._knopf("Ändern", () => { f.zu(); this._eintrag(tag, z); })))) : null,
@@ -401,11 +436,12 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         const eingabe = (k, w) => el("input", { ...w, oninput: (e) => { x[k] = e.target.value; } });
         return el("div", { className: "stufe" + (an && x.von <= heute && heute <= x.bis ? " jetzt" : "") }, el("div", { className: "kopf" }, el("h3", { textContent: `Stufe ${i + 1}${an && x.von <= heute && heute <= x.bis ? " (läuft)" : ""}` }), this._knopf("✕", () => { liste.splice(i, 1); offen(); malen(); }, "", { "aria-label": `Stufe ${i + 1} entfernen` })),
           el("div", { className: "paar" }, el("label", {}, "Von", eingabe("von", { type: "date", value: x.von })), el("label", {}, "Bis", eingabe("bis", { type: "date", value: x.bis }))),
-          el("label", {}, "Stunden am Tag", eingabe("text", { value: x.text ??= hm(x.min), autocomplete: "off" })), this._wochentage(x.tage, (t) => { x.tage = t; offen(); }));
+          el("div", { className: "paar" }, el("label", {}, "Stunden am Tag", eingabe("text", { value: x.text ??= hm(x.min), autocomplete: "off" })),
+            el("label", {}, "Höchstens je Woche", eingabe("wtext", { value: x.wtext ??= x.woche ? hm(x.woche) : "", placeholder: "Keine Grenze", autocomplete: "off" }))), this._wochentage(x.tage, (t) => { x.tage = t; offen(); }));
       }), liste.length ? "" : el("p", { textContent: "Noch keine Stufe. Trag sie so ein, wie sie im Plan von deinem Arzt stehen." }));
       const dazu = () => {
         const v = liste.at(-1), von = v?.bis ? plus(v.bis, 1) : heute, vorher = v ? minuten(v.text) || 0 : 0;
-        liste.push({ von, bis: plus(von, 13), text: hm(Math.min(vorher + 120, 1440)), tage: v ? [...v.tage] : [0, 1, 2, 3, 4] });
+        liste.push({ von, bis: plus(von, 13), woche: 0, text: hm(Math.min(vorher + 120, 1440)), tage: v ? [...v.tage] : [0, 1, 2, 3, 4] });
         offen();
         malen();
       };
@@ -418,9 +454,11 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
           x.min = minuten(x.text);
           if (!x.von || !x.bis) return `Stufe ${i + 1}: Bitte Anfang und Ende wählen.`;
           if (!(x.min >= 0 && x.min <= 1440)) return `Stufe ${i + 1}: Bitte die Stunden eintragen, zum Beispiel 4 oder 4:30.`;
+          x.woche = minuten(x.wtext.trim() || "0");
+          if (!(x.woche >= 0 && x.woche <= 10080)) return `Stufe ${i + 1}: Bitte die Höchststunden in der Woche eintragen, zum Beispiel 10, oder leer lassen.`;
           if (!x.tage.length) return `Stufe ${i + 1}: Bitte mindestens einen Tag wählen.`;
         }
-        return { aktion: "stufen", stufen: { an, liste: liste.map(({ von, bis, min, tage }) => ({ von, bis, min, tage })) } };
+        return { aktion: "stufen", stufen: { an, liste: liste.map(({ von, bis, min, woche, tage }) => ({ von, bis, min, woche, tage })) } };
       });
     }
     _grenzen(g) {
@@ -455,15 +493,18 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
     _rechnen(r) {
       let pflicht = r.pflichtpause;
       const land = el("select", {}, ...Object.entries(LAENDER).map(([k, t]) => el("option", { value: k, textContent: t, selected: k === r.land })));
+      const land2 = el("select", {}, ...Object.entries(LAENDER).filter(([k]) => k !== "keine").map(([k, t]) => el("option", { value: k, textContent: k ? t : "Keins", selected: k === (r.land2 || "") })));
       const ab = el("input", { type: "date", value: r.konto_ab }), start = el("input", { value: (r.konto_start < 0 ? "-" : "") + hm(Math.abs(r.konto_start)), autocomplete: "off" });
       return this._formular("rechnen", "Pausen, Feiertage, Überstunden", [
         this._schalter("Pflichtpause abziehen", pflicht, (x) => { pflicht = x; this._offen("rechnen"); }),
         el("small", { textContent: "Fehlt Pause, werden über 6 Stunden 30 Minuten und über 9 Stunden 45 Minuten abgezogen." }),
-        el("label", {}, "Feiertage", land), el("div", { className: "drei" }, el("label", {}, "Überstunden zählen ab", ab), el("label", {}, "Überstunden an diesem Tag", start)),
+        el("h3", { textContent: "Feiertage" }), el("div", { className: "drei" }, el("label", {}, "Bundesland der Arbeit", land), el("label", {}, "Zweites Bundesland, zum Beispiel Wohnort", land2)),
+        el("small", { textContent: "Arbeitsfrei sind die Feiertage im Bundesland der Arbeit. Die aus dem zweiten werden angezeigt, an ihnen musst du trotzdem arbeiten." }),
+        el("h3", { textContent: "Überstunden" }), el("div", { className: "drei" }, el("label", {}, "Überstunden zählen ab", ab), el("label", {}, "Überstunden an diesem Tag", start)),
         el("small", { textContent: "Ohne Datum wird ab deinem ersten Stempel gezählt. Minusstunden mit einem Minus davor, zum Beispiel -3:30." }),
       ], () => {
         const m = minuten(start.value || "0");
-        return Number.isNaN(m) ? "Bitte die Überstunden zum Beispiel als 12:30 oder -3 eintragen." : { aktion: "rechnen", rechnen: { pflichtpause: pflicht, land: land.value, konto_ab: ab.value, konto_start: m } };
+        return Number.isNaN(m) ? "Bitte die Überstunden zum Beispiel als 12:30 oder -3 eintragen." : { aktion: "rechnen", rechnen: { pflichtpause: pflicht, land: land.value, land2: land2.value, konto_ab: ab.value, konto_start: m } };
       });
     }
   }
