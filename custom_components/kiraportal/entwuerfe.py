@@ -100,7 +100,7 @@ class Entwuerfe:
         return True
 
     async def mitliefern(self, jahr: int, bilder: dict[str, tuple[str, list[dict[str, Any]]]]) -> None:
-        """Fertige Bilder für Silvester und Neujahr zu den eigenen legen, jedes Jahr mit der neuen Jahreszahl."""
+        """Fertige Bilder für Silvester, Neujahr und Geburtstage zu den eigenen legen, jedes Jahr mit der neuen Jahreszahl."""
         async with self._sperre:
             try:
                 if await self.hass.async_add_executor_job(self._mitliefern, jahr, bilder):

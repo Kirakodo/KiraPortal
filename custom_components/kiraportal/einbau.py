@@ -15,7 +15,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import einkaufsliste as einkaufsliste, neujahr, silvester, verwaltung
+from . import einkaufsliste as einkaufsliste, geburtstag, neujahr, silvester, verwaltung
 from .abgleich import SPEICHER as EINKAUF
 from .ablaeufe import SPEICHER as ABLAEUFE
 from .const import DOMAIN, KiraPortalEntry
@@ -113,7 +113,7 @@ async def einrichten(hass: HomeAssistant, entry: KiraPortalEntry, daten: dict[st
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stopp))
     if hass.states.get(FESTTAGE) or hass.services.has_service("script", ENTWURF):
         neu = silvester.jahr(dt_util.now().date())
-        bilder = await hass.async_add_executor_job(lambda: silvester.bilder(neu) | neujahr.bilder(neu))
+        bilder = await hass.async_add_executor_job(lambda: silvester.bilder(neu) | neujahr.bilder(neu) | geburtstag.bilder())
         await portal.entwuerfe.mitliefern(neu, {i: (name, silvester.als_bilder(film)) for i, (name, film) in bilder.items()})
     await portal.ablaeufe.starten(portal.vorhang.grosse_szenen)
     await portal.starten()
