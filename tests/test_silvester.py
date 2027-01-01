@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from custom_components.kiraportal import govee_ble, silvester
+from custom_components.kiraportal import govee_ble, neujahr, silvester
 from custom_components.kiraportal.entwuerfe import ORDNER
 
 PNG = base64.b64encode(b"\x89PNG-bild").decode()
@@ -18,7 +18,9 @@ def test_bilder() -> None:
     assert [silvester.jahr(date(*t)) for t in ((2026, 12, 31), (2027, 1, 1), (2027, 12, 1))] == [2027, 2027, 2028]
     bilder = silvester.bilder(2027)
     assert len(bilder) == 13
-    for name, film in bilder.values():
+    neue = neujahr.bilder(2027)
+    assert len(neue) == 16 and not neue.keys() & bilder.keys()
+    for name, film in [*bilder.values(), *neue.values()]:
         assert 0 < len(name) <= 40
         assert len({px for _, px in film}) > 1, name  # bewegt sich
         assert govee_ble.pakete({"bilder": silvester.als_bilder(film)}, 0)
@@ -45,6 +47,22 @@ async def test_mitliefern(portal, tmp_path) -> None:
     assert c not in await legen(2027)  # Gelöschtes bleibt in diesem Jahr weg
     liste = await legen(2028)
     assert (liste[a], liste[b], c in liste) == ("2028 mit Feuerwerk", "Meins", True)
+
+
+async def test_mitliefern_neue(portal, tmp_path) -> None:
+    """Kommen mitten im Jahr Bilder dazu, erscheinen nur sie. Gelöschtes kommt nicht zurück."""
+    e = portal.entwuerfe
+    e._ordner = tmp_path / ORDNER
+    alt = {i: (name, silvester.als_bilder(film)) for i, (name, film) in silvester.bilder(2027).items()}
+    neu = {i: (name, silvester.als_bilder(film)) for i, (name, film) in neujahr.bilder(2027).items()}
+    await e.mitliefern(2027, alt)
+    await e.befehl({"aktion": "loeschen", "id": "51fe57e20001"}, "ich", "Ich", True)
+    (e._ordner / "silvester.txt").write_text("2027", "utf-8")  # so stand es bis 0.42.0 da
+    await e.mitliefern(2027, alt | neu)
+    assert {x["id"] for x in await e.namen()} == (alt | neu).keys() - {"51fe57e20001"}
+    await e.befehl({"aktion": "loeschen", "id": "51fe57e20014"}, "ich", "Ich", True)
+    await e.mitliefern(2027, alt | neu)
+    assert {x["id"] for x in await e.namen()} == (alt | neu).keys() - {"51fe57e20001", "51fe57e20014"}
 
 
 @pytest.fixture

@@ -27,6 +27,7 @@ SKRIPT = "lichtvorhang_entwurf"  # bekommt nur die Nummer des Entwurfs
 BREIT, HOCH = 40, 26
 BILDER, MS_KURZ, MS_LANG = MAX_BILDER, 100, 5000
 _HOECHSTENS = 200
+_ERSTE = [f"51fe57e200{n:02}" for n in range(1, 14)]  # bis 0.42.0 stand nur das Jahr in der Marke, geliefert waren diese
 _ID = re.compile(r"[0-9a-f]{12}")
 
 
@@ -86,18 +87,20 @@ class Entwuerfe:
         shutil.rmtree(self._ordner, ignore_errors=True)
 
     def _mitliefern(self, jahr: int, bilder: dict[str, tuple[str, list[dict[str, Any]]]]) -> bool:
-        marke = self._ordner / "silvester.txt"  # nur einmal je Jahr, damit Gelöschtes weg bleibt
-        if marke.exists() and marke.read_text("utf-8") == str(jahr):
+        marke = self._ordner / "silvester.txt"  # Jahr und gelieferte Kennungen: jedes Bild nur einmal je Jahr, damit Gelöschtes weg bleibt
+        alt = marke.read_text("utf-8").split() if marke.exists() else []
+        gehabt = set(alt[1:] or _ERSTE) if alt[:1] == [str(jahr)] else set()
+        if gehabt >= bilder.keys():
             return False
         for i, (name, b) in bilder.items():
             datei = self._ordner / f"{i}.json"
-            if not datei.exists() or "jahr" in self._lesen(i):  # selbst geänderte bleiben
+            if i not in gehabt and (not datei.exists() or "jahr" in self._lesen(i)):  # selbst geänderte bleiben
                 self._ablegen({"id": i, "name": name, "von": "", "von_name": "KiraPortal", "zeit": 0, "jahr": jahr, "bilder": b})
-        marke.write_text(str(jahr), "utf-8")
+        marke.write_text(" ".join([str(jahr), *sorted(gehabt | bilder.keys())]), "utf-8")
         return True
 
     async def mitliefern(self, jahr: int, bilder: dict[str, tuple[str, list[dict[str, Any]]]]) -> None:
-        """Fertige Bilder für Silvester zu den eigenen legen, jedes Jahr mit der neuen Jahreszahl."""
+        """Fertige Bilder für Silvester und Neujahr zu den eigenen legen, jedes Jahr mit der neuen Jahreszahl."""
         async with self._sperre:
             try:
                 if await self.hass.async_add_executor_job(self._mitliefern, jahr, bilder):
