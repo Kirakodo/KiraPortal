@@ -50,7 +50,7 @@ async def test_stempeln(ruf, uhr, web, portal) -> None:
     uhr("2027-01-13 12:45:30")
     d = await ruf("weiter")
     assert (d["heute"]["pause"], d["heute"]["pause_fehlt"], d["heute"]["rest"]) == (45 * 60, 0, 4 * STD - 30)
-    assert (await web.ruf("start"))[1]["kurz"]["arbeitszeit"] == {"an": True, "pause": False, "ist": 4 * STD + 30, "rest": 4 * STD - 30}
+    assert (await web.ruf("start"))[1]["kurz"]["arbeitszeit"] == {"an": True, "pause": False, "ist": 4 * STD + 30, "rest": 4 * STD - 30, "feiertag": None}
     uhr("2027-01-13 17:00:00")
     d = await ruf("gehen")
     assert (d["laeuft"], d["heute"]["ist"], d["heute"]["rest"], d["rueck"]) == (None, 8 * STD + 900, 0, True)
@@ -300,3 +300,76 @@ async def test_erlaubte_zeit_ueber_mitternacht(ruf, uhr) -> None:
     d = await ruf("eintrag", datum="2027-01-13", von="21:30", bis="06:30", pausen=[["02:00", "02:30"]])
     t = next(x for x in d["monat"]["tage"] if x["tag"] == "2027-01-13")
     assert (t["ausserhalb"], t["ist"], t["kern_fehlt"]) == (STD, 7.5 * STD, 0)
+
+
+def _um(x) -> str | None:
+    return x and dt_util.as_local(dt_util.utc_from_timestamp(x["zeit"])).strftime("%H:%M")
+
+
+async def test_zwei_bundeslaender(ruf, uhr, web) -> None:
+    rechnen = {"pflichtpause": True, "land": "BE", "land2": "BY", "konto_ab": "", "konto_start": 0}
+
+    async def tag(t: str):
+        x = next(x for x in (await ruf("monat", monat=t[:7]))["monat"]["tage"] if x["tag"] == t)
+        return x["feiertag"], x["soll"], x["art"]
+
+    assert not isinstance(await ruf("rechnen", rechnen=rechnen), str)
+    # Frauentag nur in Berlin: arbeitsfrei. Heilige Drei Könige nur in Bayern: Feiertag, aber Arbeit
+    assert await tag("2027-03-08") == ({"name": "Frauentag", "land": "BE", "frei": True}, 0, "feiertag")
+    assert await tag("2027-01-06") == ({"name": "Heilige Drei Könige", "land": "BY", "frei": False}, 8 * STD, "")
+    assert (await tag("2027-01-01"))[0] == {"name": "Neujahr", "land": "", "frei": True}
+    assert (await tag("2027-01-04"))[0] is None
+    uhr("2027-01-06 08:00:00")
+    d = await ruf("kommen")
+    assert d["heute"]["feiertag"]["name"] == "Heilige Drei Könige" and not d["heute"]["feiertag"]["frei"]
+    assert next(t for t in d["woche"]["tage"] if t["tag"] == "2027-01-06")["feiertag"]["land"] == "BY"
+    assert (await web.ruf("start"))[1]["kurz"]["arbeitszeit"]["feiertag"]["land"] == "BY"
+    # Ältere Daten kennen das zweite Bundesland nicht
+    del rechnen["land2"]
+    await ruf("rechnen", rechnen=rechnen)
+    assert (await tag("2027-01-06"))[0] is None
+
+
+async def test_feierabend(ruf, uhr) -> None:
+    f = (await ruf("monat"))["feierabend"]
+    # 40 Sekunden nach acht, noch nicht da: 8 Stunden und die Pflichtpause. Spätestens nach 10 Stunden und 45 Minuten
+    assert (f["da"], _um(f["kann"]), f["kann"]["fehlt"], _um(f["muss"]), _um({"zeit": f["pause_bis"]})) == (False, "16:30", 1800, "18:45", "14:00")
+    await ruf("kommen")
+    uhr("2027-01-13 12:00:00")
+    await ruf("pause")
+    uhr("2027-01-13 13:00:00")
+    f = (await ruf("weiter"))["feierabend"]
+    assert (f["da"], _um(f["kann"]), f["kann"]["fehlt"], _um(f["muss"]), f["pause_bis"]) == (True, "17:00", 0, "19:00", None)
+    # Kernzeit hält länger, erlaubte Zeit endet früher
+    kern, rahmen = {"an": True, "von": "09:00", "bis": "17:30", "tage": [0, 1, 2, 3, 4]}, {"an": True, "von": "06:00", "bis": "18:00", "kappen": False}
+    f = (await ruf("grenzen", grenzen={"kern": kern, "rahmen": rahmen, "hoechst": 600}))["feierabend"]
+    assert (_um(f["kann"]), f["kann"]["fest"], _um(f["muss"]), f["muss"]["grund"]) == ("17:30", True, "18:00", "Dann endet die erlaubte Arbeitszeit")
+    uhr("2027-01-13 18:10:00")
+    f = (await ruf("monat"))["feierabend"]
+    assert f["kann"]["erreicht"] and f["muss"]["erreicht"]
+    await ruf("gehen")
+    assert (await ruf("monat"))["feierabend"] is None
+
+
+async def test_wiedereingliederung_mit_woche(ruf, uhr) -> None:
+    async def stufe(**x):
+        return await ruf("stufen", stufen={"an": True, "liste": [{"von": "2027-01-11", "bis": "2027-01-24", "min": 120, "tage": [0, 1, 2, 3, 4], **x}]})
+
+    def soll(d):
+        return [t["soll"] / STD for t in d["woche"]["tage"]]
+
+    assert soll(await stufe()) == [2, 2, 2, 2, 2, 0, 0]
+    assert soll(await stufe(woche=600)) == [2, 2, 2, 2, 2, 0, 0]
+    assert soll(await stufe(woche=300)) == [2, 2, 1, 0, 0, 0, 0]
+    assert isinstance(await stufe(woche=-1), str)
+    d = await stufe(woche=600, tage=[0, 1, 2, 3, 4, 5])
+    assert soll(d) == [2, 2, 2, 2, 2, 0, 0]
+    # Montag und Dienstag zusammen 9 Stunden: heute ist nach einer Stunde Schluss
+    await ruf("eintrag", datum="2027-01-11", von="08:00", bis="13:00", pausen=[])
+    await ruf("eintrag", datum="2027-01-12", von="08:00", bis="12:00", pausen=[])
+    f = (await ruf("kommen"))["feierabend"]
+    assert (_um(f["kann"]), _um(f["muss"])) == ("10:00", "09:00") and "in der Woche" in f["muss"]["grund"]
+    uhr("2027-01-13 09:30:00")
+    d = await ruf("monat")
+    assert d["heute"]["stufe"]["woche_ist"] == 10.5 * STD and any("in der Woche" in h for h in d["hinweise"])
+    assert d["feierabend"]["muss"]["erreicht"]

@@ -35,7 +35,7 @@ VORGABE: dict[str, Any] = {
     "arbeitgeber": {k: "" for k in ("firma", "abteilung", "strasse", "ort", "ansprechpartner", "email", "telefon")},
     "modelle": [{"ab": "", "modus": "woche", "woche": 2400, "tage": [0, 1, 2, 3, 4], "je_tag": [480] * 5 + [0, 0]}],
     "stufen": {"an": False, "liste": []},
-    "rechnen": {"pflichtpause": True, "land": "", "konto_ab": "", "konto_start": 0},
+    "rechnen": {"pflichtpause": True, "land": "", "land2": "", "konto_ab": "", "konto_start": 0},
     "grenzen": {
         "kern": {"an": False, "von": "09:00", "bis": "15:00", "tage": [0, 1, 2, 3, 4]},  # da muss man arbeiten
         "rahmen": {"an": False, "von": "06:00", "bis": "20:00", "kappen": False},  # nur da darf man arbeiten
@@ -93,6 +93,7 @@ _STUFEN = vol.Schema({
     "an": bool,
     "liste": vol.All([{
         vol.Required("von"): _datum, vol.Required("bis"): _datum, vol.Required("min"): _TAG_MIN, vol.Required("tage"): _TAGE,
+        vol.Optional("woche", default=0): vol.All(_ganz, vol.Range(min=0, max=10080)),  # höchstens in der Woche, 0: keine Grenze
     }], vol.Length(max=20)),
 }, **_ALLES)  # fmt: skip
 _ANGABEN = vol.Schema({
@@ -100,7 +101,8 @@ _ANGABEN = vol.Schema({
     "arbeitgeber": {vol.Required(k): _text(120) for k in VORGABE["arbeitgeber"]},
 }, **_ALLES)  # fmt: skip
 _RECHNEN = vol.Schema({
-    "pflichtpause": bool, "land": vol.In(_LAENDER), "konto_ab": vol.Any("", _datum), "konto_start": vol.All(_ganz, vol.Range(min=-600000, max=600000)),
+    "pflichtpause": bool, "land": vol.In(_LAENDER), vol.Optional("land2", default=""): vol.In([x for x in _LAENDER if x != "keine"]),
+    "konto_ab": vol.Any("", _datum), "konto_start": vol.All(_ganz, vol.Range(min=-600000, max=600000)),
 }, **_ALLES)  # fmt: skip
 
 _GRENZEN = vol.Schema({
@@ -186,7 +188,7 @@ class Rechner:
 
     def __init__(self, d: dict[str, Any], jetzt: float) -> None:
         self.d, self.jetzt, self.heute = d, jetzt, tag_von(jetzt)
-        self._frei: dict[int, dict[date, str]] = {}
+        self._frei: dict[tuple[int, str], dict[date, str]] = {}
         self.je_tag: dict[date, list[dict[str, Any]]] = {}
         for z in sorted(d["zeiten"], key=lambda z: z["von"]):
             self.je_tag.setdefault(tag_von(z["von"]), []).append(z)
@@ -201,7 +203,13 @@ class Rechner:
     def _normal(self, t: date) -> int:
         """Minuten, die an diesem Tag ohne Urlaub und Feiertag zu arbeiten wären."""
         if s := self.stufe(t):
-            return s["min"] if t.weekday() in s["tage"] else 0
+            if t.weekday() not in s["tage"]:
+                return 0
+            if not s.get("woche"):
+                return s["min"]
+            # Die Höchststunden der Woche füllen sich von vorn, für die letzten Tage bleibt der Rest
+            davor = sum(s["von"] <= (t - timedelta(t.weekday() - i)).isoformat() for i in s["tage"] if i < t.weekday())
+            return max(0, min(s["min"], s["woche"] - davor * s["min"]))
         m = [x for x in self.d["modelle"] if x["ab"] <= t.isoformat()][-1]
         if m["modus"] == "tag":
             return m["je_tag"][t.weekday()]
@@ -214,8 +222,24 @@ class Rechner:
     def frei(self, t: date) -> tuple[str, str]:
         if art := self.d["tage"].get(t.isoformat()):
             return art, ARTEN[art]
-        j = self._frei.setdefault(t.year, feiertage(t.year, self.d["rechnen"]["land"]))
-        return ("feiertag", j[t]) if t in j else ("", "")
+        name = self._feiertage(t, self.d["rechnen"]["land"]).get(t)
+        return ("feiertag", name) if name else ("", "")
+
+    def _feiertage(self, t: date, land: str) -> dict[date, str]:
+        if (k := (t.year, land)) not in self._frei:
+            self._frei[k] = feiertage(*k)
+        return self._frei[k]
+
+    def feiertag(self, t: date) -> dict[str, Any] | None:
+        """Ob Feiertag ist und ob er auch arbeitsfrei ist. Frei ist nur, was im Bundesland der Arbeit gilt."""
+        r, art = self.d["rechnen"], self.d["tage"].get(t.isoformat())
+        if name := self._feiertage(t, r["land"]).get(t):
+            return {"name": name, "land": r["land"] if name not in feiertage(t.year, "").values() else "", "frei": art != "ausgleich"}
+        if art == "feiertag":
+            return {"name": "", "land": "", "frei": True}
+        if (zwei := r.get("land2")) and (name := self._feiertage(t, zwei).get(t)):
+            return {"name": name, "land": zwei, "frei": False}
+        return None
 
     def soll(self, t: date) -> int:
         return 0 if self.frei(t)[0] in ("urlaub", "krank", "feiertag") else self._normal(t) * 60
@@ -282,7 +306,7 @@ class Rechner:
         zeiten = self.je_tag.get(t, [])
         vorbei = t < self.heute or (self.mit_heute and t == self.heute and bool(zeiten))
         zaehlt = self.konto_ab is not None and self.konto_ab <= t and vorbei and not any(z["bis"] is None for z in zeiten)
-        return {"tag": t.isoformat(), "art": art, "name": name, "soll": soll, "ist": int(ist), "roh": int(roh),
+        return {"tag": t.isoformat(), "feiertag": self.feiertag(t), "art": art, "name": name, "soll": soll, "ist": int(ist), "roh": int(roh),
                 "pause": int(pausen + luecken), "abzug": int(roh - ist),
                 "diff": int(ist - soll) if zaehlt else None, "stufe": self.stufe(t), "zeiten": zeiten,
                 "kern_fehlt": int(self._kern_fehlt(t)), "ausserhalb": int(ausserhalb), "gekappt": bool(kappt and ausserhalb >= 60),
@@ -307,17 +331,14 @@ class Rechner:
         ende = self.jetzt + h["soll"] - h["roh"] + fehlt if offen and rest else None
         erlaubt, g = self.erlaubt(bezug), self.d["grenzen"]
         drin = not erlaubt or any(a <= self.jetzt < b for a, b in erlaubt)
-        if ende and erlaubt and g["rahmen"]["kappen"]:
-            # Was außerhalb liegt, zählt nicht. Vor dem Anfang verschiebt sich der Feierabend, hinter dem Ende geht es heute nicht mehr
-            start = next((a for a, _ in erlaubt if a > self.jetzt), None) if not drin else self.jetzt
-            schluss = next((b for a, b in erlaubt if start is not None and a <= start < b), None)
-            ende = ende + start - self.jetzt if start is not None and tag_von(start) == bezug else None
-            if ende and schluss and ende > schluss:
-                ende = None
+        if ende:
+            ende = self._zaehlt_bis(bezug, ende - self.jetzt)
+        if (s := h["stufe"]) and s.get("woche"):
+            s["woche_ist"] = self._stufe_woche(bezug, s) + h["ist"]
         montag = bezug - timedelta(bezug.weekday())
         woche = self.spanne(montag, montag + timedelta(6))
         ws, wi = sum(t["soll"] for t in woche if t["art"] != "ausgleich"), sum(t["ist"] for t in woche)
-        kurz = ("tag", "art", "name", "soll", "ist")
+        kurz = ("tag", "feiertag", "art", "name", "soll", "ist")
         return {
             "jetzt": self.jetzt,
             "laeuft": {"id": offen["id"], "von": offen["von"], "pause": pause_seit, "zaehlt": drin or not g["rahmen"]["kappen"]} if offen else None,
@@ -325,10 +346,82 @@ class Rechner:
                       "kern": [g["kern"]["von"], g["kern"]["bis"]] if self.kern(bezug) else None,
                       "erlaubt": [g["rahmen"]["von"], g["rahmen"]["bis"]] if erlaubt else None},
             "woche": {"soll": ws, "ist": wi, "rest": max(0, ws - wi), "tage": [{k: t[k] for k in kurz} for t in woche]},
+            "feierabend": self._feierabend(bezug, h, offen, pause_seit),
             "konto": {"stand": self.konto(), "ab": self.konto_ab.isoformat() if self.konto_ab else ""},
             "hinweise": self._hinweise(h, offen, pause_seit) + self._grenzhinweise(bezug, h, offen, pause_seit),
             "rueck": bool((r := self.d["rueck"]) and self.jetzt - r["zeit"] < _RUECK),
         }
+
+    def _zaehlt_bis(self, t: date, s: float) -> float | None:
+        """Wann ab jetzt s Sekunden vorbei sind. Zählt Zeit außerhalb der erlaubten nicht, beginnt das erst mit ihr und muss bis zu ihrem Ende reichen."""
+        if not (self.d["grenzen"]["rahmen"]["kappen"] and (erlaubt := self.erlaubt(t))):
+            return self.jetzt + s
+        a, b = next(((a, b) for a, b in erlaubt if self.jetzt < b), (0, 0))
+        start = max(a, self.jetzt)
+        return start + s if b and tag_von(start) <= t + timedelta(a <= self.jetzt) and start + s <= b else None
+
+    def _stufe_woche(self, t: date, s: dict[str, Any]) -> float:
+        """Was in dieser Woche und Stufe an den anderen Tagen gearbeitet ist."""
+        woche = (t + timedelta(i - t.weekday()) for i in range(7))
+        return sum(self.tag(x)["ist"] for x in woche if x != t and s["von"] <= x.isoformat() <= s["bis"])
+
+    def _feierabend(self, t: date, h: dict[str, Any], offen: dict[str, Any] | None, pause_seit: float | None) -> dict[str, Any] | None:
+        """Wann man frühestens gehen kann und spätestens gehen muss. Wer noch nicht da ist, sieht es für den Fall, dass es jetzt losgeht.
+
+        fest: Die Uhrzeit steht, auch wenn gerade Pause ist. fehlt: Pflichtpause, die bis dahin noch zu machen ist und schon mitzählt.
+        """
+        if offen and self.jetzt - offen["von"] > _VERGESSEN:
+            return None
+        rest = h["soll"] - h["ist"]
+        if not offen and (h["soll"] <= 0 or rest < 60):
+            return None
+        pause = h["pause"] + (self.jetzt - h["zeiten"][-1]["bis"] if not offen and h["zeiten"] else 0)
+
+        def wann(ziel: float, grund: str) -> dict[str, Any] | None:
+            """Wann das Ziel an gezählter Arbeit erreicht ist."""
+            if h["ist"] >= ziel:
+                return {"zeit": self.jetzt, "fest": False, "fehlt": 0, "grund": grund, "erreicht": True}
+            fehlt = max(0, pflichtpause(ziel) - pause) if self.d["rechnen"]["pflichtpause"] else 0
+            z = self._zaehlt_bis(t, max(0, ziel - h["roh"]) + fehlt)
+            return {"zeit": z, "fest": False, "fehlt": fehlt, "grund": grund, "erreicht": False} if z else None
+
+        kann = wann(h["soll"], "Dann ist dein Soll geschafft") if h["soll"] else None
+        if (k := self.kern(t)) and kann and kann["zeit"] < k[1]:
+            kann = {"zeit": k[1], "fest": True, "fehlt": 0, "grund": "Dann endet die Kernarbeitszeit", "erreicht": False}
+
+        muss = []
+        if s := h["stufe"]:
+            muss.append(wann(s["min"] * 60, f"Wiedereingliederung: höchstens {dauer(s['min'] * 60)} Std. am Tag"))
+            if s.get("woche"):
+                uebrig = max(0, s["woche"] * 60 - self._stufe_woche(t, s))
+                muss.append(wann(uebrig, f"Wiedereingliederung: höchstens {dauer(s['woche'] * 60)} Std. in der Woche"))
+        if hoechst := self.d["grenzen"]["hoechst"] * 60:
+            muss.append(wann(hoechst, f"Höchstens {dauer(hoechst)} Std. am Tag"))
+        if erlaubt := self.erlaubt(t):
+            schluss = next((b for _, b in erlaubt if self.jetzt < b), 0)
+            drin = any(a <= self.jetzt < b for a, b in erlaubt)
+            # Nach dem letzten Ende heute beginnt erst morgen wieder erlaubte Zeit
+            vorbei = not drin and not any(self.jetzt < a and tag_von(a) == t for a, _ in erlaubt)
+            grund = "Außerhalb der erlaubten Arbeitszeit" if vorbei else "Dann endet die erlaubte Arbeitszeit"
+            muss.append({"zeit": self.jetzt if vorbei else schluss, "fest": True, "fehlt": 0, "grund": grund, "erreicht": vorbei})
+        erst = min((m for m in muss if m), key=lambda m: m["zeit"], default=None)
+
+        # Länger als sechs Stunden am Stück geht nicht ohne Pause von mindestens 15 Minuten
+        am_stueck, vorher = 0.0, None
+        for z in h["zeiten"]:
+            ab = z["von"]
+            if vorher is not None and ab - vorher >= 900:
+                am_stueck = 0
+            for a, b in z["pausen"]:
+                am_stueck += a - ab
+                ab = b or self.jetzt
+                if ab - a >= 900:
+                    am_stueck = 0
+            vorher = z["bis"] or self.jetzt
+            am_stueck += vorher - ab
+        bis = self.jetzt + max(0, 6 * STD - am_stueck)
+        ziel = max((x["zeit"] for x in (kann, erst) if x), default=0) if not (kann and erst) else min(kann["zeit"], erst["zeit"])
+        return {"da": bool(offen), "kann": kann, "muss": erst, "pause_bis": bis if not pause_seit and bis < ziel - 60 else None}
 
     def _hinweise(self, h: dict[str, Any], offen: dict[str, Any] | None, pause: float | None) -> list[str]:
         if offen and self.jetzt - offen["von"] > _VERGESSEN:
@@ -337,6 +430,9 @@ class Rechner:
         if (s := h["stufe"]) and h["ist"] > s["min"] * 60 + 59:
             mehr = dauer(h["ist"] - s["min"] * 60)
             out.append(f"Deine Stufe der Wiedereingliederung sieht {dauer(s['min'] * 60)} Stunden am Tag vor. Du bist {mehr} darüber.")
+        if s and s.get("woche") and s["woche_ist"] > s["woche"] * 60 + 59:
+            mehr = dauer(s["woche_ist"] - s["woche"] * 60)
+            out.append(f"Deine Stufe der Wiedereingliederung sieht höchstens {dauer(s['woche'] * 60)} Stunden in der Woche vor. Du bist {mehr} darüber.")
         if offen and not pause and h["roh"] >= 5.75 * STD and h["pause"] < 1800:
             out.append("Denk an deine Pause: Bei mehr als 6 Stunden Arbeit sind mindestens 30 Minuten vorgeschrieben.")
         return out
@@ -529,7 +625,8 @@ class Arbeitszeit:
 
     def kurz(self, ids: list[str]) -> dict[str, Any]:
         s = Rechner(self._von(ids)[1], dt_util.utcnow().timestamp()).stand()
-        return {"an": bool(s["laeuft"]), "pause": bool(s["laeuft"] and s["laeuft"]["pause"]), "ist": s["heute"]["ist"], "rest": s["heute"]["rest"]}
+        return {"an": bool(s["laeuft"]), "pause": bool(s["laeuft"] and s["laeuft"]["pause"]), "ist": s["heute"]["ist"], "rest": s["heute"]["rest"],
+                "feiertag": s["heute"]["feiertag"]}
 
     def datei(self, ids: list[str], von: Any, bis: Any, art: str, name: str) -> tuple[bytes, str]:
         try:

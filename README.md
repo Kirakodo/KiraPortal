@@ -71,9 +71,9 @@ Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer v
 
 Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für Verwalter. Die Seite hat drei Reiter:
 
-- **Stempeln:** Einstempeln, Pause machen, Pause beenden, Ausstempeln. Oben steht, wie viel heute noch fehlt und wann Feierabend ist, darunter die Woche und die Überstunden. Ein falscher Stempel lässt sich zehn Minuten lang zurücknehmen.
-- **Zeiten:** alle Tage eines Monats. Antippen zum Ändern, dazu Zeiten nachtragen und Urlaub, krank oder Überstunden frei eintragen. Der **Stundenzettel** lässt sich als PDF ansehen, speichern und senden oder als CSV für Excel speichern, für einen Monat oder einen anderen Zeitraum. **Senden** öffnet die Auswahl des Handys mit dem PDF im Anhang. **Per E-Mail** speichert das PDF und öffnet eine fertige E-Mail an den Arbeitgeber, das PDF hängst du selbst an.
-- **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Feiertage nach Bundesland, Pflichtpause und Startwert der Überstunden.
+- **Stempeln:** Einstempeln, Pause machen, Pause beenden, Ausstempeln. Oben steht, wie viel heute noch fehlt, wann man **frühestens gehen kann** und **spätestens gehen muss**, mit dem Grund dahinter, und ob Feiertag ist, darunter die Woche und die Überstunden. Ein falscher Stempel lässt sich zehn Minuten lang zurücknehmen.
+- **Zeiten:** ein Kalender mit den Feiertagen und alle Tage eines Monats. Antippen zum Ändern, dazu Zeiten nachtragen und Urlaub, krank oder Überstunden frei eintragen. Der **Stundenzettel** lässt sich als PDF ansehen, speichern und senden oder als CSV für Excel speichern, für einen Monat oder einen anderen Zeitraum. **Senden** öffnet die Auswahl des Handys mit dem PDF im Anhang. **Per E-Mail** speichert das PDF und öffnet eine fertige E-Mail an den Arbeitgeber, das PDF hängst du selbst an.
+- **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden am Tag, Höchststunden in der Woche und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Feiertage nach Bundesland (die aus einem zweiten, zum Beispiel dem Wohnort, werden nur angezeigt), Pflichtpause und Startwert der Überstunden.
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-arbeitszeit` für Dashboards in Home Assistant, am besten als Ansicht vom Typ „Panel“. Auch dort sieht jeder nur die eigenen Zeiten. Sie steht Administratoren offen und allen, denen die Seite im Portal freigegeben ist.
 
@@ -358,6 +358,12 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.45.0
+
+- **Arbeitszeit, Feierabend:** beim Stempeln steht, wann man frühestens gehen kann und spätestens gehen muss, mit Soll, Kernarbeitszeit, Pflichtpause, Wiedereingliederung und erlaubter Arbeitszeit. Dazu, bis wann die Pause kommen muss
+- **Zwei Bundesländer:** Feiertage am Ort der Arbeit sind arbeitsfrei, die aus dem zweiten Bundesland werden nur angezeigt. Beides steht klar beim Stempeln und im neuen Monatskalender
+- **Wiedereingliederung:** je Stufe auch Höchststunden in der Woche, zum Beispiel 2 Stunden am Tag und höchstens 10 in der Woche
 
 ### 0.44.0
 
