@@ -687,6 +687,17 @@ class Portal:
         """Wie _ids, der eigene Login zuerst."""
         return [user.id, *sorted(self._ids(user) - {user.id})]
 
+    def meine_ids(self, user: User) -> list[str]:
+        """Für die Karten in Home Assistant: dieselben Logins wie im Portal, der bleibende zuerst."""
+        b = self.einst["benutzer"]
+        haupt = zu if (zu := (b.get(user.id) or {}).get("zu")) in b else user.id
+        return [haupt, *sorted({user.id, *(i for i, x in b.items() if x.get("zu") == haupt)} - {haupt})]
+
+    def darf(self, user: User, seite: str) -> bool:
+        """Ob jemand eine Seite auch in Home Assistant sehen darf: Administratoren immer, sonst wie im Portal."""
+        b = self.einst["benutzer"].get(self.meine_ids(user)[0]) or {}
+        return user.is_admin or bool(b.get("an") and seite in b.get("seiten", []))
+
     async def _arbeitszeit(self, r: web.Request) -> web.Response:
         ids = self._meine(await self._wer(r, "arbeitszeit"))
         try:
@@ -696,9 +707,13 @@ class Portal:
 
     async def _stundenzettel(self, r: web.Request) -> web.Response:
         """Die eigenen Zeiten eines Zeitraums als PDF oder für Excel."""
-        user, art = await self._wer(r, "arbeitszeit"), r.match_info["art"]
+        user = await self._wer(r, "arbeitszeit")
+        return self.stundenzettel(r, self._meine(user), user.name or "")
+
+    def stundenzettel(self, r: web.Request, ids: list[str], wer: str) -> web.Response:
+        art = r.match_info["art"]
         try:
-            roh, name = self.arbeitszeit.datei(self._meine(user), r.query.get("von"), r.query.get("bis"), art, user.name or "")
+            roh, name = self.arbeitszeit.datei(ids, r.query.get("von"), r.query.get("bis"), art, wer)
         except ValueError as err:
             return web.Response(status=400, text=str(err))
         weg = "attachment" if "laden" in r.query or art == "csv" else "inline"

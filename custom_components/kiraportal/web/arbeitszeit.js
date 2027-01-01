@@ -92,6 +92,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       this._teil("stufen", [d.einst.stufen, heute], () => this._stufen(d.einst.stufen, heute));
       this._teil("angaben", [d.einst.person, d.einst.arbeitgeber], () => this._angaben(d.einst));
       this._teil("rechnen", d.einst.rechnen, () => this._rechnen(d.einst.rechnen));
+      if (this.adresse && Date.now() - this._unterschrieben > 3600000) this._neuUnterschreiben(); // in Home Assistant laufen die Adressen ab
       this._an.setzen([["stempel", "Stempeln", "stempeln"], ["woche", "Diese Woche", "stempeln"], ["konto", "Überstunden", "stempeln"], ["zettel", "Stundenzettel", "zeiten"], ["tage", "Tage", "zeiten"],
         ["modell", "Arbeitszeit", "einstellungen"], ["stufen", "Wiedereingliederung", "einstellungen"], ["angaben", "Arbeitgeber und du", "einstellungen"], ["rechnen", "Pausen, Feiertage, Überstunden", "einstellungen"]]
         .map(([id, titel, reiter]) => ({ id, titel, reiter, e: this._teile[id].e })));
@@ -243,14 +244,25 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const email = this._d.einst.arbeitgeber.email, name = this._d.einst.person.name;
       const teilbar = (() => { try { return navigator.canShare?.({ files: [new File([""], "a.pdf", { type: "application/pdf" })] }); } catch { return false; } })();
       const url = (art, mehr = "") => `/api/arbeitszeit/zeiten.${art}?von=${von}&bis=${bis}${mehr}`;
+      let lauf = 0;
       const zeit = () => von === m.monat + "-01" && bis === monatEnde(m.monat) ? monatName(m.monat) : `${datum(von)} bis ${datum(bis)}`;
-      const links = [["PDF ansehen", "pdf", "", { className: "knopf haupt", target: "_blank", rel: "noopener" }], ["PDF speichern", "pdf", "&laden", { className: "knopf", download: "" }], ["Für Excel (CSV)", "csv", "", { className: "knopf", download: "" }]].map(([t, art, mehr, w]) => [el("a", { ...w, textContent: t }), art, mehr]);
-      const setzen = () => { for (const [a, art, mehr] of links) a.href = url(art, mehr); fuer.textContent = `Für ${zeit()}`; };
+      const links = [["PDF ansehen", "pdf", "", { className: "knopf haupt", target: "_blank", rel: "noopener" }], ["PDF speichern", "pdf", "&laden=1", { className: "knopf", download: "" }], ["Für Excel (CSV)", "csv", "", { className: "knopf", download: "" }]].map(([t, art, mehr, w]) => [el("a", { ...w, textContent: t }), art, mehr]);
+      const setzen = () => {
+        fuer.textContent = `Für ${zeit()}`;
+        if (!this.adresse) { for (const [a, art, mehr] of links) a.href = url(art, mehr); return; }
+        const nr = ++lauf;
+        this._unterschrieben = Date.now();
+        for (const [a, art, mehr] of links) {
+          a.removeAttribute("href"); // nie die Datei des vorigen Zeitraums
+          this.adresse(url(art, mehr)).then((u) => { if (nr === lauf) a.href = u; }, () => { if (nr === lauf) this._unterschrieben = 0; });
+        }
+      };
+      this._neuUnterschreiben = setzen;
       const senden = async (ev) => {
         const b = ev.currentTarget;
         b.disabled = true;
         try {
-          const r = await fetch(url("pdf"));
+          const r = await fetch(this.adresse ? await this.adresse(url("pdf")) : url("pdf"));
           if (!r.ok) throw new Error("Das PDF ließ sich nicht erstellen.");
           await navigator.share({ files: [new File([await r.blob()], `Arbeitszeit_${von}_bis_${bis}.pdf`, { type: "application/pdf" })], title: `Arbeitszeit ${zeit()}` });
         } catch (e) { if (e?.name !== "AbortError") this._sagen(e instanceof TypeError ? "Keine Verbindung." : e?.message || "Das hat nicht geklappt.", true); }
@@ -430,4 +442,44 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
     }
   }
   customElements.define("kira-arbeitszeit", Arbeitszeit);
+
+  // Karte für das Dashboard in Home Assistant
+  class Karte extends HTMLElement {
+    setConfig() {}
+    connectedCallback() {
+      this._uhr = setInterval(() => this._laden(), 60000);
+      this._sicht = () => this._laden();
+      document.addEventListener("visibilitychange", this._sicht);
+      this._laden();
+    }
+    disconnectedCallback() { clearInterval(this._uhr); document.removeEventListener("visibilitychange", this._sicht); }
+    set hass(h) {
+      const erst = !this._hass;
+      this._hass = h;
+      if (erst) this._laden();
+    }
+    async _ruf(anfrage) {
+      try { return await this._hass.callWS({ type: "kiraportal/arbeitszeit", anfrage }); }
+      catch (e) { throw e?.message ? e : new TypeError("Keine Verbindung"); } // ist die Leitung weg, kommt nur eine Nummer
+    }
+    async _laden() {
+      if (!this._hass || !this.isConnected || document.hidden || !window.kiraAnordnung) return void (this._hass && !window.kiraAnordnung && setTimeout(() => this._laden(), 300));
+      try {
+        const d = await this._ruf({ aktion: "lesen" });
+        if (!this._d) {
+          this._d = el("kira-arbeitszeit");
+          this._d.api = (b) => this._ruf(b);
+          this._d.adresse = async (u) => (await this._hass.callWS({ type: "auth/sign_path", path: u.replace("/api/", "/api/kiraportal/"), expires: 86400 })).path;
+        }
+        this._d.daten = d;
+        if (!this._d.isConnected) this.replaceChildren(this._d);
+      } catch (e) {
+        if (!this._d?.isConnected) this.replaceChildren(el("p", { style: "margin:0;padding:24px 16px;text-align:center", textContent: e instanceof TypeError ? "Die Arbeitszeit ist gerade nicht erreichbar." : e.message }));
+      }
+    }
+    getCardSize() { return 14; }
+    getGridOptions() { return { columns: "full" }; }
+  }
+  customElements.define("kiraportal-arbeitszeit", Karte);
+  (window.customCards = window.customCards || []).push({ type: "kiraportal-arbeitszeit", name: "KiraPortal Arbeitszeit", description: "Stempeln, Zeiten und Stundenzettel" });
 })();
