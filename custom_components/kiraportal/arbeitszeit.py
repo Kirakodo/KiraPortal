@@ -23,6 +23,8 @@ from .pdf import BREIT, HOCH, Pdf, breite, umbrechen
 
 STD = 3600
 ARTEN = {"urlaub": "Urlaub", "krank": "Krank", "feiertag": "Feiertag", "ausgleich": "Überstunden frei"}
+STATUS = ("geplant", "eingereicht", "genehmigt", "abgelehnt")
+_GRUPPEN = ((1, 2), (3, 5), (6, 10), (11, 15))  # so viele Urlaubstage kosten die Vorschläge
 _RUECK = 600  # so lange lässt sich ein Stempel zurücknehmen
 _VERGESSEN = 14 * STD
 _TAGE_MAX = 366
@@ -41,6 +43,9 @@ VORGABE: dict[str, Any] = {
         "rahmen": {"an": False, "von": "06:00", "bis": "20:00", "kappen": False},  # nur da darf man arbeiten
         "hoechst": 600,  # Minuten am Tag, 0: keine Grenze
     },
+    # ab: Jahr, für das rest eingetragen ist. Danach ergibt sich der Resturlaub von selbst. tage 0: noch nicht eingestellt
+    "urlaub": {"tage": 0, "jahre": {}, "ab": 2000, "rest": 0, "verfall": "03-31", "vorlauf": 14, "heiligabend": False},
+    "antraege": [],  # id, von, bis, art (urlaub, ausgleich), status, am, notiz, tage (was davon eingetragen ist)
     "zeiten": [],  # id, von, bis (None: läuft), pausen [[von, bis]], notiz
     "tage": {},  # Datum -> Urlaub, krank ...
     "rueck": None,
@@ -109,6 +114,23 @@ _GRENZEN = vol.Schema({
     "kern": {vol.Required("an"): bool, vol.Required("von"): _uhrtext, vol.Required("bis"): _uhrtext, vol.Required("tage"): _TAGE},
     "rahmen": {vol.Required("an"): bool, vol.Required("von"): _uhrtext, vol.Required("bis"): _uhrtext, vol.Required("kappen"): bool},
     "hoechst": _TAG_MIN,
+}, **_ALLES)  # fmt: skip
+
+_JAHR = vol.All(_ganz, vol.Range(min=2000, max=2100))
+
+
+def _halbe(x: Any) -> float:
+    if type(x) not in (int, float) or not 0 <= x <= 366 or x * 2 % 1:
+        raise vol.Invalid("Bitte die Urlaubstage in ganzen oder halben Tagen eintragen.")
+    return x
+
+
+_URLAUB = vol.Schema({
+    "tage": _halbe, "jahre": vol.All({vol.All(str, vol.Match(r"^2\d{3}$")): _halbe}, vol.Length(max=110)), "ab": _JAHR, "rest": _halbe,
+    "verfall": vol.In(("", "03-31", "06-30", "09-30", "12-31")), "vorlauf": vol.All(_ganz, vol.Range(min=0, max=365)), "heiligabend": bool,
+}, **_ALLES)  # fmt: skip
+_ANTRAG = vol.Schema({
+    "von": _datum, "bis": _datum, "art": vol.In(("urlaub", "ausgleich")), "status": vol.In(STATUS), "notiz": _text(200),
 }, **_ALLES)  # fmt: skip
 
 
@@ -194,6 +216,7 @@ class Rechner:
             self.je_tag.setdefault(tag_von(z["von"]), []).append(z)
         ab = d["rechnen"]["konto_ab"]
         self.mit_heute = False  # der Stundenzettel zählt auch heute, wenn die Arbeit getan ist
+        self.plan = {t: a for a in d["antraege"] if a["status"] in STATUS[:2] for t in self.antragstage(a)}
         self.konto_ab = date.fromisoformat(ab) if ab else min(self.je_tag, default=None)
 
     def stufe(self, t: date) -> dict[str, Any] | None:
@@ -210,6 +233,10 @@ class Rechner:
             # Die Höchststunden der Woche füllen sich von vorn, für die letzten Tage bleibt der Rest
             davor = sum(s["von"] <= (t - timedelta(t.weekday() - i)).isoformat() for i in s["tage"] if i < t.weekday())
             return max(0, min(s["min"], s["woche"] - davor * s["min"]))
+        return self._modell(t)
+
+    def _modell(self, t: date) -> int:
+        """Die normale Arbeitszeit, auch wenn gerade Wiedereingliederung ist."""
         m = [x for x in self.d["modelle"] if x["ab"] <= t.isoformat()][-1]
         if m["modus"] == "tag":
             return m["je_tag"][t.weekday()]
@@ -228,13 +255,16 @@ class Rechner:
     def _feiertage(self, t: date, land: str) -> dict[date, str]:
         if (k := (t.year, land)) not in self._frei:
             self._frei[k] = feiertage(*k)
+            if self.d["urlaub"]["heiligabend"] and land == self.d["rechnen"]["land"]:
+                self._frei[k] |= {date(t.year, 12, 24): "Heiligabend", date(t.year, 12, 31): "Silvester"}
         return self._frei[k]
 
     def feiertag(self, t: date) -> dict[str, Any] | None:
         """Ob Feiertag ist und ob er auch arbeitsfrei ist. Frei ist nur, was im Bundesland der Arbeit gilt."""
         r, art = self.d["rechnen"], self.d["tage"].get(t.isoformat())
         if name := self._feiertage(t, r["land"]).get(t):
-            return {"name": name, "land": r["land"] if name not in feiertage(t.year, "").values() else "", "frei": art != "ausgleich"}
+            ueberall = (*feiertage(t.year, "").values(), "Heiligabend", "Silvester")
+            return {"name": name, "land": "" if name in ueberall else r["land"], "frei": art != "ausgleich"}
         if art == "feiertag":
             return {"name": "", "land": "", "frei": True}
         if (zwei := r.get("land2")) and (name := self._feiertage(t, zwei).get(t)):
@@ -306,7 +336,8 @@ class Rechner:
         zeiten = self.je_tag.get(t, [])
         vorbei = t < self.heute or (self.mit_heute and t == self.heute and bool(zeiten))
         zaehlt = self.konto_ab is not None and self.konto_ab <= t and vorbei and not any(z["bis"] is None for z in zeiten)
-        return {"tag": t.isoformat(), "feiertag": self.feiertag(t), "art": art, "name": name, "soll": soll, "ist": int(ist), "roh": int(roh),
+        plan = {k: p[k] for k in ("art", "status")} if (p := self.plan.get(t)) else None
+        return {"tag": t.isoformat(), "feiertag": self.feiertag(t), "plan": plan, "art": art, "name": name, "soll": soll, "ist": int(ist), "roh": int(roh),
                 "pause": int(pausen + luecken), "abzug": int(roh - ist),
                 "diff": int(ist - soll) if zaehlt else None, "stufe": self.stufe(t), "zeiten": zeiten,
                 "kern_fehlt": int(self._kern_fehlt(t)), "ausserhalb": int(ausserhalb), "gekappt": bool(kappt and ausserhalb >= 60),
@@ -456,6 +487,102 @@ class Rechner:
             elif arbeitet and hoechst - h["ist"] <= 1800:
                 out.append(f"Gleich erreichst du die erlaubte Arbeitszeit von {dauer(hoechst)} Stunden am Tag.")
         return out
+
+    # ----- Urlaub planen
+    def arbeitstag(self, t: date) -> bool:
+        """Ob für diesen Tag Urlaub nötig wäre."""
+        return self._modell(t) > 0 and t not in self._feiertage(t, self.d["rechnen"]["land"]) and self.d["tage"].get(t.isoformat()) != "feiertag"
+
+    def antragstage(self, a: dict[str, Any]) -> list[date]:
+        """Die Arbeitstage eines Antrags. Was inzwischen krank oder anders eingetragen ist, zählt nicht."""
+        if a["status"] == "genehmigt":
+            return [date.fromisoformat(t) for t in a["tage"] if self.d["tage"].get(t) == a["art"]]
+        von = date.fromisoformat(a["von"])
+        tage = (von + timedelta(i) for i in range((date.fromisoformat(a["bis"]) - von).days + 1))
+        return [t for t in tage if self.arbeitstag(t) and t.isoformat() not in self.d["tage"]]
+
+    def bilanz(self, jahr: int) -> dict[str, Any]:
+        """Was vom Urlaub eines Jahres übrig ist. Resturlaub wird zuerst verbraucht und verfällt am eingestellten Tag."""
+        u = self.d["urlaub"]
+        fest = [t for i, art in self.d["tage"].items() if art == "urlaub" and i[:4] == str(jahr) and self.arbeitstag(t := date.fromisoformat(i))]
+        offen = {s: [t for t, a in self.plan.items() if a["art"] == "urlaub" and a["status"] == s and t.year == jahr] for s in STATUS[:2]}
+        alle = [*fest, *offen["geplant"], *offen["eingereicht"]]
+        anspruch, rest = u["jahre"].get(str(jahr), u["tage"]), u["rest"] if jahr == u["ab"] else 0
+        if jahr > u["ab"] and jahr > self.heute.year - 5 and u["tage"]:
+            davor = self.bilanz(jahr - 1)
+            # Was schon selbst Resturlaub war, geht nicht noch einmal ins nächste Jahr
+            rest = max(0, min(davor["uebrig"], davor["anspruch"]) if u["verfall"] else davor["uebrig"])
+        ende = date.fromisoformat(f"{jahr}-{u['verfall']}") if u["verfall"] else None
+        offen_rest = max(0, rest - sum(t <= ende for t in alle)) if ende else 0
+        weg = offen_rest if ende and self.heute > ende else 0
+        return {"jahr": jahr, "anspruch": anspruch, "rest": rest, "genommen": sum(t <= self.heute for t in fest),
+                "genehmigt": sum(t > self.heute for t in fest),
+                **{s: len(x) for s, x in offen.items()}, "verfallen": weg, "verfaellt": offen_rest - weg,
+                "verfall": ende.isoformat() if ende else "", "uebrig": anspruch + rest - weg - len(alle)}  # fmt: skip
+
+    def planer(self, jahr: int, konto: float | None) -> dict[str, Any]:
+        b = self.bilanz(jahr)
+        # Überstunden, die schon für kommende freie Tage gebraucht werden
+        fest = sum(self._normal(t) * 60 for i, art in self.d["tage"].items() if art == "ausgleich" and (t := date.fromisoformat(i)) >= self.heute)
+        offen = sum(self._normal(t) * 60 for t, a in self.plan.items() if a["art"] == "ausgleich" and t >= self.heute)
+        antraege = []
+        for a in self.d["antraege"]:
+            if str(jahr) not in (a["von"][:4], a["bis"][:4]):
+                continue
+            tage = self.antragstage(a)
+            x = {k: a[k] for k in ("id", "von", "bis", "art", "status", "am", "notiz")}
+            x |= {"n": len(tage), "zeit": sum(self._normal(t) * 60 for t in tage), "stufe": any(self.stufe(t) for t in tage)}
+            antraege.append(x)
+        return {
+            "jahr": jahr, "bilanz": b, "antraege": sorted(antraege, key=lambda a: a["von"]), "vorschlaege": self._vorschlaege(jahr),
+            "konto": None if konto is None else {"stand": konto, "fest": fest, "offen": offen, "frei": konto - fest - offen},
+            "tage": "".join(self._zeichen(date(jahr, 1, 1) + timedelta(i)) for i in range((date(jahr + 1, 1, 1) - date(jahr, 1, 1)).days)),
+        }
+
+    def _zeichen(self, t: date) -> str:
+        """Ein Tag im Jahreskalender. Ein Punkt ist ein ganz normaler Arbeitstag."""
+        if p := self.plan.get(t):
+            return "e" if p["status"] == "eingereicht" else "p"
+        if (art := self.d["tage"].get(t.isoformat())) in ("urlaub", "krank", "ausgleich") and self.arbeitstag(t):
+            return art[0]
+        if f := self.feiertag(t):
+            return "f" if f["frei"] else "g" if self.arbeitstag(t) else "x"
+        return "." if self.arbeitstag(t) else "x"
+
+    def _vorschlaege(self, jahr: int) -> list[dict[str, Any]]:
+        """Wo wenige Urlaubstage viel freie Zeit ergeben: rund um Feiertage."""
+        ab = max(self.heute + timedelta(1 + self.d["urlaub"]["vorlauf"]), date(jahr, 1, 1))
+        if ab.year > jahr:
+            return []
+        anfang = ab - timedelta(21)
+        frei = {*self.plan, *(date.fromisoformat(i) for i, art in self.d["tage"].items() if art in ("urlaub", "ausgleich"))}
+        arbeit = [t for i in range((date(jahr, 12, 31) - anfang).days + 50) if self.arbeitstag(t := anfang + timedelta(i))]
+        uebrig = {j: self.bilanz(j)["uebrig"] if self.d["urlaub"]["tage"] else 366 for j in (jahr, jahr + 1)}
+        alle: list[dict[str, Any]] = []
+        for i, erster in enumerate(arbeit[:-1]):
+            if erster < ab or erster.year != jahr or not i:
+                continue
+            for n in range(1, _GRUPPEN[-1][1] + 1):
+                # Nicht, was schon geplant ist, und in der Wiedereingliederung gibt es keinen Urlaub
+                if i + n >= len(arbeit) or (t := arbeit[i + n - 1]) in frei or self.stufe(t):
+                    break
+                nimm = arbeit[i : i + n]
+                von, bis = arbeit[i - 1] + timedelta(1), arbeit[i + n] - timedelta(1)
+                lang = (bis - von).days + 1
+                if lang < n + 3:
+                    continue
+                namen = [name for k in range(lang) if (name := self._feiertage(t := von + timedelta(k), self.d["rechnen"]["land"]).get(t)) and self._modell(t)]
+                if namen and all(sum(t.year == j for t in nimm) <= x for j, x in uebrig.items()):
+                    alle.append({"von": von.isoformat(), "bis": bis.isoformat(), "ab": nimm[0].isoformat(), "ende": nimm[-1].isoformat(), "n": n, "lang": lang,
+                                 "namen": namen, "zeit": sum(self._modell(t) for t in nimm) * 60})  # fmt: skip
+        aus = []
+        for klein, gross in _GRUPPEN:
+            gut: list[dict[str, Any]] = []
+            for v in sorted((v for v in alle if klein <= v["n"] <= gross), key=lambda v: (-v["lang"] / v["n"], -v["lang"], v["von"])):
+                if len(gut) < 6 and all(v["bis"] < g["von"] or g["bis"] < v["von"] for g in gut):
+                    gut.append(v)
+            aus += sorted(gut, key=lambda v: v["von"])
+        return aus
 
     def monat(self, m: str) -> dict[str, Any]:
         von, bis = monat_grenzen(m)
@@ -615,10 +742,11 @@ class Arbeitszeit:
         i = next((i for i in ids if i in self._alle), ids[0])
         return i, {k: deepcopy(self._alle.get(i, {}).get(k, v)) for k, v in VORGABE.items()}
 
-    def _antwort(self, d: dict[str, Any], monat: str | None = None) -> dict[str, Any]:
+    def _antwort(self, d: dict[str, Any], monat: str | None = None, jahr: int | None = None) -> dict[str, Any]:
         r = Rechner(d, dt_util.utcnow().timestamp())
-        einst = {k: d[k] for k in ("person", "arbeitgeber", "modelle", "stufen", "rechnen", "grenzen")}
-        return {**r.stand(), "monat": r.monat(monat or f"{r.heute:%Y-%m}"), "einst": einst}
+        einst = {k: d[k] for k in ("person", "arbeitgeber", "modelle", "stufen", "rechnen", "grenzen", "urlaub")}
+        s = r.stand()
+        return {**s, "planer": r.planer(jahr or r.heute.year, s["konto"]["stand"]), "monat": r.monat(monat or f"{r.heute:%Y-%m}"), "einst": einst}
 
     def stand(self, ids: list[str]) -> dict[str, Any]:
         return self._antwort(self._von(ids)[1])
@@ -651,13 +779,16 @@ class Arbeitszeit:
         monat = b.get("monat")
         if monat is not None:
             monat_grenzen(monat)
+        jahr = b.get("jahr")
+        if jahr is not None and (type(jahr) is not int or abs(jahr - dt_util.now().year) > 5):
+            raise ValueError("Dieses Jahr lässt sich nicht planen.")
         async with self._schloss:
             i, d = self._von(ids)
             if tun(d, b) is not False:
                 alle = {**self._alle, i: d}
                 await self._store.async_save(alle)
                 self._alle = alle
-        return self._antwort(d, monat)
+        return self._antwort(d, monat, jahr)
 
     def _b_monat(self, d: dict[str, Any], b: dict[str, Any]) -> bool:
         return False
@@ -780,7 +911,70 @@ class Arbeitszeit:
             if art:
                 d["tage"][t.isoformat()] = art
 
+    # Urlaub planen. Erst was genehmigt ist, steht als freier Tag in den Zeiten
+    @staticmethod
+    def _austragen(d: dict[str, Any], a: dict[str, Any]) -> None:
+        for t in a["tage"]:
+            if d["tage"].get(t) == a["art"]:
+                del d["tage"][t]
+        a["tage"] = []
+
+    def _eintragen(self, d: dict[str, Any], a: dict[str, Any]) -> None:
+        jetzt = dt_util.utcnow().timestamp()
+        tage = Rechner({**d, "antraege": []}, jetzt).antragstage({**a, "status": "geplant"})
+        if a["status"] == "abgelehnt":
+            return
+        if not tage:
+            raise ValueError("In diesem Zeitraum hast du keinen Arbeitstag, oder er ist schon eingetragen.")
+        for x in d["antraege"]:
+            if x["id"] != a["id"] and x["status"] != "abgelehnt" and x["von"] <= a["bis"] and a["von"] <= x["bis"]:
+                raise ValueError(f"Das überschneidet sich mit dem Antrag vom {_de(x['von'])} bis {_de(x['bis'])}.")
+        if a["status"] == "genehmigt":
+            a["tage"] = [t.isoformat() for t in tage]
+            d["tage"] |= dict.fromkeys(a["tage"], a["art"])
+
+    @staticmethod
+    def _antrag(d: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+        if not (a := next((a for a in d["antraege"] if a["id"] == b.get("id")), None)):
+            raise ValueError("Diesen Antrag gibt es nicht mehr.")
+        return a
+
+    def _b_planer(self, d: dict[str, Any], b: dict[str, Any]) -> bool:
+        return False
+
+    def _b_antrag(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        neu = _pruefen(_ANTRAG, b.get("antrag"))
+        if not 0 <= (date.fromisoformat(neu["bis"]) - date.fromisoformat(neu["von"])).days < _TAGE_MAX:
+            raise ValueError("Das Ende muss nach dem Anfang liegen, höchstens ein Jahr später.")
+        if b.get("id"):
+            a = self._antrag(d, b)
+            self._austragen(d, a)
+        elif len(d["antraege"]) >= 500:
+            raise ValueError("Das sind zu viele Anträge. Lösch bitte alte.")
+        else:
+            a = {"id": secrets.token_hex(6), "status": "", "tage": []}
+            d["antraege"].append(a)
+        am = a["am"] if a["status"] == neu["status"] else dt_util.now().date().isoformat()
+        a |= neu | {"am": am}
+        self._eintragen(d, a)
+
+    def _b_antrag_status(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        a = self._antrag(d, b)
+        if b.get("status") not in STATUS:
+            raise ValueError("Anfrage abgelehnt")
+        self._austragen(d, a)
+        a |= {"status": b["status"], "am": dt_util.now().date().isoformat()}
+        self._eintragen(d, a)
+
+    def _b_antrag_weg(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        a = self._antrag(d, b)
+        self._austragen(d, a)
+        d["antraege"].remove(a)
+
     # Einstellungen
+    def _b_urlaub(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        d["urlaub"] = _pruefen(_URLAUB, b.get("urlaub"))
+
     def _b_modell(self, d: dict[str, Any], b: dict[str, Any]) -> None:
         """Ein neues Modell gilt ab seinem Datum. Was davor war, bleibt, wie es gerechnet wurde. Ohne Datum gilt es für alles."""
         m = _pruefen(_MODELL, b.get("modell"))

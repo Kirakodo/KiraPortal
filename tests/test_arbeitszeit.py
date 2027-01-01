@@ -373,3 +373,78 @@ async def test_wiedereingliederung_mit_woche(ruf, uhr) -> None:
     d = await ruf("monat")
     assert d["heute"]["stufe"]["woche_ist"] == 10.5 * STD and any("in der Woche" in h for h in d["hinweise"])
     assert d["feierabend"]["muss"]["erreicht"]
+
+
+_REGELN = {"tage": 30, "jahre": {}, "ab": 2027, "rest": 3, "verfall": "03-31", "vorlauf": 14, "heiligabend": False}
+
+
+async def test_urlaubskonto(ruf, uhr, web) -> None:
+    async def antrag(von, bis, status="geplant", art="urlaub", **x):
+        return await ruf("antrag", antrag={"von": von, "bis": bis, "art": art, "status": status, "notiz": ""}, **x)
+
+    def konto(d):
+        return tuple(d["planer"]["bilanz"][k] for k in ("geplant", "eingereicht", "genehmigt", "genommen", "uebrig"))
+
+    assert "halben" in await ruf("urlaub", urlaub=_REGELN | {"tage": 27.3})
+    d = await ruf("urlaub", urlaub=_REGELN)
+    assert konto(d) == (0, 0, 0, 0, 33) and d["planer"]["bilanz"]["verfaellt"] == 3
+    # Ostern 2027: 26. bis 29. März, also nur die vier Arbeitstage der Karwoche
+    d = await antrag("2027-03-22", "2027-03-29")
+    a = d["planer"]["antraege"][0]
+    assert (a["n"], konto(d), d["planer"]["bilanz"]["verfaellt"]) == (4, (4, 0, 0, 0, 29), 0)
+    assert "überschneidet" in await antrag("2027-03-23", "2027-03-24")
+    assert "keinen Arbeitstag" in await antrag("2027-03-27", "2027-03-29")
+    assert (await ruf("monat", monat="2027-03"))["monat"]["tage"][21]["plan"] == {"art": "urlaub", "status": "geplant"}
+    d = await ruf("antrag_status", id=a["id"], status="eingereicht")
+    assert konto(d) == (0, 4, 0, 0, 29) and d["planer"]["tage"][80:88] == "eeeefxxf"
+    # Erst genehmigt steht er in den Zeiten
+    assert (await ruf("monat", monat="2027-03"))["monat"]["tage"][21]["soll"] == 8 * STD
+    d = await ruf("antrag_status", id=a["id"], status="genehmigt", monat="2027-03")
+    assert konto(d) == (0, 0, 4, 0, 29) and [t["art"] for t in d["monat"]["tage"][21:25]] == ["urlaub"] * 4
+    # Krank im Urlaub gibt den Tag zurück, und er bleibt krank, auch wenn der Antrag geht
+    d = await ruf("tage", von="2027-03-23", bis="2027-03-23", art="krank")
+    assert konto(d) == (0, 0, 3, 0, 30) and d["planer"]["antraege"][0]["n"] == 3
+    d = await ruf("antrag_weg", id=a["id"], monat="2027-03")
+    assert konto(d) == (0, 0, 0, 0, 33) and [t["art"] for t in d["monat"]["tage"][21:25]] == ["", "krank", "", ""]
+    assert "nicht mehr" in await ruf("antrag_status", id=a["id"], status="genehmigt")
+    # Abgelehntes zählt nicht und steht nicht im Weg
+    await antrag("2027-06-07", "2027-06-11", "abgelehnt")
+    d = await antrag("2027-06-07", "2027-06-11", "genehmigt")
+    assert konto(d) == (0, 0, 5, 0, 28)
+    # Ins nächste Jahr geht, was übrig ist, aber kein Resturlaub vom Jahr davor
+    assert (await ruf("planer", jahr=2028))["planer"]["bilanz"]["rest"] == 28
+    uhr("2027-04-02 09:00:00")
+    await web.rein()
+    d = await ruf("planer", jahr=2027)
+    assert konto(d) == (0, 0, 5, 0, 25) and d["planer"]["bilanz"]["verfallen"] == 3
+    assert "nicht planen" in await ruf("planer", jahr=2050)
+
+
+async def test_ueberstunden_planen(ruf) -> None:
+    await ruf("rechnen", rechnen={"pflichtpause": True, "land": "", "land2": "", "konto_ab": "2027-01-13", "konto_start": 600})
+    d = await ruf("antrag", antrag={"von": "2027-02-01", "bis": "2027-02-01", "art": "ausgleich", "status": "geplant", "notiz": ""})
+    assert d["planer"]["konto"] == {"stand": 10 * STD, "fest": 0, "offen": 8 * STD, "frei": 2 * STD}
+    d = await ruf("antrag_status", id=d["planer"]["antraege"][0]["id"], status="genehmigt")
+    assert (d["planer"]["konto"]["fest"], d["planer"]["konto"]["frei"], d["planer"]["tage"][31]) == (8 * STD, 2 * STD, "a")
+
+
+async def test_urlaubsvorschlaege(ruf) -> None:
+    def suche(d, ab):
+        return next((v for v in d["planer"]["vorschlaege"] if v["ab"] == ab), None)
+
+    d = await ruf("urlaub", urlaub=_REGELN)
+    # Himmelfahrt am Donnerstag, 6. Mai: ein Tag, vier frei
+    v = suche(d, "2027-05-07")
+    assert (v["von"], v["bis"], v["n"], v["lang"], v["namen"], v["zeit"]) == ("2027-05-06", "2027-05-09", 1, 4, ["Christi Himmelfahrt"], 8 * STD)
+    assert any(v["n"] == 8 and v["lang"] == 16 and "Karfreitag" in v["namen"] for v in d["planer"]["vorschlaege"])
+    assert all(v["ab"] >= "2027-01-28" and v["namen"] for v in d["planer"]["vorschlaege"])
+    # Was geplant ist, wird nicht noch einmal vorgeschlagen, und mehr als übrig ist auch nicht
+    d = await ruf("antrag", antrag={"von": "2027-05-07", "bis": "2027-05-07", "art": "urlaub", "status": "geplant", "notiz": ""})
+    assert not suche(d, "2027-05-07")
+    d = await ruf("urlaub", urlaub=_REGELN | {"tage": 2, "rest": 0})
+    assert {v["n"] for v in d["planer"]["vorschlaege"]} == {1}
+    # Keiner in der Wiedereingliederung
+    stufe = {"von": "2027-01-11", "bis": "2027-12-31", "min": 120, "tage": [0, 1, 2, 3, 4]}
+    assert (await ruf("stufen", stufen={"an": True, "liste": [stufe]}))["planer"]["vorschlaege"] == []
+    d = await ruf("urlaub", urlaub=_REGELN | {"heiligabend": True})
+    assert d["planer"]["tage"][-8] == d["planer"]["tage"][-1] == "f"
