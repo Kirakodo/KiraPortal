@@ -43,6 +43,7 @@
     vorhang: "M3 4h18M5 4v16M9 4v11M12 4v16M15 4v11M19 4v16",
     fernbedienung: "M8 3h8v18H8zM12 6.500v.01M10.500 11h3M12 9.500v3M10.500 16h.01M13.500 16h.01",
     gesundheit: "M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20ZM6 12h3l1.500-2.500 2.500 4.500 1.500-2H18",
+    arbeitszeit: "M12 21a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM12 8v4.500l3 2M9.500 2h5",
     stift: "M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3",
     info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5.500M12 7.500v.01",
     notiz: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
@@ -177,7 +178,7 @@
     grocy: { sek: 60, bauen: bestandBauen }, grocyapp: { sek: 60, bauen: grocyBauen },
     wetter: { sek: 300, bauen: wetterBauen }, familie: { sek: 60, bauen: familieBauen }, raeume: { sek: 60, bauen: raeumeBauen },
     kalender: { sek: 300, bauen: kalenderBauen }, listen: { sek: 60, bauen: listenBauen },
-    gesundheit: { sek: 60, bauen: gesundheitBauen }, fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen },
+    gesundheit: { sek: 60, bauen: gesundheitBauen }, arbeitszeit: { sek: 60, bauen: arbeitszeitBauen }, fernbedienung: { sek: 5, bauen: fernbedienungBauen }, vorhang: { sek: 10, bauen: vorhangBauen },
   };
   // Selbst angelegte Live-Seiten heißen „lp-…“ und sehen aus wie die Live-Karte, eigene Unterseiten heißen „us-…“
   const UNTERSEITE = { sek: 30, bauen: (main) => unterseiteBauen(main, seite) };
@@ -243,6 +244,7 @@
     if (id === "vorhang") return !k.da ? "Nicht erreichbar" : !k.an ? "Aus" : k.szene || "An";
     if (id === "fernbedienung") return k.an?.length ? `An: ${k.an.join(", ")}` : "Alle Fernseher aus";
     if (id === "gesundheit") return k.alle == null ? "Ansehen" : k.offen ? `${k.offen} jetzt fällig` : k.spaeter ? `Heute noch ${k.spaeter}` : k.alle ? "Für heute alles erledigt" : "Heute nichts geplant";
+    if (id === "arbeitszeit") return (!k.an ? "Nicht eingestempelt" : k.pause ? "Pause" : "Eingestempelt") + (k.an && k.rest >= 60 ? ` · noch ${Math.floor(Math.ceil(k.rest / 60) / 60)}:${String(Math.ceil(k.rest / 60) % 60).padStart(2, "0")} Std.` : "");
     if (id === "grocy") return [k.bald ? `${k.bald} bald aufbrauchen` : "", k.einkauf ? `${k.einkauf} auf der Einkaufsliste` : ""].filter(Boolean).join(" · ") || "Vorräte und Einkauf";
     if (id === "geraete") return `${k.zahl} von ${k.alle} verbunden`;
     if (id === "wetter") return [k.grad != null ? `${zahl(k.grad)}°` : "", LAGEN[k.lage] || ""].filter(Boolean).join(" · ") || "Keine Daten";
@@ -578,6 +580,16 @@
     const reiter = startReiter;
     feld.anordnung = wahlFuer("gesundheit");
     feld.bereit = (a) => { if (a && reiter) a.oeffne(reiter); anpassbar(a); };
+    main.append(feld);
+    return (d) => { feld.daten = d; };
+  }
+  // ----- Arbeitszeit. Was die Seite kann, steht in arbeitszeit.js
+  function arbeitszeitBauen(main) {
+    const feld = el("kira-arbeitszeit");
+    feld.api = (befehl) => hol("arbeitszeit", befehl);
+    const reiter = startReiter;
+    feld.anordnung = wahlFuer("arbeitszeit");
+    feld.bereit = (a) => { if (reiter) a.oeffne(reiter); anpassbar(a); };
     main.append(feld);
     return (d) => { feld.daten = d; };
   }

@@ -1,0 +1,619 @@
+"""Arbeitszeit: stempeln, Rest und Überstunden rechnen, Stundenzettel. Jeder sieht und ändert nur seine eigene.
+
+Gestempelt wird auf volle Minuten, damit die Summen zu den gezeigten Uhrzeiten passen. Zeiten sind Unixzeiten, ein
+Eintrag zählt zu dem Tag, an dem er beginnt. Gerechnet wird in Sekunden, in den Einstellungen stehen Minuten.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from copy import deepcopy
+import csv
+from datetime import date, datetime, time as uhrzeit, timedelta
+from io import StringIO
+import secrets
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+import voluptuous as vol
+
+from .pdf import BREIT, HOCH, Pdf, breite, umbrechen
+
+STD = 3600
+ARTEN = {"urlaub": "Urlaub", "krank": "Krank", "feiertag": "Feiertag", "ausgleich": "Überstunden frei"}
+_RUECK = 600  # so lange lässt sich ein Stempel zurücknehmen
+_VERGESSEN = 14 * STD
+_TAGE_MAX = 366
+_WOCHE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+_MONATE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
+_LAENDER = ("", "keine", "BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH")
+
+VORGABE: dict[str, Any] = {
+    "person": {"name": "", "nummer": ""},
+    "arbeitgeber": {k: "" for k in ("firma", "abteilung", "strasse", "ort", "ansprechpartner", "email", "telefon")},
+    "modelle": [{"ab": "", "modus": "woche", "woche": 2400, "tage": [0, 1, 2, 3, 4], "je_tag": [480] * 5 + [0, 0]}],
+    "stufen": {"an": False, "liste": []},
+    "rechnen": {"pflichtpause": True, "land": "", "konto_ab": "", "konto_start": 0},
+    "zeiten": [],  # id, von, bis (None: läuft), pausen [[von, bis]], notiz
+    "tage": {},  # Datum -> Urlaub, krank ...
+    "rueck": None,
+}
+
+
+# ----- Prüfen
+def _datum(x: Any) -> str:
+    try:
+        t = date.fromisoformat(x)
+    except (TypeError, ValueError):
+        raise vol.Invalid("Bitte ein Datum wählen.") from None
+    if not 2000 <= t.year <= 2100:
+        raise vol.Invalid("Bitte ein Datum zwischen 2000 und 2100 wählen.")
+    return t.isoformat()
+
+
+def _uhr(x: Any) -> uhrzeit:
+    try:
+        return datetime.strptime(x, "%H:%M").time()
+    except (TypeError, ValueError):
+        raise ValueError("Bitte eine Uhrzeit eintragen.") from None
+
+
+def _ganz(x: Any) -> int:
+    if type(x) is not int:
+        raise vol.Invalid("Bitte eine Zahl eintragen.")
+    return x
+
+
+def _text(n: int) -> vol.All:
+    return vol.All(str, vol.Strip, vol.Length(max=n))
+
+
+_TAG_MIN = vol.All(_ganz, vol.Range(min=0, max=1440))
+_TAGE = vol.All([vol.All(_ganz, vol.Range(min=0, max=6))], vol.Length(min=1, max=7), lambda x: sorted(set(x)))
+_ALLES = {"required": True, "extra": vol.PREVENT_EXTRA}
+_MODELL = vol.Schema({
+    "ab": vol.Any("", _datum), "modus": vol.In(("woche", "tag")), "woche": vol.All(_ganz, vol.Range(min=0, max=10080)),
+    "tage": _TAGE, "je_tag": vol.All([_TAG_MIN], vol.Length(min=7, max=7)),
+}, **_ALLES)  # fmt: skip
+_STUFEN = vol.Schema({
+    "an": bool,
+    "liste": vol.All([{
+        vol.Required("von"): _datum, vol.Required("bis"): _datum, vol.Required("min"): _TAG_MIN, vol.Required("tage"): _TAGE,
+    }], vol.Length(max=20)),
+}, **_ALLES)  # fmt: skip
+_ANGABEN = vol.Schema({
+    "person": {vol.Required("name"): _text(80), vol.Required("nummer"): _text(40)},
+    "arbeitgeber": {vol.Required(k): _text(120) for k in VORGABE["arbeitgeber"]},
+}, **_ALLES)  # fmt: skip
+_RECHNEN = vol.Schema({
+    "pflichtpause": bool, "land": vol.In(_LAENDER), "konto_ab": vol.Any("", _datum), "konto_start": vol.All(_ganz, vol.Range(min=-600000, max=600000)),
+}, **_ALLES)  # fmt: skip
+
+
+def _pruefen(schema: vol.Schema, x: Any) -> Any:
+    try:
+        return schema(x)
+    except vol.Invalid as err:
+        text = str(err.errors[0].msg if isinstance(err, vol.MultipleInvalid) else err.msg)
+        raise ValueError(text if text.startswith("Bitte") else "Da stimmt eine Angabe nicht.") from None
+
+
+# ----- Feiertage
+def _ostern(j: int) -> date:
+    a, b, c = j % 19, j // 100, j % 100
+    d = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    e = (32 + 2 * (b % 4) + 2 * (c // 4) - d - c % 4) % 7
+    f = d + e - 7 * ((a + 11 * d + 22 * e) // 451) + 114
+    return date(j, f // 31, f % 31 + 1)
+
+
+def feiertage(j: int, land: str) -> dict[date, str]:
+    if land == "keine":
+        return {}
+    o = _ostern(j)
+    tage = {
+        date(j, 1, 1): "Neujahr", o - timedelta(2): "Karfreitag", o + timedelta(1): "Ostermontag", date(j, 5, 1): "Tag der Arbeit",
+        o + timedelta(39): "Christi Himmelfahrt", o + timedelta(50): "Pfingstmontag", date(j, 10, 3): "Tag der Deutschen Einheit",
+        date(j, 12, 25): "1. Weihnachtstag", date(j, 12, 26): "2. Weihnachtstag",
+    }  # fmt: skip
+    busstag = date(j, 11, 22) - timedelta((date(j, 11, 22).weekday() - 2) % 7)
+    for laender, tag, name in (
+        ("BW BY ST", date(j, 1, 6), "Heilige Drei Könige"), ("BE MV", date(j, 3, 8), "Frauentag"), ("BB", o, "Ostersonntag"),
+        ("BB", o + timedelta(49), "Pfingstsonntag"), ("BW BY HE NW RP SL", o + timedelta(60), "Fronleichnam"), ("SL", date(j, 8, 15), "Mariä Himmelfahrt"),
+        ("TH", date(j, 9, 20), "Weltkindertag"), ("BB HB HH MV NI SN ST SH TH", date(j, 10, 31), "Reformationstag"),
+        ("BW BY NW RP SL", date(j, 11, 1), "Allerheiligen"), ("SN", busstag, "Buß- und Bettag"),
+    ):  # fmt: skip
+        if land in laender.split():
+            tage[tag] = name
+    return tage
+
+
+# ----- Rechnen
+def tag_von(t: float) -> date:
+    return dt_util.as_local(dt_util.utc_from_timestamp(t)).date()
+
+
+def _hm(t: float) -> str:
+    return dt_util.as_local(dt_util.utc_from_timestamp(t)).strftime("%H:%M")
+
+
+def dauer(s: float, plus: bool = False) -> str:
+    m = int(abs(s) // 60)
+    return ("-" if s <= -60 else "+" if plus and m else "") + f"{m // 60}:{m % 60:02d}"
+
+
+def pflichtpause(netto: float) -> int:
+    """Nach dem Arbeitszeitgesetz: über 6 Stunden 30 Minuten, über 9 Stunden 45 Minuten."""
+    return 2700 if netto > 9 * STD else 1800 if netto > 6 * STD else 0
+
+
+def mit_pflichtpause(netto: float, pausen: float) -> float:
+    """Was von der Zeit bleibt, wenn eine fehlende Pflichtpause abgezogen wird."""
+    if netto > 6 * STD:
+        netto = max(6 * STD, netto - max(0, 1800 - pausen))
+    if netto > 9 * STD:
+        netto = max(9 * STD, netto - max(0, 2700 - max(pausen, 1800)))
+    return netto
+
+
+class Rechner:
+    """Alles, was sich aus den Daten einer Person ergibt. Ändert nichts."""
+
+    def __init__(self, d: dict[str, Any], jetzt: float) -> None:
+        self.d, self.jetzt, self.heute = d, jetzt, tag_von(jetzt)
+        self._frei: dict[int, dict[date, str]] = {}
+        self.je_tag: dict[date, list[dict[str, Any]]] = {}
+        for z in sorted(d["zeiten"], key=lambda z: z["von"]):
+            self.je_tag.setdefault(tag_von(z["von"]), []).append(z)
+        ab = d["rechnen"]["konto_ab"]
+        self.mit_heute = False  # der Stundenzettel zählt auch heute, wenn die Arbeit getan ist
+        self.konto_ab = date.fromisoformat(ab) if ab else min(self.je_tag, default=None)
+
+    def stufe(self, t: date) -> dict[str, Any] | None:
+        s, i = self.d["stufen"], t.isoformat()
+        return next(({"nr": n, "von_allen": len(s["liste"]), **x} for n, x in enumerate(s["liste"], 1) if x["von"] <= i <= x["bis"]), None) if s["an"] else None
+
+    def _normal(self, t: date) -> int:
+        """Minuten, die an diesem Tag ohne Urlaub und Feiertag zu arbeiten wären."""
+        if s := self.stufe(t):
+            return s["min"] if t.weekday() in s["tage"] else 0
+        m = [x for x in self.d["modelle"] if x["ab"] <= t.isoformat()][-1]
+        if m["modus"] == "tag":
+            return m["je_tag"][t.weekday()]
+        if t.weekday() not in m["tage"]:
+            return 0
+        # Der Rest beim Teilen kommt auf die ersten Tage, damit die Woche genau aufgeht
+        je, rest = divmod(m["woche"], len(m["tage"]))
+        return je + (m["tage"].index(t.weekday()) < rest)
+
+    def frei(self, t: date) -> tuple[str, str]:
+        if art := self.d["tage"].get(t.isoformat()):
+            return art, ARTEN[art]
+        j = self._frei.setdefault(t.year, feiertage(t.year, self.d["rechnen"]["land"]))
+        return ("feiertag", j[t]) if t in j else ("", "")
+
+    def soll(self, t: date) -> int:
+        return 0 if self.frei(t)[0] in ("urlaub", "krank", "feiertag") else self._normal(t) * 60
+
+    def tag(self, t: date) -> dict[str, Any]:
+        brutto = pausen = luecken = 0.0
+        vorher = None
+        for z in self.je_tag.get(t, []):
+            bis = z["bis"] or self.jetzt
+            brutto += bis - z["von"]
+            pausen += sum((b or self.jetzt) - a for a, b in z["pausen"])
+            if vorher:
+                luecken += max(0, z["von"] - vorher)
+            vorher = bis
+        roh = max(0, brutto - pausen)
+        ist = mit_pflichtpause(roh, pausen + luecken) if self.d["rechnen"]["pflichtpause"] else roh
+        soll, (art, name) = self.soll(t), self.frei(t)
+        if art == "krank" and ist:  # krank nach Hause gegangen: Der Rest des Tages gilt als erledigt
+            soll = int(min(ist, self._normal(t) * 60))
+        zeiten = self.je_tag.get(t, [])
+        vorbei = t < self.heute or (self.mit_heute and t == self.heute and bool(zeiten))
+        zaehlt = self.konto_ab is not None and self.konto_ab <= t and vorbei and not any(z["bis"] is None for z in zeiten)
+        return {"tag": t.isoformat(), "art": art, "name": name, "soll": soll, "ist": int(ist), "roh": int(roh),
+                "pause": int(pausen + luecken), "abzug": int(roh - ist),
+                "diff": int(ist - soll) if zaehlt else None, "stufe": self.stufe(t), "zeiten": zeiten}  # fmt: skip
+
+    def spanne(self, von: date, bis: date) -> list[dict[str, Any]]:
+        return [self.tag(von + timedelta(i)) for i in range((bis - von).days + 1)]
+
+    def konto(self) -> int | None:
+        if self.konto_ab is None:
+            return None
+        summe = self.d["rechnen"]["konto_start"] * 60
+        return summe + sum(t["diff"] or 0 for t in self.spanne(self.konto_ab, self.heute - timedelta(1)))
+
+    def stand(self) -> dict[str, Any]:
+        """Heute, diese Woche und das Konto. Wer über Mitternacht arbeitet, sieht noch den Tag, an dem er begonnen hat."""
+        offen = next((z for z in self.d["zeiten"] if z["bis"] is None), None)
+        bezug = tag_von(offen["von"]) if offen else self.heute
+        h = self.tag(bezug)
+        rest, pause_seit = max(0, h["soll"] - h["ist"]), offen["pausen"][-1][0] if offen and offen["pausen"] and offen["pausen"][-1][1] is None else None
+        fehlt = max(0, pflichtpause(h["soll"]) - h["pause"]) if self.d["rechnen"]["pflichtpause"] else 0
+        ende = self.jetzt + h["soll"] - h["roh"] + fehlt if offen and rest else None
+        montag = bezug - timedelta(bezug.weekday())
+        woche = self.spanne(montag, montag + timedelta(6))
+        ws, wi = sum(t["soll"] for t in woche if t["art"] != "ausgleich"), sum(t["ist"] for t in woche)
+        kurz = ("tag", "art", "name", "soll", "ist")
+        return {
+            "jetzt": self.jetzt,
+            "laeuft": {"id": offen["id"], "von": offen["von"], "pause": pause_seit} if offen else None,
+            "heute": {**h, "rest": rest, "ende": ende, "pause_fehlt": fehlt if ende else 0},
+            "woche": {"soll": ws, "ist": wi, "rest": max(0, ws - wi), "tage": [{k: t[k] for k in kurz} for t in woche]},
+            "konto": {"stand": self.konto(), "ab": self.konto_ab.isoformat() if self.konto_ab else ""},
+            "hinweise": self._hinweise(h, offen, pause_seit),
+            "rueck": bool((r := self.d["rueck"]) and self.jetzt - r["zeit"] < _RUECK),
+        }
+
+    def _hinweise(self, h: dict[str, Any], offen: dict[str, Any] | None, pause: float | None) -> list[str]:
+        if offen and self.jetzt - offen["von"] > _VERGESSEN:
+            return ["Du bist seit über 14 Stunden eingestempelt. Hast du das Ausstempeln vergessen? Stemple aus und berichtige die Zeit unter „Zeiten“."]
+        out = []
+        if (s := h["stufe"]) and h["ist"] > s["min"] * 60 + 59:
+            mehr = dauer(h["ist"] - s["min"] * 60)
+            out.append(f"Deine Stufe der Wiedereingliederung sieht {dauer(s['min'] * 60)} Stunden am Tag vor. Du bist {mehr} darüber.")
+        if offen and not pause and h["roh"] >= 5.75 * STD and h["pause"] < 1800:
+            out.append("Denk an deine Pause: Bei mehr als 6 Stunden Arbeit sind mindestens 30 Minuten vorgeschrieben.")
+        if h["ist"] > 10 * STD:
+            out.append("Mehr als 10 Stunden Arbeit am Tag erlaubt das Arbeitszeitgesetz in der Regel nicht.")
+        return out
+
+    def monat(self, m: str) -> dict[str, Any]:
+        von, bis = monat_grenzen(m)
+        tage = self.spanne(von, bis)
+        return {"monat": m, "tage": tage, **summen(tage)}
+
+
+def summen(tage: list[dict[str, Any]]) -> dict[str, Any]:
+    return {k: sum(t[k] or 0 for t in tage) for k in ("soll", "ist", "pause", "abzug", "diff")}
+
+
+def monat_grenzen(m: Any) -> tuple[date, date]:
+    try:
+        von = date.fromisoformat(f"{m}-01")
+    except ValueError:
+        raise ValueError("Diesen Monat gibt es nicht.") from None
+    if not 2000 <= von.year <= 2100:
+        raise ValueError("Diesen Monat gibt es nicht.")
+    return von, (von + timedelta(32)).replace(day=1) - timedelta(1)
+
+
+# ----- Stundenzettel
+def _fuer_zettel(r: Rechner, von: date, bis: date) -> list[dict[str, Any]]:
+    """Ein Soll steht nur da, wo auch abgerechnet wird. So geht die Summe auf."""
+    r.mit_heute = True
+    return [t if t["diff"] is not None else {**t, "soll": 0} for t in r.spanne(von, bis)]
+
+
+def _de(t: date | str) -> str:
+    return (date.fromisoformat(t) if isinstance(t, str) else t).strftime("%d.%m.%Y")
+
+
+def zeitraum(von: date, bis: date) -> str:
+    return f"{_MONATE[von.month - 1]} {von.year}" if (von, bis) == monat_grenzen(f"{von:%Y-%m}") else f"{_de(von)} bis {_de(bis)}"
+
+
+def _bemerkung(t: dict[str, Any], z: dict[str, Any] | None, erste: bool) -> str:
+    teile = []
+    if erste:
+        teile = [t["name"], f"Wiedereingliederung Stufe {t['stufe']['nr']}" if t["stufe"] and (t["soll"] or t["ist"]) else "",
+                 f"{dauer(t['abzug'])} Pflichtpause abgezogen" if t["abzug"] >= 60 else ""]  # fmt: skip
+    return ", ".join(x for x in [*teile, z["notiz"] if z else "", "läuft noch" if z and z["bis"] is None else ""] if x)
+
+
+def als_csv(r: Rechner, von: date, bis: date) -> bytes:
+    """Für Excel: Semikolon, Komma bei Zahlen, mit Kennung für Umlaute."""
+    f = StringIO()
+    w = csv.writer(f, delimiter=";", lineterminator="\r\n")
+    w.writerow(["Datum", "Tag", "Kommen", "Gehen", "Pause (Min.)", "Arbeitszeit (Std.)", "Soll (Std.)", "Differenz (Std.)", "Bemerkung"])
+
+    def std(s: float | None) -> str:
+        return "" if s is None else f"{s / STD:.2f}".replace(".", ",")
+
+    for t in _fuer_zettel(r, von, bis):
+        for i, z in enumerate(t["zeiten"] or [None]):
+            text = _bemerkung(t, z, not i)
+            w.writerow([_de(t["tag"]), _WOCHE[date.fromisoformat(t["tag"]).weekday()], _hm(z["von"]) if z else "", _hm(z["bis"]) if z and z["bis"] else "",
+                        *([t["pause"] // 60, std(t["ist"]), std(t["soll"]), std(t["diff"])] if not i else [""] * 4),
+                        "'" + text if text[:1] in tuple("=+-@") else text])  # fmt: skip
+    return ("\ufeff" + f.getvalue()).encode()
+
+
+_SPALTEN = (("Datum", 66), ("Kommen", 50), ("Gehen", 46), ("Pause", 42), ("Arbeitszeit", 58), ("Soll", 42), ("+/-", 46), ("Bemerkung", 165))
+_LINKS, _UNTEN = 40, HOCH - 42
+
+
+def als_pdf(r: Rechner, von: date, bis: date, name: str) -> bytes:
+    d, tage = r.d, _fuer_zettel(r, von, bis)
+    pdf = Pdf(f"Arbeitszeitnachweis {zeitraum(von, bis)}")
+    voll = BREIT - 2 * _LINKS
+    wer = d["person"]["name"] or name
+    a = d["arbeitgeber"]
+
+    def zellen(y: float, werte: list[str], fett: bool = False) -> None:
+        x = _LINKS
+        for i, ((_, b), w) in enumerate(zip(_SPALTEN, werte, strict=True)):
+            pdf.text(x + b - 6 - breite(w, 9, fett) if 3 <= i <= 6 else x + 4, y, w, 9, fett=fett)
+            x += b
+
+    def kopf() -> float:
+        pdf.seite()
+        pdf.text(_LINKS, 56, "Arbeitszeitnachweis", 18, fett=True)
+        pdf.text(_LINKS, 74, zeitraum(von, bis), 11, grau=0.3)
+        y = 96.0
+        if len(pdf.seiten) == 1:
+            links = [wer, f"Personalnummer: {d['person']['nummer']}" if d["person"]["nummer"] else ""]
+            rechts = [a["firma"], a["abteilung"], a["strasse"], a["ort"], f"Ansprechpartner: {a['ansprechpartner']}" if a["ansprechpartner"] else ""]
+            hoch = []
+            for x, titel, zeilen in ((_LINKS, "Beschäftigt", links), (_LINKS + voll / 2, "Arbeitgeber", rechts)):
+                if not any(zeilen):
+                    continue
+                pdf.text(x, y, titel, 8, grau=0.4)
+                texte = [u for z in zeilen if z for u in umbrechen(z, voll / 2 - 10, 10)]
+                for i, z in enumerate(texte):
+                    pdf.text(x, y + 14 + 13 * i, z, 10, fett=not i)
+                hoch.append(len(texte))
+            y += 14 + 13 * max(hoch, default=0) + 8
+        else:
+            pdf.text(_LINKS, y - 6, wer, 9)
+            y += 6
+        pdf.flaeche(_LINKS, y, voll, 18, 0.88)
+        zellen(y + 12.5, [s for s, _ in _SPALTEN], True)
+        return y + 18
+
+    y = kopf()
+    for t in tage:
+        tag = date.fromisoformat(t["tag"])
+        for i, z in enumerate(t["zeiten"] or [None]):
+            text = umbrechen(_bemerkung(t, z, not i), _SPALTEN[-1][1] - 8, 8)
+            h = max(15.0, 5 + 10 * len(text))
+            if y + h > _UNTEN:
+                y = kopf()
+            if tag.weekday() > 4 or t["art"]:
+                pdf.flaeche(_LINKS, y, voll, h, 0.95)
+            pdf.flaeche(_LINKS, y + h, voll, 0.4, 0.75)
+            zahlen = [dauer(t["pause"]) if t["pause"] >= 60 else "", dauer(t["ist"]) if t["zeiten"] else "", dauer(t["soll"]) if t["soll"] else "",
+                      dauer(t["diff"], True) if t["diff"] is not None and (t["diff"] or t["zeiten"]) else ""]  # fmt: skip
+            zellen(y + 11, [f"{_WOCHE[tag.weekday()]} {tag:%d.%m.%y}" if not i else "", _hm(z["von"]) if z else "", _hm(z["bis"]) if z and z["bis"] else "",
+                              *(zahlen if not i else [""] * 4), ""])  # fmt: skip
+            for n, teil in enumerate(text):
+                pdf.text(BREIT - _LINKS - _SPALTEN[-1][1] + 4, y + 11 + 10 * n, teil, 8)
+            y += h
+    if y + 100 > _UNTEN:
+        y = kopf()
+    s = summen(tage)
+    pdf.flaeche(_LINKS, y, voll, 20, 0.88)
+    zellen(y + 13.5, ["Summe", "", "", dauer(s["pause"]), dauer(s["ist"]), dauer(s["soll"]), dauer(s["diff"], True), ""], True)
+    y += 34
+    frei = [f"{n} Tage {ARTEN[k]}" if n != 1 else f"1 Tag {ARTEN[k]}" for k in ("urlaub", "krank") if (n := sum(t["art"] == k for t in tage))]
+    pdf.text(_LINKS, y, "Angaben in Stunden:Minuten. Die Pause ist schon abgezogen." + (" Im Zeitraum: " + ", ".join(frei) + "." if frei else ""), 8, grau=0.3)
+    for i, text in enumerate(("Datum, Unterschrift Beschäftigt", "Datum, Unterschrift Arbeitgeber")):
+        x = _LINKS + i * (voll / 2 + 10)
+        pdf.flaeche(x, y + 52, voll / 2 - 10, 0.6, 0.2)
+        pdf.text(x, y + 63, text, 8, grau=0.3)
+    for i in range(len(pdf.seiten)):
+        fuss = f"Erstellt am {_de(r.heute)} mit KiraPortal"
+        pdf.seiten.append(pdf.seiten.pop(0))  # text() schreibt immer auf die letzte Seite
+        pdf.text(_LINKS, HOCH - 28, fuss, 7.5, grau=0.4)
+        nr = f"Seite {i + 1} von {len(pdf.seiten)}"
+        pdf.text(BREIT - _LINKS - breite(nr, 7.5), HOCH - 28, nr, 7.5, grau=0.4)
+    return pdf.fertig()
+
+
+# ----- Speichern und Befehle
+class Arbeitszeit:
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(hass, 1, "kiraportal.arbeitszeit", private=True, atomic_writes=True)
+        self._alle: dict[str, dict[str, Any]] = {}
+        self._schloss = asyncio.Lock()
+
+    async def laden(self) -> None:
+        self._alle = await self._store.async_load() or {}
+
+    def _von(self, ids: list[str]) -> tuple[str, dict[str, Any]]:
+        """Bei zusammengefassten Benutzern gilt, wer schon Zeiten hat, zuerst der Login, der bleibt."""
+        i = next((i for i in ids if i in self._alle), ids[0])
+        return i, {k: deepcopy(self._alle.get(i, {}).get(k, v)) for k, v in VORGABE.items()}
+
+    def _antwort(self, d: dict[str, Any], monat: str | None = None) -> dict[str, Any]:
+        r = Rechner(d, dt_util.utcnow().timestamp())
+        einst = {k: d[k] for k in ("person", "arbeitgeber", "modelle", "stufen", "rechnen")}
+        return {**r.stand(), "monat": r.monat(monat or f"{r.heute:%Y-%m}"), "einst": einst}
+
+    def stand(self, ids: list[str]) -> dict[str, Any]:
+        return self._antwort(self._von(ids)[1])
+
+    def kurz(self, ids: list[str]) -> dict[str, Any]:
+        s = Rechner(self._von(ids)[1], dt_util.utcnow().timestamp()).stand()
+        return {"an": bool(s["laeuft"]), "pause": bool(s["laeuft"] and s["laeuft"]["pause"]), "ist": s["heute"]["ist"], "rest": s["heute"]["rest"]}
+
+    def datei(self, ids: list[str], von: Any, bis: Any, art: str, name: str) -> tuple[bytes, str]:
+        try:
+            a, b = date.fromisoformat(_datum(von)), date.fromisoformat(_datum(bis))
+        except vol.Invalid as err:
+            raise ValueError(err.msg) from None
+        if not 0 <= (b - a).days < _TAGE_MAX:
+            raise ValueError("Der Zeitraum muss zwischen einem Tag und einem Jahr liegen.")
+        r = Rechner(self._von(ids)[1], dt_util.utcnow().timestamp())
+        datei = f"Arbeitszeit_{a:%Y-%m}" if (a, b) == monat_grenzen(f"{a:%Y-%m}") else f"Arbeitszeit_{a}_bis_{b}"
+        return als_pdf(r, a, b, name) if art == "pdf" else als_csv(r, a, b), f"{datei}.{art}"
+
+    async def vergessen(self, user: str) -> None:
+        """Zu einem gelöschten Benutzer nichts aufheben."""
+        async with self._schloss:
+            if self._alle.pop(user, None):
+                await self._store.async_save(self._alle)
+
+    async def befehl(self, b: Any, ids: list[str]) -> dict[str, Any]:
+        if not isinstance(b, dict) or not (tun := getattr(self, f"_b_{b.get('aktion')}", None)):
+            raise ValueError("Anfrage abgelehnt")
+        monat = b.get("monat")
+        if monat is not None:
+            monat_grenzen(monat)
+        async with self._schloss:
+            i, d = self._von(ids)
+            if tun(d, b) is not False:
+                alle = {**self._alle, i: d}
+                await self._store.async_save(alle)
+                self._alle = alle
+        return self._antwort(d, monat)
+
+    def _b_monat(self, d: dict[str, Any], b: dict[str, Any]) -> bool:
+        return False
+
+    # Stempeln. Jeder Stempel merkt sich den Eintrag davor, damit er sich zurücknehmen lässt
+    def _stempel(self, d: dict[str, Any], laeuft: bool) -> tuple[dict[str, Any] | None, int]:
+        t = int(dt_util.utcnow().timestamp())
+        z = next((z for z in d["zeiten"] if z["bis"] is None), None)
+        if laeuft and not z:
+            raise ValueError("Du bist nicht eingestempelt.")
+        if not laeuft and z:
+            raise ValueError("Du bist schon eingestempelt.")
+        d["rueck"] = {"zeit": t, "id": z["id"] if z else "", "vorher": deepcopy(z)}
+        return z, t - t % 60
+
+    def _b_kommen(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        _, t = self._stempel(d, False)
+        t = max([t, *(z["bis"] for z in d["zeiten"] if z["bis"] <= t + 60)])
+        d["zeiten"].append({"id": (i := secrets.token_hex(6)), "von": t, "bis": None, "pausen": [], "notiz": ""})
+        d["rueck"]["id"] = i
+
+    def _b_pause(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        z, t = self._stempel(d, True)
+        if z["pausen"] and z["pausen"][-1][1] is None:
+            raise ValueError("Deine Pause läuft schon.")
+        z["pausen"].append([max(t, z["von"], z["pausen"][-1][1] if z["pausen"] else 0), None])
+
+    def _b_weiter(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        z, t = self._stempel(d, True)
+        if not z["pausen"] or z["pausen"][-1][1] is not None:
+            raise ValueError("Du hast gerade keine Pause.")
+        self._pause_zu(z, t)
+
+    @staticmethod
+    def _pause_zu(z: dict[str, Any], t: int) -> None:
+        if z["pausen"] and z["pausen"][-1][1] is None:
+            if t > z["pausen"][-1][0]:
+                z["pausen"][-1][1] = t
+            else:  # keine volle Minute
+                z["pausen"].pop()
+
+    def _b_gehen(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        z, t = self._stempel(d, True)
+        self._pause_zu(z, t)
+        if t > z["von"]:
+            z["bis"] = t
+        else:
+            d["zeiten"].remove(z)
+
+    def _b_rueckgaengig(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        r = d["rueck"]
+        if not r or dt_util.utcnow().timestamp() - r["zeit"] >= _RUECK:
+            raise ValueError("Das lässt sich nicht mehr zurücknehmen. Berichtige es unter „Zeiten“.")
+        d["zeiten"] = [z for z in d["zeiten"] if z["id"] != r["id"]] + ([r["vorher"]] if r["vorher"] else [])
+        d["rueck"] = None
+
+    # Nachtragen und berichtigen
+    def _b_eintrag(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        """Datum und Uhrzeiten wie eingetippt. Was vor dem Kommen liegt, gehört zum nächsten Tag."""
+        i, notiz, roh = b.get("id") or "", _pruefen(vol.Schema(_text(200)), b.get("notiz", "")), b.get("pausen", [])
+        if not isinstance(roh, list) or len(roh) > 12 or not all(isinstance(p, list) and len(p) == 2 for p in roh):
+            raise ValueError("Da stimmt eine Angabe nicht.")
+        alt = next((z for z in d["zeiten"] if z["id"] == i), None)
+        if i and not alt:
+            raise ValueError("Diesen Eintrag gibt es nicht mehr.")
+        tag, zone = date.fromisoformat(_pruefen(vol.Schema(_datum), b.get("datum"))), dt_util.get_default_time_zone()
+
+        def wann(u: Any, nach: int | None = None) -> int:
+            z, t = _uhr(u), tag
+            s = int(datetime.combine(t, z, zone).timestamp())
+            return s if nach is None or s >= nach else int(datetime.combine(t + timedelta(1), z, zone).timestamp())
+
+        jetzt = int(dt_util.utcnow().timestamp())
+        von = wann(b.get("von"))
+        laeuft = bool(alt and alt["bis"] is None and not b.get("bis"))
+        bis = None if laeuft else wann(b.get("bis"), von)
+        if von > jetzt or (bis or 0) > jetzt + 60:
+            raise ValueError("Die Zeit liegt in der Zukunft.")
+        if bis is not None and bis <= von:
+            raise ValueError("Das Gehen muss nach dem Kommen liegen.")
+        ende, pausen = bis or jetzt, []
+        for n, (a, e) in enumerate(roh):
+            pa = wann(a, von)
+            offen = laeuft and not e and n == len(roh) - 1
+            pausen.append([pa, None if offen else wann(e, pa)])
+        pausen.sort(key=lambda p: p[0])
+        grenze = von
+        for pa, pe in pausen:
+            if pa < grenze or pa > ende or (pe is not None and not pa < pe <= ende):
+                raise ValueError("Die Pausen müssen zwischen Kommen und Gehen liegen und dürfen sich nicht überschneiden.")
+            grenze = pe or ende
+        for z in d["zeiten"]:
+            if z["id"] != i and von < (z["bis"] or jetzt) and z["von"] < ende:
+                raise ValueError(f"Das überschneidet sich mit dem Eintrag vom {_de(tag_von(z['von']))}, {_hm(z['von'])} Uhr.")
+        neu = {"id": i or secrets.token_hex(6), "von": von, "bis": bis, "pausen": pausen, "notiz": notiz}
+        d["zeiten"] = sorted([*(z for z in d["zeiten"] if z["id"] != i), neu], key=lambda z: z["von"])
+        d["rueck"] = None
+
+    def _b_eintrag_weg(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        rest = [z for z in d["zeiten"] if z["id"] != b.get("id")]
+        if len(rest) == len(d["zeiten"]):
+            raise ValueError("Diesen Eintrag gibt es nicht mehr.")
+        d["zeiten"], d["rueck"] = rest, None
+
+    def _b_tage(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        """Urlaub, krank und so weiter. Über mehrere Tage nur da, wo auch gearbeitet würde."""
+        von, bis = (date.fromisoformat(_pruefen(vol.Schema(_datum), b.get(k))) for k in ("von", "bis"))
+        art = b.get("art")
+        if art not in ("", *ARTEN):
+            raise ValueError("Anfrage abgelehnt")
+        if not 0 <= (bis - von).days < _TAGE_MAX:
+            raise ValueError("Das Ende muss nach dem Anfang liegen, höchstens ein Jahr später.")
+        tage = [von + timedelta(i) for i in range((bis - von).days + 1)]
+        if art:
+            r = Rechner({**d, "tage": {}}, dt_util.utcnow().timestamp())
+            if len(tage) > 1 and not (tage := [t for t in tage if r.soll(t)]):
+                raise ValueError("In diesem Zeitraum hast du keinen Arbeitstag.")
+        for t in tage:
+            d["tage"].pop(t.isoformat(), None)
+            if art:
+                d["tage"][t.isoformat()] = art
+
+    # Einstellungen
+    def _b_modell(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        """Ein neues Modell gilt ab seinem Datum. Was davor war, bleibt, wie es gerechnet wurde. Ohne Datum gilt es für alles."""
+        m = _pruefen(_MODELL, b.get("modell"))
+        rest = [x for x in d["modelle"] if x["ab"] != m["ab"]] if m["ab"] else []
+        if len(rest) > 50:
+            raise ValueError("Das sind zu viele Änderungen.")
+        d["modelle"] = sorted([*rest, m], key=lambda x: x["ab"])
+
+    def _b_modell_weg(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        if not b.get("ab") or not any(x["ab"] == b["ab"] for x in d["modelle"]):
+            raise ValueError("Das gibt es nicht mehr.")
+        d["modelle"] = [x for x in d["modelle"] if x["ab"] != b["ab"]]
+
+    def _b_stufen(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        s = _pruefen(_STUFEN, b.get("stufen"))
+        s["liste"].sort(key=lambda x: x["von"])
+        ende = ""
+        for x in s["liste"]:
+            if x["bis"] < x["von"]:
+                raise ValueError("Bei einer Stufe liegt das Ende vor dem Anfang.")
+            if x["von"] <= ende:
+                raise ValueError("Die Stufen dürfen sich nicht überschneiden.")
+            ende = x["bis"]
+        if s["an"] and not s["liste"]:
+            raise ValueError("Bitte mindestens eine Stufe eintragen.")
+        d["stufen"] = s
+
+    def _b_angaben(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        d |= _pruefen(_ANGABEN, b.get("angaben"))
+
+    def _b_rechnen(self, d: dict[str, Any], b: dict[str, Any]) -> None:
+        d["rechnen"] = _pruefen(_RECHNEN, b.get("rechnen"))

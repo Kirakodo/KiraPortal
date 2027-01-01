@@ -31,6 +31,7 @@ from homeassistant.helpers.storage import Store
 
 from .ablaeufe import Ablaeufe
 from .ansichten import setzen
+from .arbeitszeit import Arbeitszeit
 from .bestand import Bestand
 from .const import DOMAIN, SEITEN, VORGABE, GrocyFehler
 from .daten import Daten
@@ -64,6 +65,7 @@ _DATEIEN = {
     "/designer.js": ("designer.js", "text/javascript"),
     "/gesundheit.js": ("gesundheit.js", "text/javascript"),
     "/medikamente.js": ("medikamente.js", "text/javascript"),
+    "/arbeitszeit.js": ("arbeitszeit.js", "text/javascript"),
     "/anordnung.js": ("anordnung.js", "text/javascript"),
     "/events.js": ("events.js", "text/javascript"),
     "/designs.js": ("designs.js", "text/javascript"),
@@ -131,6 +133,7 @@ class Portal:
         self.designs = Designs(hass)
         self.fernbedienung = Fernbedienung(hass)
         self.gesundheit = Gesundheit(hass)
+        self.arbeitszeit = Arbeitszeit(hass)
         self.vorhang = Vorhang(hass, self.designs, self.entwuerfe)
         self.designs.dazu(self.vorhang, self.entwuerfe)
         self.ablaeufe = Ablaeufe(hass, self.designs, self.entwuerfe)
@@ -166,6 +169,7 @@ class Portal:
         self.sitzungen = d.get("sitzungen", {})
         self.protokoll = d.get("protokoll", [])
         await self.live_seiten.laden()
+        await self.arbeitszeit.laden()
         if self._ohne_alte_seiten() or alt.keys() - VORGABE.keys():  # Reste früherer Fassungen, zum Beispiel ein Passwort, nicht liegen lassen
             await self._store.async_save(self._inhalt())
 
@@ -252,6 +256,9 @@ class Portal:
             app.router.add_get("/api/gesundheit", self._gesundheit)
             app.router.add_post("/api/gesundheit", self._gesundheit)
             app.router.add_get("/api/gesundheit/medikationsplan.pdf", self._medikationsplan)
+            app.router.add_get("/api/arbeitszeit", self._arbeitszeit)
+            app.router.add_post("/api/arbeitszeit", self._arbeitszeit)
+            app.router.add_get("/api/arbeitszeit/zeiten.{art:pdf|csv}", self._stundenzettel)
             app.router.add_get("/api/vorhang", self._vorhang)
             app.router.add_post("/api/vorhang", self._vorhang)
             app.router.add_get("/api/designer", self._designer)
@@ -676,6 +683,28 @@ class Portal:
         art = "attachment" if "laden" in r.query else "inline"
         return web.Response(body=pdf[0], content_type="application/pdf", headers={"Content-Disposition": f'{art}; filename="{pdf[1]}"'})
 
+    def _meine(self, user: User | Konto) -> list[str]:
+        """Wie _ids, der eigene Login zuerst."""
+        return [user.id, *sorted(self._ids(user) - {user.id})]
+
+    async def _arbeitszeit(self, r: web.Request) -> web.Response:
+        ids = self._meine(await self._wer(r, "arbeitszeit"))
+        try:
+            return web.json_response(await self.arbeitszeit.befehl(await r.json(), ids) if r.method == "POST" else self.arbeitszeit.stand(ids))
+        except ValueError as err:
+            return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
+
+    async def _stundenzettel(self, r: web.Request) -> web.Response:
+        """Die eigenen Zeiten eines Zeitraums als PDF oder für Excel."""
+        user, art = await self._wer(r, "arbeitszeit"), r.match_info["art"]
+        try:
+            roh, name = self.arbeitszeit.datei(self._meine(user), r.query.get("von"), r.query.get("bis"), art, user.name or "")
+        except ValueError as err:
+            return web.Response(status=400, text=str(err))
+        weg = "attachment" if "laden" in r.query or art == "csv" else "inline"
+        typ = "application/pdf" if art == "pdf" else "text/csv"
+        return web.Response(body=roh, content_type=typ, headers={"Content-Disposition": f'{weg}; filename="{name}"'})
+
     async def _vorhang(self, r: web.Request) -> web.Response:
         await self._wer(r, "vorhang")
         if r.method == "POST":
@@ -761,6 +790,8 @@ class Portal:
                 kurz[s] = self.fernbedienung.kurz()
             elif s == "gesundheit":
                 kurz[s] = await self.gesundheit.kurz(self._ids(user))
+            elif s == "arbeitszeit":
+                kurz[s] = self.arbeitszeit.kurz(self._meine(user))
             elif s == "vorhang":
                 kurz[s] = await self.vorhang.kurz()
             elif s.startswith("lp-"):
