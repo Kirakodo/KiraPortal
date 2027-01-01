@@ -270,6 +270,7 @@ async def konto(hass: HomeAssistant, verbindung: websocket_api.ActiveConnection,
         konten.pop(i, None)
         leute.pop(i, None)
         p.abmelden(i)
+        await p.arbeitszeit.vergessen(i)
     elif aktion == "neu" and name.casefold() in p.namen():
         return nein(f"„{name}“ ist schon vergeben")
     elif aktion == "aendern" and i not in konten:

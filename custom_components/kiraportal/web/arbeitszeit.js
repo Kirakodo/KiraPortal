@@ -1,0 +1,433 @@
+// Arbeitszeit: stempeln, Rest und Überstunden sehen, Zeiten berichtigen, Stundenzettel senden. Gerechnet wird in Home Assistant (arbeitszeit.py).
+(() => {
+  if (customElements.get("kira-arbeitszeit")) return;
+  const el = (tag, w = {}, ...k) => {
+    const e = document.createElement(tag);
+    for (const [n, v] of Object.entries(w)) n.startsWith("on") ? e.addEventListener(n.slice(2), v) : n in e && n !== "list" ? e[n] = v : e.setAttribute(n, v);
+    e.append(...k.flat().filter((x) => x != null));
+    return e;
+  };
+  const WOCHE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], TAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+  const ARTEN = [["urlaub", "Urlaub"], ["krank", "Krank"], ["feiertag", "Feiertag"], ["ausgleich", "Überstunden frei"]];
+  const LAENDER = { "": "Nur bundesweite", keine: "Keine", BW: "Baden-Württemberg", BY: "Bayern", BE: "Berlin", BB: "Brandenburg", HB: "Bremen", HH: "Hamburg", HE: "Hessen", MV: "Mecklenburg-Vorpommern", NI: "Niedersachsen", NW: "Nordrhein-Westfalen", RP: "Rheinland-Pfalz", SL: "Saarland", SN: "Sachsen", ST: "Sachsen-Anhalt", SH: "Schleswig-Holstein", TH: "Thüringen" };
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const mittag = (tag) => new Date(tag + "T12:00");
+  const plus = (tag, n) => { const d = mittag(tag); d.setDate(d.getDate() + n); return iso(d); };
+  const uhr = (s) => new Date(s * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const datum = (tag) => mittag(tag).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+  const langTag = (tag) => mittag(tag).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  const monatName = (m) => mittag(m + "-01").toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  const monatPlus = (m, n) => { const d = mittag(m + "-01"); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+  const monatEnde = (m) => plus(monatPlus(m, 1) + "-01", -1);
+  const hm = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
+  const dauer = (s) => hm(Math.floor(s / 60)), auf = (s) => hm(Math.ceil(s / 60));
+  const mitZeichen = (s) => { const m = Math.trunc(s / 60); return (m < 0 ? "−" : m > 0 ? "+" : "") + hm(Math.abs(m)); };
+  const klasse = (s) => s <= -60 ? "minus" : s >= 60 ? "plus" : "";
+  /** „7:42“, „7,7“ oder „8“ in Minuten, sonst NaN. */
+  function minuten(text) {
+    const t = text.trim(), a = /^([+-]?)(\d{1,4}):([0-5]\d)$/.exec(t);
+    if (a) return (a[1] === "-" ? -1 : 1) * (a[2] * 60 + +a[3]);
+    return /^[+-]?\d{1,4}([.,]\d{1,2})?$/.test(t) ? Math.round(Number(t.replace(",", ".")) * 60) : NaN;
+  }
+  const ZEICHEN = { ein: "▶", pause: "❚❚", aus: "■" };
+
+  const STIL = `
+:host { display: block; overflow-x: clip; width: 100%; color: #e6edf6; font: 16px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color-scheme: dark; --blau: #3b82f6; --tuerkis: #2dd4bf; --leise: #a9b6c6; --rand: #2b3646; --panel: #131a24; --tief: #0a0d12; --rot: #f87171; --gelb: #fbbf24; }
+* { box-sizing: border-box; } [hidden] { display: none !important; } h2, h3, p, ul, dl, dd, fieldset { margin: 0; padding: 0; } h2 { font-size: 1.1rem; } h3 { font-size: 1rem; } p, small { color: var(--leise); font-size: .9rem; } ul { list-style: none; } fieldset { border: 0; min-width: 0; }
+button, input, select { font: inherit; color: inherit; } button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 2px solid var(--tuerkis); outline-offset: 2px; }
+.karte, .stapel { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); } .karte { padding: 18px; background: var(--panel); border: 1px solid var(--rand); border-radius: 14px; }
+.kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; } .kopf > h2 { min-width: 0; overflow-wrap: anywhere; } .reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ende { justify-content: flex-end; } .ende .links { margin-right: auto; }
+.knopf { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 14px; white-space: nowrap; color: inherit; text-decoration: none; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .knopf:hover:enabled, a.knopf:hover { border-color: var(--blau); } .knopf.haupt { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; } .knopf.sicher { background: #b91c1c; border-color: #ef4444; color: #fff; }
+.status { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; } .status::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--leise); border-radius: 50%; } .status.an { color: var(--tuerkis); } .status.an::before { background: var(--tuerkis); border-color: var(--tuerkis); } .status.pause { color: var(--gelb); } .status.pause::before { background: var(--gelb); border-color: var(--gelb); border-radius: 2px; }
+.rest b { display: block; font-size: clamp(2.6rem, 14vw, 3.6rem); line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; } .rest span { color: var(--leise); }
+.balken { height: 10px; background: var(--tief); border: 1px solid var(--rand); border-radius: 6px; overflow: hidden; } .balken i { display: block; height: 100%; background: var(--tuerkis); }
+.stempel { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .stempel button { display: flex; align-items: center; flex-direction: column; justify-content: center; gap: 2px; min-height: 76px; padding: 6px; font-size: 1.05rem; font-weight: 600; white-space: nowrap; border: 1px solid var(--rand); border-radius: 14px; background: var(--tief); } .stempel .ein { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); } .stempel .pause { color: #0e1116; background: var(--gelb); border-color: var(--gelb); } .stempel .aus { border-color: var(--rot); } .stempel i { font-style: normal; font-size: .9rem; }
+.zahlen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .zahlen div { min-width: 0; padding: 8px 10px; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .zahlen dt { font-size: .85rem; color: var(--leise); } .zahlen dd { font-weight: 600; font-variant-numeric: tabular-nums; } .plus { color: var(--tuerkis); } .minus { color: var(--gelb); }
+.hinweis { padding: 12px; color: #fde68a; border: 1px solid var(--gelb); border-radius: 12px; } .info { padding: 12px 14px; color: #ccfbf1; background: #0f2f2c; border: 1px solid #1d5f57; border-radius: 12px; }
+.woche { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .woche li { display: grid; gap: 4px; justify-items: center; padding: 8px 2px; font-variant-numeric: tabular-nums; border: 1px solid var(--rand); border-radius: 10px; } .woche small { font-size: .8rem; } .woche .heute { border-color: var(--tuerkis); } .woche .ruhig b { color: var(--leise); font-weight: 400; } @media (max-width: 480px) { .woche { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tagzeile { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; min-height: 56px; padding: 8px 4px; text-align: left; background: none; border: 0; border-top: 1px solid var(--rand); } .tagzeile:hover { background: #1a2331; } .tagzeile b, .tagzeile small { display: block; overflow-wrap: anywhere; } .tagzeile > :last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .tagzeile.ruhig { min-height: 44px; } .tagzeile.ruhig b { font-weight: 400; color: var(--leise); } .tagzeile .offen { color: var(--tuerkis); }
+.eintrag { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rand); } .eintrag > div { min-width: 0; } .eintrag b, .eintrag small { display: block; overflow-wrap: anywhere; }
+.wahl { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--tief); border: 1px solid var(--rand); border-radius: 12px; } .wahl button { flex: 1; min-height: 44px; padding: 0 8px; white-space: nowrap; color: var(--leise); background: none; border: 0; border-radius: 9px; } .wahl button[aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); }
+.tage { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .tage button { min-height: 44px; padding: 0; color: var(--leise); background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .tage [aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); border-color: var(--tuerkis); }
+form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; align-content: start; min-width: 0; color: var(--leise); font-size: .88rem; } .paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .drei { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+input, select { width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px; color: #e6edf6; font-size: 1rem; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .paar input, .pausen input { padding: 10px 8px; } .stufe .paar input { font-size: .95rem; } .pausen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 8px; align-items: end; } .pausen .knopf { min-height: 46px; padding: 0; }
+.jetag { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); } .jetag label { grid-template-columns: minmax(0, 1fr) 110px; align-items: center; color: #e6edf6; font-size: 1rem; }
+.stufe { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; background: #0e1116; border: 1px solid var(--rand); border-radius: 12px; } .stufe.jetzt { border-color: var(--tuerkis); }
+.schalter { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; width: 100%; padding: 0; background: none; border: 0; text-align: left; } .schalter span { flex: none; min-width: 64px; text-align: center; padding: 6px 14px; font-weight: 600; border: 1px solid var(--rand); border-radius: 99px; color: var(--leise); background: var(--tief); } .schalter[aria-checked=true] span { color: #0e1116; background: var(--tuerkis); border-color: var(--tuerkis); }
+.fehltext { color: var(--rot); } details summary { min-height: 44px; display: flex; align-items: center; color: var(--leise); cursor: pointer; } summary::before { content: "›"; width: 18px; font-size: 1.3rem; line-height: 1; } details[open] > summary::before { transform: rotate(90deg); transform-origin: 4px 60%; }
+dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 18px; overflow: auto; overscroll-behavior: contain; color: inherit; background: var(--panel); border: 1px solid var(--rand); border-radius: 16px; } dialog::backdrop { background: rgba(0,0,0,.65); }
+.meldung { position: fixed; pointer-events: none; z-index: 9; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 10px 14px; color: #ccfbf1; font-size: 1rem; background: #0f2f2c; border: 1px solid var(--tuerkis); border-radius: 10px; } .meldung.schlecht { color: #fecaca; background: #3b1d1d; border-color: #f87171; }
+`;
+
+  class Arbeitszeit extends HTMLElement {
+    constructor() {
+      super();
+      this._alles = el("div");
+      this._meldung = el("p", { className: "meldung", role: "status", hidden: true });
+      this.attachShadow({ mode: "open" }).append(el("style", { textContent: STIL }), this._alles, this._meldung);
+      this._teile = {};
+    }
+    connectedCallback() { this._takt = setInterval(() => this._ticken(), 1000); }
+    disconnectedCallback() { clearInterval(this._takt); }
+    set daten(d) {
+      if (this._laeuft) return; // die Antwort auf den eigenen Befehl ist neuer
+      if (this._d && this._d.monat.monat !== d.monat.monat) d = { ...d, monat: this._d.monat }; // wer zurückgeblättert hat, bleibt dort
+      this._setzen(d);
+    }
+    _setzen(d) {
+      this._d = d;
+      this._seit = performance.now();
+      if (!this._an) {
+        this._an = window.kiraAnordnung({ reiter: [{ id: "stempeln", titel: "Stempeln" }, { id: "zeiten", titel: "Zeiten" }, { id: "einstellungen", titel: "Einstellungen" }], min: 400, ...this.anordnung });
+        this._alles.replaceChildren(this._an.feld);
+        this.bereit?.(this._an);
+      }
+      const heute = iso(new Date());
+      this._teil("stempel", [d.laeuft, d.heute, d.hinweise, d.rueck], () => this._stempel(d));
+      this._teil("woche", [d.woche, heute], () => this._woche(d.woche, heute));
+      this._teil("konto", d.konto, () => this._konto(d.konto));
+      this._teil("zettel", [d.monat, d.einst.arbeitgeber.email], () => this._zettel(d.monat));
+      this._teil("tage", [d.monat, heute], () => this._tage(d.monat, heute));
+      this._teil("modell", [d.einst.modelle, !!d.konto.ab, heute], () => this._modell(d.einst.modelle, heute));
+      this._teil("stufen", [d.einst.stufen, heute], () => this._stufen(d.einst.stufen, heute));
+      this._teil("angaben", [d.einst.person, d.einst.arbeitgeber], () => this._angaben(d.einst));
+      this._teil("rechnen", d.einst.rechnen, () => this._rechnen(d.einst.rechnen));
+      this._an.setzen([["stempel", "Stempeln", "stempeln"], ["woche", "Diese Woche", "stempeln"], ["konto", "Überstunden", "stempeln"], ["zettel", "Stundenzettel", "zeiten"], ["tage", "Tage", "zeiten"],
+        ["modell", "Arbeitszeit", "einstellungen"], ["stufen", "Wiedereingliederung", "einstellungen"], ["angaben", "Arbeitgeber und du", "einstellungen"], ["rechnen", "Pausen, Feiertage, Überstunden", "einstellungen"]]
+        .map(([id, titel, reiter]) => ({ id, titel, reiter, e: this._teile[id].e })));
+      this._ticken();
+    }
+    /** Baut eine Karte nur neu, wenn sich ihre Daten geändert haben und dort niemand etwas eingibt. */
+    _teil(name, daten, bauen) {
+      const stand = JSON.stringify(daten), t = this._teile[name] ||= {};
+      if (t.stand === stand || t.offen) return;
+      t.stand = stand;
+      t.e = bauen();
+    }
+    _offen(name) { this._teile[name].offen = true; }
+    _sagen(t, schlecht = false) {
+      const m = this._meldung;
+      m.textContent = t; m.hidden = false; m.classList.toggle("schlecht", schlecht);
+      clearTimeout(this._weg); this._weg = setTimeout(() => { m.hidden = true; }, 5000);
+    }
+    /** Schickt einen Befehl und zeigt den neuen Stand. Wirft, wenn es nicht geklappt hat. */
+    async _senden(befehl, teil = "") {
+      if (this._laeuft) throw new Error("Einen Moment, das Letzte wird noch gespeichert.");
+      this._laeuft = true;
+      this._alles.inert = true;
+      try {
+        const d = await this.api({ monat: this._d.monat.monat, ...befehl });
+        if (teil) this._teile[teil].offen = false;
+        this._setzen(d);
+      } catch (e) {
+        throw e instanceof TypeError ? new Error("Keine Verbindung. Bitte prüfen, ob es gespeichert wurde.") : e;
+      } finally {
+        this._laeuft = false;
+        this._alles.inert = false;
+      }
+    }
+    async _tun(befehl, text, teil = "") {
+      try {
+        await this._senden(befehl, teil);
+        if (text) this._sagen(text);
+      } catch (e) { this._sagen(e?.message || "Das hat nicht geklappt.", true); }
+    }
+    /** Ein Knopf, der erst beim zweiten Tippen etwas tut. */
+    _sicher(text, frage, tun, klasse = "") {
+      let uhr;
+      const zurueck = () => { clearTimeout(uhr); k.classList.remove("sicher"); k.textContent = text; };
+      const k = this._knopf(text, () => {
+        if (k.classList.contains("sicher")) { zurueck(); return tun(); }
+        k.classList.add("sicher"); k.textContent = frage;
+        uhr = setTimeout(zurueck, 4000);
+      }, klasse, { onblur: zurueck });
+      return k;
+    }
+    _knopf(text, tun, klasse = "", mehr = {}) { return el("button", { type: "button", className: "knopf " + klasse, textContent: text, onclick: tun, ...mehr }); }
+    _wahl(name, liste, da, tun) {
+      const w = el("div", { className: "wahl", role: "group", "aria-label": name }, ...liste.map(([id, t]) => el("button", { type: "button", "aria-pressed": String(id === da), textContent: t, onclick: (e) => {
+        for (const b of w.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+        tun(id);
+      } })));
+      return w;
+    }
+    _wochentage(da, tun) {
+      const an = new Set(da);
+      return el("div", { className: "tage", role: "group", "aria-label": "Arbeitstage" }, ...WOCHE.map((t, i) => el("button", { type: "button", "aria-pressed": String(an.has(i)), "aria-label": TAGE[i], textContent: t, onclick: (e) => {
+        an.delete(i) || an.add(i);
+        e.currentTarget.setAttribute("aria-pressed", String(an.has(i)));
+        tun([...an].sort());
+      } })));
+    }
+    _schalter(text, an, tun) {
+      const s = el("span", { textContent: an ? "An" : "Aus" });
+      const k = el("button", { type: "button", className: "schalter", role: "switch", "aria-checked": String(an), onclick: () => {
+        an = !an;
+        k.setAttribute("aria-checked", String(an));
+        s.textContent = an ? "An" : "Aus";
+        tun(an);
+      } }, text, s);
+      return k;
+    }
+    /** Ein Fenster mit Formular. speichern() gibt einen Fehlertext zurück oder [Befehl, Meldung]. */
+    _fenster(titel, inhalt, speichern, links = null) {
+      const fehler = el("p", { className: "fehltext", role: "alert", hidden: true });
+      const zeigen = (t) => { fehler.textContent = t; fehler.hidden = false; fehler.scrollIntoView({ block: "nearest" }); };
+      const f = { zu: () => d.close(), tun: async (befehl, text) => {
+        form.inert = true;
+        try { await this._senden(befehl); d.close(); this._sagen(text); } catch (e) { zeigen(e?.message || "Das hat nicht geklappt."); } finally { form.inert = false; }
+      } };
+      const form = el("form", { noValidate: true, onsubmit: (ev) => {
+        ev.preventDefault();
+        const x = speichern();
+        typeof x === "string" ? zeigen(x) : f.tun(...x);
+      } }, el("h2", { textContent: titel }), ...inhalt, fehler, el("div", { className: "reihe ende" }, links?.(f), this._knopf(speichern ? "Abbrechen" : "Schließen", f.zu), speichern ? el("button", { className: "knopf haupt", textContent: "Speichern" }) : null));
+      const d = el("dialog", { "aria-label": titel, onclose: () => d.remove() }, form);
+      this.shadowRoot.append(d);
+      d.showModal();
+      return f;
+    }
+
+    // ----- Stempeln
+    _stempel(d) {
+      const l = d.laeuft, h = d.heute, st = h.stufe;
+      const knopf = (art, text, aktion, meldung) => el("button", { type: "button", className: art, onclick: () => this._tun({ aktion }, meldung) }, el("i", { "aria-hidden": "true", textContent: ZEICHEN[art] }), text);
+      const status = el("span", { className: "status" + (l ? l.pause ? " pause" : " an" : ""), textContent: l ? l.pause ? `Pause seit ${uhr(l.pause)} Uhr` : `Eingestempelt seit ${uhr(l.von)} Uhr` : "Nicht eingestempelt" });
+      this._live = { rest: el("b"), dazu: el("span"), balken: el("i"), ist: el("dd"), pause: el("dd"), ende: el("p") };
+      const z = this._live;
+      const dann = st && this._d.einst.stufen.liste[st.nr];
+      return el("section", { className: "karte" }, el("div", { className: "kopf" }, status, h.tag !== iso(new Date()) ? el("small", { textContent: `Begonnen am ${datum(h.tag)}` }) : null),
+        el("div", { className: "rest" }, z.rest, z.dazu), h.soll ? el("div", { className: "balken" }, z.balken) : null,
+        el("div", { className: "stempel" }, ...(!l ? [knopf("ein", "Einstempeln", "kommen", "Eingestempelt")] : [l.pause ? knopf("ein", "Pause beenden", "weiter", "Weiter geht’s") : knopf("pause", "Pause machen", "pause", "Pause läuft"), knopf("aus", "Ausstempeln", "gehen", "Ausgestempelt")])),
+        ...d.hinweise.map((t) => el("p", { className: "hinweis", textContent: "⚠ " + t })),
+        el("dl", { className: "zahlen" }, el("div", {}, el("dt", { textContent: "Gearbeitet" }), z.ist), el("div", {}, el("dt", { textContent: "Pause" }), z.pause), el("div", {}, el("dt", { textContent: "Soll" }), el("dd", { textContent: dauer(h.soll) }))),
+        z.ende,
+        h.abzug >= 60 ? el("p", { textContent: `${dauer(h.abzug)} Pflichtpause ist schon abgezogen, weil die eingetragene Pause zu kurz ist.` }) : null,
+        st ? el("p", { className: "info", textContent: `Wiedereingliederung, Stufe ${st.nr} von ${st.von_allen}: ${hm(st.min)} Std. am Tag bis ${datum(st.bis)}.${dann ? ` Danach ${hm(dann.min)} Std.` : ""}` }) : null,
+        l || d.rueck ? el("div", { className: "reihe" }, d.rueck ? this._knopf("Letzten Stempel zurücknehmen", () => this._tun({ aktion: "rueckgaengig" }, "Zurückgenommen")) : null,
+          l ? this._knopf("Zeit berichtigen", () => this._eintrag(h.tag, h.zeiten.find((x) => x.id === l.id))) : null) : null);
+    }
+    /** Zwischen zwei Abfragen zählt die Uhr hier weiter. */
+    _ticken() {
+      const d = this._d, z = this._live;
+      if (!d || !z || document.hidden) return;
+      const s = (performance.now() - this._seit) / 1000, l = d.laeuft, h = d.heute, arbeit = l && !l.pause ? s : 0, rest = Math.max(0, h.rest - arbeit), ist = h.ist + arbeit;
+      z.rest.textContent = h.soll ? rest ? auf(rest) : mitZeichen(ist - h.soll) || "0:00" : dauer(ist);
+      z.dazu.textContent = h.soll ? rest ? "Stunden Rest heute" : ist - h.soll >= 60 ? "Stunden mehr als dein Soll" : "Dein Soll für heute ist geschafft" : (h.name ? `Heute: ${h.name}. ` : "Heute kein Soll. ") + "Gearbeitete Stunden";
+      z.balken.style.width = Math.min(100, h.soll ? ist / h.soll * 100 : 0) + "%";
+      z.ist.textContent = dauer(ist);
+      z.pause.textContent = dauer(h.pause + (l?.pause ? s : 0));
+      const ende = h.ende && h.ende + (l?.pause && !h.pause_fehlt ? s : 0);
+      z.ende.hidden = !ende || !rest;
+      z.ende.textContent = ende ? `Feierabend um ${uhr(Math.ceil(ende / 60) * 60)} Uhr${h.pause_fehlt >= 60 ? `, mit ${auf(h.pause_fehlt)} Pause, die noch fehlt` : ""}` : "";
+    }
+    _woche(w, heute) {
+      return el("section", { className: "karte" }, el("h2", { textContent: "Diese Woche" }),
+        el("dl", { className: "zahlen" }, ...[["Rest", auf(w.rest)], ["Gearbeitet", dauer(w.ist)], ["Soll", dauer(w.soll)]].map(([n, t]) => el("div", {}, el("dt", { textContent: n }), el("dd", { textContent: t })))),
+        el("ul", { className: "woche" }, ...w.tage.map((t, i) => el("li", { className: (t.tag === heute ? "heute " : "") + (t.ist ? "" : "ruhig"), title: `${langTag(t.tag)}${t.name ? ", " + t.name : ""}: ${dauer(t.ist)} von ${dauer(t.soll)}` },
+          el("small", { textContent: WOCHE[i] }), el("b", { textContent: t.ist ? dauer(t.ist) : "–" }), el("small", { textContent: t.art ? { urlaub: "Urlaub", krank: "Krank", feiertag: "Feiertag", ausgleich: "Frei" }[t.art] : t.soll ? dauer(t.soll) : "frei" })))),
+        el("small", { textContent: "Oben gearbeitet, darunter dein Soll." }));
+    }
+    _konto(k) {
+      return el("section", { className: "karte" }, el("h2", { textContent: "Überstunden" }),
+        k.stand == null ? el("p", { textContent: "Gezählt wird ab deinem ersten Arbeitstag mit Stempel." }) : [el("div", { className: "rest " + klasse(k.stand) }, el("b", { textContent: mitZeichen(k.stand) })), el("p", { textContent: `Stunden, gezählt vom ${datum(k.ab)} bis gestern.` })]);
+    }
+
+    // ----- Zeiten
+    _blaettern(m) {
+      const zu = (n) => this._tun({ aktion: "monat", monat: monatPlus(m.monat, n) });
+      return el("div", { className: "reihe" }, this._knopf("‹", () => zu(-1), "", { "aria-label": "Monat zurück" }), this._knopf("›", () => zu(1), "", { "aria-label": "Monat weiter" }));
+    }
+    _zettel(m) {
+      let von = m.monat + "-01", bis = monatEnde(m.monat);
+      const email = this._d.einst.arbeitgeber.email, name = this._d.einst.person.name;
+      const teilbar = (() => { try { return navigator.canShare?.({ files: [new File([""], "a.pdf", { type: "application/pdf" })] }); } catch { return false; } })();
+      const url = (art, mehr = "") => `/api/arbeitszeit/zeiten.${art}?von=${von}&bis=${bis}${mehr}`;
+      const zeit = () => von === m.monat + "-01" && bis === monatEnde(m.monat) ? monatName(m.monat) : `${datum(von)} bis ${datum(bis)}`;
+      const links = [["PDF ansehen", "pdf", "", { className: "knopf haupt", target: "_blank", rel: "noopener" }], ["PDF speichern", "pdf", "&laden", { className: "knopf", download: "" }], ["Für Excel (CSV)", "csv", "", { className: "knopf", download: "" }]].map(([t, art, mehr, w]) => [el("a", { ...w, textContent: t }), art, mehr]);
+      const setzen = () => { for (const [a, art, mehr] of links) a.href = url(art, mehr); fuer.textContent = `Für ${zeit()}`; };
+      const senden = async (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        try {
+          const r = await fetch(url("pdf"));
+          if (!r.ok) throw new Error("Das PDF ließ sich nicht erstellen.");
+          await navigator.share({ files: [new File([await r.blob()], `Arbeitszeit_${von}_bis_${bis}.pdf`, { type: "application/pdf" })], title: `Arbeitszeit ${zeit()}` });
+        } catch (e) { if (e?.name !== "AbortError") this._sagen(e instanceof TypeError ? "Keine Verbindung." : e?.message || "Das hat nicht geklappt.", true); }
+        finally { b.disabled = false; }
+      };
+      const mailen = () => {
+        links[1][0].click(); // das PDF liegt danach bei den Downloads
+        const text = `Guten Tag,\n\nim Anhang ist mein Arbeitszeitnachweis für ${zeit()}.\n\nViele Grüße${name ? "\n" + name : ""}`;
+        setTimeout(() => { location.href = `mailto:${encodeURIComponent(email).replace("%40", "@")}?subject=${encodeURIComponent(`Arbeitszeitnachweis ${zeit()}`)}&body=${encodeURIComponent(text)}`; }, 600);
+        this._sagen("Das PDF wird gespeichert. Hänge es an die E-Mail an.");
+      };
+      const fuer = el("p"), eVon = el("input", { type: "date", value: von }), eBis = el("input", { type: "date", value: bis });
+      const neu = () => {
+        if (!eVon.value || !eBis.value || eVon.value > eBis.value) return;
+        [von, bis] = [eVon.value, eBis.value];
+        this._offen("zettel");
+        setzen();
+      };
+      eVon.onchange = eBis.onchange = neu;
+      setzen();
+      return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: "Stundenzettel" })), fuer,
+        el("div", { className: "reihe" }, ...links.map(([a]) => a), teilbar ? this._knopf("Senden", senden) : null, email || !teilbar ? this._knopf("Per E-Mail", mailen) : null),
+        el("details", { ontoggle: (e) => { // zugeklappt gilt wieder der Monat
+          if (e.target.open) return;
+          this._teile.zettel.offen = false;
+          [von, bis] = [eVon.value, eBis.value] = [m.monat + "-01", monatEnde(m.monat)];
+          setzen();
+        } }, el("summary", { textContent: "Anderer Zeitraum" }), el("div", { className: "paar" }, el("label", {}, "Von", eVon), el("label", {}, "Bis", eBis))));
+    }
+    _tage(m, heute) {
+      const zeilen = m.tage.filter((t) => t.tag <= heute || t.art || t.zeiten.length).reverse();
+      const zeile = (t) => {
+        const offen = t.zeiten.some((z) => z.bis == null), wann = t.zeiten.map((z) => `${uhr(z.von)}–${z.bis ? uhr(z.bis) : "jetzt"}`).join(", "), notiz = t.zeiten.map((z) => z.notiz).filter(Boolean).join(", ");
+        const was = [t.name, t.pause >= 60 ? `Pause ${dauer(t.pause)}` : "", t.stufe && (t.soll || t.ist) ? `Stufe ${t.stufe.nr}` : "", notiz].filter(Boolean).join(" · ");
+        return el("button", { type: "button", className: "tagzeile" + (t.zeiten.length || t.art ? "" : " ruhig"), "aria-label": `${langTag(t.tag)} öffnen`, onclick: () => this._tag(t.tag) },
+          el("span", {}, el("b", { textContent: mittag(t.tag).getDate() + "." }), el("small", { textContent: WOCHE[(mittag(t.tag).getDay() + 6) % 7] })),
+          el("span", {}, el("b", { textContent: wann || t.name || (t.soll ? "Nichts eingetragen" : "Frei") }), wann && was || !wann && was !== t.name ? el("small", { textContent: was }) : null),
+          el("span", {}, t.zeiten.length ? el("b", { className: offen ? "offen" : "", textContent: dauer(t.ist) }) : null, t.diff && (t.zeiten.length || t.soll) ? el("small", { className: klasse(t.diff), textContent: mitZeichen(t.diff) }) : null));
+      };
+      return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: monatName(m.monat) }), this._blaettern(m)),
+        el("dl", { className: "zahlen" }, ...[["Gearbeitet", dauer(m.ist), ""], ["Soll", dauer(m.soll), ""], [m.monat < heute.slice(0, 7) ? "Differenz" : "Bis gestern", mitZeichen(m.diff) || "0:00", klasse(m.diff)]].map(([n, t, k]) => el("div", {}, el("dt", { textContent: n }), el("dd", { className: k, textContent: t })))),
+        el("div", { className: "reihe" }, this._knopf("+ Zeit nachtragen", () => this._eintrag(m.monat === heute.slice(0, 7) ? heute : m.monat + "-01")), this._knopf("Urlaub, krank …", () => this._frei(heute))),
+        zeilen.length ? el("div", {}, ...zeilen.map(zeile)) : el("p", { textContent: "In diesem Monat steht noch nichts." }));
+    }
+    _tag(tag) {
+      const t = this._d.monat.tage.find((x) => x.tag === tag), eigene = t.art;
+      const f = this._fenster(langTag(tag), [
+        el("p", { textContent: [t.name, `Gearbeitet ${dauer(t.ist)}`, `Soll ${dauer(t.soll)}`, t.abzug >= 60 ? `${dauer(t.abzug)} Pflichtpause abgezogen` : ""].filter(Boolean).join(" · ") }),
+        t.zeiten.length ? el("div", {}, ...t.zeiten.map((z) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: `${uhr(z.von)} bis ${z.bis ? uhr(z.bis) : "jetzt"}` }),
+          el("small", { textContent: [...z.pausen.map(([a, b]) => `Pause ${uhr(a)}–${b ? uhr(b) : "jetzt"}`), z.notiz].filter(Boolean).join(" · ") || "Ohne Pause" })), this._knopf("Ändern", () => { f.zu(); this._eintrag(tag, z); })))) : null,
+        tag <= iso(new Date()) ? el("div", { className: "reihe" }, this._knopf("+ Zeit nachtragen", () => { f.zu(); this._eintrag(tag); })) : null,
+        el("h3", { textContent: "Dieser Tag ist" }), this._wahl("Dieser Tag ist", [["", "Normal"], ...ARTEN], eigene || "", (art) => f.tun({ aktion: "tage", von: tag, bis: tag, art }, art ? `${ARTEN.find(([a]) => a === art)[1]} eingetragen` : "Gespeichert")),
+      ]);
+    }
+    _frei(heute) {
+      let art = "urlaub";
+      const von = el("input", { type: "date", value: heute }), bis = el("input", { type: "date", value: heute });
+      von.onchange = () => { if (bis.value < von.value) bis.value = von.value; };
+      this._fenster("Urlaub, krank und freie Tage", [this._wahl("Art", [...ARTEN, ["", "Löschen"]], art, (a) => { art = a; }), el("div", { className: "paar" }, el("label", {}, "Von", von), el("label", {}, "Bis", bis)),
+        el("small", { textContent: "Bei mehreren Tagen werden nur deine Arbeitstage eingetragen. Urlaub, krank und Feiertag zählen wie gearbeitet, „Überstunden frei“ zieht vom Überstundenkonto ab." })],
+      () => !von.value || !bis.value ? "Bitte Anfang und Ende wählen." : [{ aktion: "tage", von: von.value, bis: bis.value, art }, art ? "Eingetragen" : "Gelöscht"]);
+    }
+    _eintrag(tag, z = null) {
+      const zeit = (w, name) => el("input", { type: "time", value: w, "aria-label": name });
+      const datumE = el("input", { type: "date", value: tag, max: iso(new Date()) }), von = zeit(z ? uhr(z.von) : "", "Kommen"), bis = zeit(z?.bis ? uhr(z.bis) : "", "Gehen"), notiz = el("input", { value: z?.notiz || "", maxLength: 200, placeholder: "zum Beispiel Homeoffice" });
+      const pausen = el("div", { className: "stapel" });
+      const dazu = (a = "", b = "") => {
+        const p = el("div", { className: "pausen" }, el("label", {}, "Pause von", zeit(a, "Pause von")), el("label", {}, "bis", zeit(b, "Pause bis")), this._knopf("✕", () => p.remove(), "", { "aria-label": "Pause entfernen" }));
+        pausen.append(p);
+      };
+      for (const [a, b] of z?.pausen || []) dazu(uhr(a), b ? uhr(b) : "");
+      this._fenster(z ? "Zeit ändern" : "Zeit nachtragen", [el("label", {}, "Datum", datumE), el("div", { className: "paar" }, el("label", {}, "Kommen", von), el("label", {}, "Gehen", bis)),
+        z && z.bis == null ? el("small", { textContent: "Gehen leer lassen, wenn du noch arbeitest." }) : el("small", { textContent: "Liegt das Gehen vor dem Kommen, gilt der nächste Tag." }),
+        pausen, el("div", { className: "reihe" }, this._knopf("+ Pause", () => dazu())), el("label", {}, "Notiz, steht auch im PDF", notiz)],
+      () => {
+        const p = [...pausen.children].map((x) => [...x.querySelectorAll("input")].map((e) => e.value)).filter(([a, b]) => a || b);
+        if (!datumE.value) return "Bitte ein Datum wählen.";
+        if (!von.value || (!bis.value && (!z || z.bis != null))) return "Bitte Kommen und Gehen eintragen.";
+        return [{ aktion: "eintrag", ...(z ? { id: z.id } : {}), datum: datumE.value, von: von.value, bis: bis.value, pausen: p, notiz: notiz.value }, "Zeit gespeichert"];
+      }, z ? (f) => this._sicher("Löschen", "Wirklich löschen?", () => f.tun({ aktion: "eintrag_weg", id: z.id }, "Eintrag gelöscht"), "links") : null);
+    }
+
+    // ----- Einstellungen
+    /** Karte mit Formular. speichern() gibt einen Fehlertext zurück oder den Befehl. */
+    _formular(name, titel, inhalt, speichern) {
+      const fehler = el("p", { className: "fehltext", role: "alert", hidden: true });
+      const offen = () => this._offen(name);
+      return el("form", { className: "karte", noValidate: true, oninput: offen, onsubmit: (ev) => {
+        ev.preventDefault();
+        const x = speichern();
+        fehler.hidden = typeof x !== "string";
+        if (typeof x === "string") { fehler.textContent = x; return; }
+        this._tun(x, "Gespeichert", name);
+      } }, el("h2", { textContent: titel }), ...inhalt, fehler, el("div", { className: "reihe" }, el("button", { className: "knopf haupt", textContent: "Speichern" })));
+    }
+    _modell(modelle, heute) {
+      const da = modelle.filter((m) => m.ab <= heute).at(-1), m = structuredClone(da), offen = () => this._offen("modell");
+      let gilt = this._d.konto.ab ? "heute" : "immer";
+      const woche = el("input", { value: hm(m.woche), autocomplete: "off", oninput: () => rechnen() }), info = el("p");
+      const felder = m.je_tag.map((x) => el("input", { value: hm(x), autocomplete: "off", oninput: () => rechnen() }));
+      const ab = el("input", { type: "date", value: heute }), abFeld = el("label", { hidden: true }, "Gilt ab", ab);
+      const proWoche = el("div", { className: "stapel" }, el("label", {}, "Stunden in der Woche", woche), el("div", { className: "stapel" }, el("small", { textContent: "An diesen Tagen" }), this._wochentage(m.tage, (t) => { m.tage = t; offen(); rechnen(); })));
+      const proTag = el("div", { className: "jetag" }, ...felder.map((e, i) => el("label", {}, TAGE[i], e)));
+      const rechnen = () => {
+        proWoche.hidden = m.modus !== "woche";
+        proTag.hidden = m.modus !== "tag";
+        const summe = m.modus === "woche" ? minuten(woche.value) : felder.reduce((s, e) => s + minuten(e.value), 0);
+        info.textContent = Number.isNaN(summe) ? "Stunden zum Beispiel als 7:42 oder 7,7 eintragen." : m.modus === "tag" ? `Zusammen ${hm(summe)} Std. in der Woche` : m.tage.length ? `Das sind ${hm(Math.round(summe / m.tage.length))} Std. an ${m.tage.length === 1 ? "einem Tag" : m.tage.length + " Tagen"}` : "Bitte mindestens einen Tag wählen.";
+      };
+      rechnen();
+      const text = (x) => x.modus === "tag" ? `${hm(x.je_tag.reduce((a, b) => a + b, 0))} Std. in der Woche, je Tag eingestellt` : `${hm(x.woche)} Std. in der Woche, ${x.tage.map((i) => WOCHE[i]).join(", ")}`;
+      return this._formular("modell", "Arbeitszeit", [
+        this._wahl("Art der Arbeitszeit", [["woche", "Pro Woche"], ["tag", "Pro Tag"]], m.modus, (x) => { m.modus = x; offen(); rechnen(); }), proWoche, proTag, info,
+        el("small", { textContent: "Ab wann gilt das?" }), this._wahl("Ab wann", [["heute", "Ab heute"], ["datum", "Ab Datum"], ["immer", "Für alles"]], gilt, (x) => { gilt = x; abFeld.hidden = x !== "datum"; offen(); }), abFeld,
+        modelle.length > 1 ? el("div", {}, ...modelle.map((x) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: (x.ab ? `Ab ${datum(x.ab)}` : "Am Anfang") + (x === da ? " (gilt jetzt)" : "") }), el("small", { textContent: text(x) })),
+          x.ab ? this._sicher("✕", "Löschen?", () => this._tun({ aktion: "modell_weg", ab: x.ab }, "Gelöscht", "modell")) : null))) : null,
+      ], () => {
+        m.woche = minuten(woche.value);
+        m.je_tag = felder.map((e) => minuten(e.value));
+        if (m.modus === "woche") { m.je_tag = da.je_tag; if (!(m.woche >= 0 && m.woche <= 10080)) return "Bitte die Stunden in der Woche eintragen, zum Beispiel 38,5."; if (!m.tage.length) return "Bitte mindestens einen Tag wählen."; }
+        else { m.woche = da.woche; if (!m.tage.length) m.tage = da.tage; if (m.je_tag.some((x) => !(x >= 0 && x <= 1440))) return "Bitte für jeden Tag Stunden eintragen, zum Beispiel 7:42. An freien Tagen 0."; }
+        if (gilt === "datum" && !ab.value) return "Bitte ein Datum wählen.";
+        return { aktion: "modell", modell: { ...m, ab: gilt === "immer" ? "" : gilt === "heute" ? heute : ab.value } };
+      });
+    }
+    _stufen(s, heute) {
+      const liste = structuredClone(s.liste), feld = el("div", { className: "stapel" }), offen = () => this._offen("stufen");
+      let an = s.an;
+      const malen = () => feld.replaceChildren(...liste.map((x, i) => {
+        const eingabe = (k, w) => el("input", { ...w, oninput: (e) => { x[k] = e.target.value; } });
+        return el("div", { className: "stufe" + (an && x.von <= heute && heute <= x.bis ? " jetzt" : "") }, el("div", { className: "kopf" }, el("h3", { textContent: `Stufe ${i + 1}${an && x.von <= heute && heute <= x.bis ? " (läuft)" : ""}` }), this._knopf("✕", () => { liste.splice(i, 1); offen(); malen(); }, "", { "aria-label": `Stufe ${i + 1} entfernen` })),
+          el("div", { className: "paar" }, el("label", {}, "Von", eingabe("von", { type: "date", value: x.von })), el("label", {}, "Bis", eingabe("bis", { type: "date", value: x.bis }))),
+          el("label", {}, "Stunden am Tag", eingabe("text", { value: x.text ??= hm(x.min), autocomplete: "off" })), this._wochentage(x.tage, (t) => { x.tage = t; offen(); }));
+      }), liste.length ? "" : el("p", { textContent: "Noch keine Stufe. Trag sie so ein, wie sie im Plan von deinem Arzt stehen." }));
+      const dazu = () => {
+        const v = liste.at(-1), von = v?.bis ? plus(v.bis, 1) : heute, vorher = v ? minuten(v.text) || 0 : 0;
+        liste.push({ von, bis: plus(von, 13), text: hm(Math.min(vorher + 120, 1440)), tage: v ? [...v.tage] : [0, 1, 2, 3, 4] });
+        offen();
+        malen();
+      };
+      malen();
+      return this._formular("stufen", "Stufenweise Wiedereingliederung", [
+        el("p", { textContent: "Solange eine Stufe läuft, gelten ihre Stunden statt deiner normalen Arbeitszeit. Danach gilt wieder die normale." }),
+        this._schalter("Wiedereingliederung", an, (x) => { an = x; offen(); if (an && !liste.length) dazu(); else malen(); }), feld, el("div", { className: "reihe" }, this._knopf("+ Stufe", dazu)),
+      ], () => {
+        for (const [i, x] of liste.entries()) {
+          x.min = minuten(x.text);
+          if (!x.von || !x.bis) return `Stufe ${i + 1}: Bitte Anfang und Ende wählen.`;
+          if (!(x.min >= 0 && x.min <= 1440)) return `Stufe ${i + 1}: Bitte die Stunden eintragen, zum Beispiel 4 oder 4:30.`;
+          if (!x.tage.length) return `Stufe ${i + 1}: Bitte mindestens einen Tag wählen.`;
+        }
+        return { aktion: "stufen", stufen: { an, liste: liste.map(({ von, bis, min, tage }) => ({ von, bis, min, tage })) } };
+      });
+    }
+    _angaben({ person, arbeitgeber }) {
+      const feld = (w, name, mehr = {}) => [el("input", { value: w, maxLength: 120, ...mehr }), name];
+      const p = { name: feld(person.name, "Dein Name", { autocomplete: "name", maxLength: 80 }), nummer: feld(person.nummer, "Personalnummer", { maxLength: 40, autocomplete: "off" }) };
+      const a = { firma: feld(arbeitgeber.firma, "Firma", { autocomplete: "organization" }), abteilung: feld(arbeitgeber.abteilung, "Abteilung"), strasse: feld(arbeitgeber.strasse, "Straße und Hausnummer", { autocomplete: "off" }), ort: feld(arbeitgeber.ort, "PLZ und Ort", { autocomplete: "off" }),
+        ansprechpartner: feld(arbeitgeber.ansprechpartner, "Ansprechpartner", { autocomplete: "off" }), email: feld(arbeitgeber.email, "E-Mail für den Stundenzettel", { type: "email", autocomplete: "off" }), telefon: feld(arbeitgeber.telefon, "Telefon", { type: "tel", autocomplete: "off" }) };
+      const zeigen = (x) => el("div", { className: "drei" }, ...Object.values(x).map(([e, t]) => el("label", {}, t, e))), lesen = (x) => Object.fromEntries(Object.entries(x).map(([k, [e]]) => [k, e.value.trim()]));
+      return this._formular("angaben", "Arbeitgeber und du", [el("p", { textContent: "Steht oben auf dem Stundenzettel. Alles ist freiwillig." }), zeigen(p), el("h3", { textContent: "Arbeitgeber" }), zeigen(a)],
+        () => a.email[0].value.trim() && !a.email[0].checkValidity() ? "Die E-Mail-Adresse stimmt so nicht." : { aktion: "angaben", angaben: { person: lesen(p), arbeitgeber: lesen(a) } });
+    }
+    _rechnen(r) {
+      let pflicht = r.pflichtpause;
+      const land = el("select", {}, ...Object.entries(LAENDER).map(([k, t]) => el("option", { value: k, textContent: t, selected: k === r.land })));
+      const ab = el("input", { type: "date", value: r.konto_ab }), start = el("input", { value: (r.konto_start < 0 ? "-" : "") + hm(Math.abs(r.konto_start)), autocomplete: "off" });
+      return this._formular("rechnen", "Pausen, Feiertage, Überstunden", [
+        this._schalter("Pflichtpause abziehen", pflicht, (x) => { pflicht = x; this._offen("rechnen"); }),
+        el("small", { textContent: "Fehlt Pause, werden über 6 Stunden 30 Minuten und über 9 Stunden 45 Minuten abgezogen." }),
+        el("label", {}, "Feiertage", land), el("div", { className: "drei" }, el("label", {}, "Überstunden zählen ab", ab), el("label", {}, "Überstunden an diesem Tag", start)),
+        el("small", { textContent: "Ohne Datum wird ab deinem ersten Stempel gezählt. Minusstunden mit einem Minus davor, zum Beispiel -3:30." }),
+      ], () => {
+        const m = minuten(start.value || "0");
+        return Number.isNaN(m) ? "Bitte die Überstunden zum Beispiel als 12:30 oder -3 eintragen." : { aktion: "rechnen", rechnen: { pflichtpause: pflicht, land: land.value, konto_ab: ab.value, konto_start: m } };
+      });
+    }
+  }
+  customElements.define("kira-arbeitszeit", Arbeitszeit);
+})();

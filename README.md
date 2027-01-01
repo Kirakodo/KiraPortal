@@ -40,6 +40,7 @@ Nach dem Anmelden kommt jeder auf eine Startseite mit einer Kachel je freigegebe
 | Listen | Offene Punkte aus Einkaufs- und Aufgabenlisten |
 | Lichtvorhang | An/aus, Helligkeit, Farben und Szenen, mit Vorschau |
 | Gesundheit | Tabletten, Medikationsplan, Messwerte und Schmerz-Tagebuch aus Gesundheit+, jeder nur seine eigenen |
+| Arbeitszeit | Ein- und ausstempeln, Pause, Rest und Überstunden, Stundenzettel als PDF, jeder nur seine eigene |
 | Fernbedienungen | Fernseher von Samsung und LG bedienen, auch im Vollbild |
 | Eigene Seiten | Was du selbst zusammenstellst: Texte, Bilder, Links, Werte, Karten, Kameras |
 | Eigene Apps | Kachel zu einer anderen Webseite, zum Beispiel ChallengeMe oder Regalblick |
@@ -65,6 +66,16 @@ Blutzucker und die anderen Blutwerte stehen bei den Messwerten, auch wenn es noc
 Ab Gesundheit+ 3.2.0 gibt es den Reiter Medikamente: eine Zeile je Medikament, antippen öffnet mehr. Unter dem Namen stehen Wirkstoff und Handelsname, sobald sie eingetragen sind. Dort lässt sich ein Medikament absetzen, pausieren, wieder einnehmen oder die Dosis ändern, auch für einen späteren Tag. Vor dem Speichern steht unter „Das passiert“, was sich ändert, danach geht „Rückgängig“. Nimmt eine zweite Person dasselbe Medikament, geht das Ändern nur in Home Assistant. Der Medikationsplan hat einen eigenen Reiter, zum Ansehen und zum Speichern, Drucken und Senden als PDF. Er ist selbst erstellt und kein ärztliches Dokument.
 
 Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer verknüpft ist. Das gilt auch für Verwalter. Bei zusammengefassten Benutzern zählen beide. Eigene Benutzer nur fürs Portal haben dort keine Person. Neue Medikamente anlegen und ganz löschen bleibt in Home Assistant.
+
+## Arbeitszeit
+
+Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für Verwalter. Die Seite hat drei Reiter:
+
+- **Stempeln:** Einstempeln, Pause machen, Pause beenden, Ausstempeln. Oben steht, wie viel heute noch fehlt und wann Feierabend ist, darunter die Woche und die Überstunden. Ein falscher Stempel lässt sich zehn Minuten lang zurücknehmen.
+- **Zeiten:** alle Tage eines Monats. Antippen zum Ändern, dazu Zeiten nachtragen und Urlaub, krank oder Überstunden frei eintragen. Der **Stundenzettel** lässt sich als PDF ansehen, speichern und senden oder als CSV für Excel speichern, für einen Monat oder einen anderen Zeitraum. **Senden** öffnet die Auswahl des Handys mit dem PDF im Anhang. **Per E-Mail** speichert das PDF und öffnet eine fertige E-Mail an den Arbeitgeber, das PDF hängst du selbst an.
+- **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Feiertage nach Bundesland, Pflichtpause und Startwert der Überstunden.
+
+Gestempelt wird auf volle Minuten. Arbeit über Mitternacht zählt zu dem Tag, an dem sie beginnt. Fehlt Pause, zieht KiraPortal sie ab (über 6 Stunden 30 Minuten, über 9 Stunden 45 Minuten), das lässt sich ausschalten. Lücken zwischen zwei Einträgen am selben Tag zählen als Pause. Die Zeiten liegen in `.storage/kiraportal.arbeitszeit` und sind damit in jeder Sicherung von Home Assistant.
 
 ## Lichtvorhang
 
@@ -319,7 +330,7 @@ Steht ein Proxy wie Nginx davor, trage seine Adresse unter **Vertrauter Proxy** 
 - Name, Passwort und Zwei-Faktor-Anmeldung prüft Home Assistant. Bei eigenen Benutzern prüft das Portal und speichert das Passwort nur als bcrypt-Hash. Nach einem neuen Passwort oder wenn du den Benutzer abschaltest, ist er auch im Portal abgemeldet.
 - Nach 5 falschen Versuchen ist die Adresse 15 Minuten gesperrt. Jeder Fehlversuch steht im Protokoll.
 - Eine Anmeldung gilt 30 Tage. **Überall abmelden** beendet sie sofort.
-- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste, die Gesundheit, die Fernbedienungen und der Lichtvorhang.
+- Das Portal zeigt nur an und schaltet nichts. Ausnahmen sind die Bestandsliste, die Gesundheit, die Arbeitszeit, die Fernbedienungen und der Lichtvorhang.
 - Andere Apps wie Terminal oder Datei-Editor lassen sich nicht öffnen.
 - Die Kartenbilder lädt der Browser von openstreetmap.org.
 
@@ -343,6 +354,13 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.40.0
+
+- **Arbeitszeit:** neue Seite zum Ein- und Ausstempeln mit Pause, Rest für heute und die Woche, Feierabend und Überstunden
+- **Stundenzettel:** Zeiten ansehen, berichtigen und nachtragen, als PDF ansehen, speichern und senden oder als CSV für Excel
+- **Einstellungen:** Stunden pro Woche oder pro Tag, stufenweise Wiedereingliederung, Arbeitgeber, Urlaub, Feiertage und Pflichtpause
+- Zum Benutzen unter **Seiten** einschalten und beim Benutzer freigeben
 
 ### 0.39.1
 

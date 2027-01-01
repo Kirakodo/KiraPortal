@@ -24,6 +24,7 @@ const SEITE = {
   kalender: ["mdi:calendar", "Termine der nächsten 14 Tage"],
   listen: ["mdi:format-list-checks", "Einkauf und Aufgaben"],
   gesundheit: ["mdi:heart-pulse", "Tabletten, Messwerte, Tagebuch"],
+  arbeitszeit: ["mdi:briefcase-clock", "Stempeln, Pause, Überstunden, Stundenzettel"],
   vorhang: ["mdi:curtains", "An/aus, Helligkeit und Szenen, mit Vorschau"],
 };
 // Zeichen für eigene Unterseiten, die Namen kennt auch das Portal
@@ -283,6 +284,7 @@ class KiraPortalPanel extends HTMLElement {
       }
       if (x.an && x.id === "vorhang") s.append(el("p", { textContent: "Wer die Seite sieht, kann den Lichtvorhang auch schalten. Die Szenen kommen aus dem Dashboard „licht-vorhang“." }));
       if (x.an && x.id === "gesundheit") s.append(el("p", { textContent: "Kommt aus Gesundheit+. Jeder sieht und ändert nur die Person, die dort mit seinem Benutzer verknüpft ist." }));
+      if (x.an && x.id === "arbeitszeit") s.append(el("p", { textContent: "Jeder stempelt für sich und sieht nur die eigenen Zeiten, auch Verwalter." }));
       const quellen = d.quellen[x.id];
       if (!x.an || !quellen) continue;
       const wahl = e.quellen[x.id] || [];

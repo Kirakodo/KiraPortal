@@ -1,6 +1,6 @@
 // KiraPortal: hält nur die Oberfläche bereit, damit die App auch bei hängender Verbindung aufgeht. Daten (/api/) laufen nie hierüber.
 const LAGER = "kiraportal", WARTEN = 4000;
-const DATEIEN = ["/", "/portal.css", "/leaflet/leaflet.css", "/leaflet/leaflet.js", "/anordnung.js", "/ablaeufe.js", "/bestand-mehr.js", "/bestand.js", "/designer.js", "/designs.js",
+const DATEIEN = ["/", "/portal.css", "/leaflet/leaflet.css", "/leaflet/leaflet.js", "/anordnung.js", "/arbeitszeit.js", "/ablaeufe.js", "/bestand-mehr.js", "/bestand.js", "/designer.js", "/designs.js",
   "/events.js", "/fernbedienung.js", "/medikamente.js", "/gesundheit.js", "/portal.js", "/logo.svg", "/app.webmanifest", "/app-192.png"];
 let haengt = 0; // bis dahin gleich aus dem Lager, sonst wartet jede Datei einzeln
 
