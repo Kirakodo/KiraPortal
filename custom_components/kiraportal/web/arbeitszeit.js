@@ -29,6 +29,9 @@
     if (a) return (a[1] === "-" ? -1 : 1) * (a[2] * 60 + +a[3]);
     return /^[+-]?\d{1,4}([.,]\d{1,2})?$/.test(t) ? Math.round(Number(t.replace(",", ".")) * 60) : NaN;
   }
+  const spanne = ([von, bis]) => `${von} bis ${bis} Uhr`;
+  /** Was an einem Tag gegen Kernzeit und erlaubte Arbeitszeit spricht. */
+  const verstoesse = (t) => [t.kern_fehlt >= 60 && `${dauer(t.kern_fehlt)} Kernarbeitszeit gefehlt`, t.ausserhalb >= 60 && `${dauer(t.ausserhalb)} außerhalb der erlaubten Zeit${t.gekappt ? ", zählt nicht" : ""}`, t.zu_lang >= 60 && `${dauer(t.zu_lang)} über der Höchstzeit am Tag`].filter(Boolean);
   const ZEICHEN = { ein: "▶", pause: "❚❚", aus: "■" };
 
   const STIL = `
@@ -90,11 +93,12 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       this._teil("tage", [d.monat, heute], () => this._tage(d.monat, heute));
       this._teil("modell", [d.einst.modelle, !!d.konto.ab, heute], () => this._modell(d.einst.modelle, heute));
       this._teil("stufen", [d.einst.stufen, heute], () => this._stufen(d.einst.stufen, heute));
+      this._teil("grenzen", d.einst.grenzen, () => this._grenzen(d.einst.grenzen));
       this._teil("angaben", [d.einst.person, d.einst.arbeitgeber], () => this._angaben(d.einst));
       this._teil("rechnen", d.einst.rechnen, () => this._rechnen(d.einst.rechnen));
       if (this.adresse && Date.now() - this._unterschrieben > 3600000) this._neuUnterschreiben(); // in Home Assistant laufen die Adressen ab
       this._an.setzen([["stempel", "Stempeln", "stempeln"], ["woche", "Diese Woche", "stempeln"], ["konto", "Überstunden", "stempeln"], ["zettel", "Stundenzettel", "zeiten"], ["tage", "Tage", "zeiten"],
-        ["modell", "Arbeitszeit", "einstellungen"], ["stufen", "Wiedereingliederung", "einstellungen"], ["angaben", "Arbeitgeber und du", "einstellungen"], ["rechnen", "Pausen, Feiertage, Überstunden", "einstellungen"]]
+        ["modell", "Arbeitszeit", "einstellungen"], ["grenzen", "Kernzeit und erlaubte Zeit", "einstellungen"], ["stufen", "Wiedereingliederung", "einstellungen"], ["angaben", "Arbeitgeber und du", "einstellungen"], ["rechnen", "Pausen, Feiertage, Überstunden", "einstellungen"]]
         .map(([id, titel, reiter]) => ({ id, titel, reiter, e: this._teile[id].e })));
       this._ticken();
     }
@@ -203,6 +207,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         ...d.hinweise.map((t) => el("p", { className: "hinweis", textContent: "⚠ " + t })),
         el("dl", { className: "zahlen" }, el("div", {}, el("dt", { textContent: "Gearbeitet" }), z.ist), el("div", {}, el("dt", { textContent: "Pause" }), z.pause), el("div", {}, el("dt", { textContent: "Soll" }), el("dd", { textContent: dauer(h.soll) }))),
         z.ende,
+        h.kern || h.erlaubt ? el("p", { textContent: [h.kern && `Kernarbeitszeit ${spanne(h.kern)}`, h.erlaubt && `Erlaubt ${spanne(h.erlaubt)}`].filter(Boolean).join(" · ") }) : null,
         h.abzug >= 60 ? el("p", { textContent: `${dauer(h.abzug)} Pflichtpause ist schon abgezogen, weil die eingetragene Pause zu kurz ist.` }) : null,
         st ? el("p", { className: "info", textContent: `Wiedereingliederung, Stufe ${st.nr} von ${st.von_allen}: ${hm(st.min)} Std. am Tag bis ${datum(st.bis)}.${dann ? ` Danach ${hm(dann.min)} Std.` : ""}` }) : null,
         l || d.rueck ? el("div", { className: "reihe" }, d.rueck ? this._knopf("Letzten Stempel zurücknehmen", () => this._tun({ aktion: "rueckgaengig" }, "Zurückgenommen")) : null,
@@ -212,7 +217,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
     _ticken() {
       const d = this._d, z = this._live;
       if (!d || !z || document.hidden) return;
-      const s = (performance.now() - this._seit) / 1000, l = d.laeuft, h = d.heute, arbeit = l && !l.pause ? s : 0, rest = Math.max(0, h.rest - arbeit), ist = h.ist + arbeit;
+      const s = (performance.now() - this._seit) / 1000, l = d.laeuft, h = d.heute, arbeit = l && !l.pause && l.zaehlt ? s : 0, rest = Math.max(0, h.rest - arbeit), ist = h.ist + arbeit;
       z.rest.textContent = h.soll ? rest ? auf(rest) : mitZeichen(ist - h.soll) || "0:00" : dauer(ist);
       z.dazu.textContent = h.soll ? rest ? "Stunden Rest heute" : ist - h.soll >= 60 ? "Stunden mehr als dein Soll" : "Dein Soll für heute ist geschafft" : (h.name ? `Heute: ${h.name}. ` : "Heute kein Soll. ") + "Gearbeitete Stunden";
       z.balken.style.width = Math.min(100, h.soll ? ist / h.soll * 100 : 0) + "%";
@@ -299,7 +304,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
         const was = [t.name, t.pause >= 60 ? `Pause ${dauer(t.pause)}` : "", t.stufe && (t.soll || t.ist) ? `Stufe ${t.stufe.nr}` : "", notiz].filter(Boolean).join(" · ");
         return el("button", { type: "button", className: "tagzeile" + (t.zeiten.length || t.art ? "" : " ruhig"), "aria-label": `${langTag(t.tag)} öffnen`, onclick: () => this._tag(t.tag) },
           el("span", {}, el("b", { textContent: mittag(t.tag).getDate() + "." }), el("small", { textContent: WOCHE[(mittag(t.tag).getDay() + 6) % 7] })),
-          el("span", {}, el("b", { textContent: wann || t.name || (t.soll ? "Nichts eingetragen" : "Frei") }), wann && was || !wann && was !== t.name ? el("small", { textContent: was }) : null),
+          el("span", {}, el("b", { textContent: wann || t.name || (t.soll ? "Nichts eingetragen" : "Frei") }), wann && was || !wann && was !== t.name ? el("small", { textContent: was }) : null, ...verstoesse(t).map((x) => el("small", { className: "minus", textContent: "⚠ " + x }))),
           el("span", {}, t.zeiten.length ? el("b", { className: offen ? "offen" : "", textContent: dauer(t.ist) }) : null, t.diff && (t.zeiten.length || t.soll) ? el("small", { className: klasse(t.diff), textContent: mitZeichen(t.diff) }) : null));
       };
       return el("section", { className: "karte" }, el("div", { className: "kopf" }, el("h2", { textContent: monatName(m.monat) }), this._blaettern(m)),
@@ -311,6 +316,7 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
       const t = this._d.monat.tage.find((x) => x.tag === tag), eigene = t.art;
       const f = this._fenster(langTag(tag), [
         el("p", { textContent: [t.name, `Gearbeitet ${dauer(t.ist)}`, `Soll ${dauer(t.soll)}`, t.abzug >= 60 ? `${dauer(t.abzug)} Pflichtpause abgezogen` : ""].filter(Boolean).join(" · ") }),
+        ...verstoesse(t).map((x) => el("p", { className: "minus", textContent: "⚠ " + x })),
         t.zeiten.length ? el("div", {}, ...t.zeiten.map((z) => el("div", { className: "eintrag" }, el("div", {}, el("b", { textContent: `${uhr(z.von)} bis ${z.bis ? uhr(z.bis) : "jetzt"}` }),
           el("small", { textContent: [...z.pausen.map(([a, b]) => `Pause ${uhr(a)}–${b ? uhr(b) : "jetzt"}`), z.notiz].filter(Boolean).join(" · ") || "Ohne Pause" })), this._knopf("Ändern", () => { f.zu(); this._eintrag(tag, z); })))) : null,
         tag <= iso(new Date()) ? el("div", { className: "reihe" }, this._knopf("+ Zeit nachtragen", () => { f.zu(); this._eintrag(tag); })) : null,
@@ -415,6 +421,26 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
           if (!x.tage.length) return `Stufe ${i + 1}: Bitte mindestens einen Tag wählen.`;
         }
         return { aktion: "stufen", stufen: { an, liste: liste.map(({ von, bis, min, tage }) => ({ von, bis, min, tage })) } };
+      });
+    }
+    _grenzen(g) {
+      const k = structuredClone(g.kern), r = structuredClone(g.rahmen), offen = () => this._offen("grenzen");
+      const zeit = (x, n, name) => el("label", {}, name, el("input", { type: "time", value: x[n], oninput: (e) => { x[n] = e.target.value; } }));
+      const kern = el("div", { className: "stapel", hidden: !k.an }, el("div", { className: "paar" }, zeit(k, "von", "Von"), zeit(k, "bis", "Bis")), this._wochentage(k.tage, (t) => { k.tage = t; offen(); }),
+        el("small", { textContent: "In dieser Zeit musst du arbeiten, Pausen sind erlaubt. An freien Tagen und in der Wiedereingliederung gilt sie nicht." }));
+      const rahmen = el("div", { className: "stapel", hidden: !r.an }, el("div", { className: "paar" }, zeit(r, "von", "Frühestens"), zeit(r, "bis", "Spätestens")),
+        this._schalter("Zeit davor und danach nicht mitzählen", r.kappen, (x) => { r.kappen = x; offen(); }), el("small", { textContent: "Gilt auch für Tage, die schon eingetragen sind." }));
+      const hoechst = el("input", { value: g.hoechst ? hm(g.hoechst) : "", placeholder: "Keine Grenze", autocomplete: "off" });
+      return this._formular("grenzen", "Kernzeit und erlaubte Zeit", [
+        this._schalter("Kernarbeitszeit", k.an, (x) => { k.an = x; kern.hidden = !x; offen(); }), kern,
+        this._schalter("Erlaubte Arbeitszeit", r.an, (x) => { r.an = x; rahmen.hidden = !x; offen(); }), rahmen,
+        el("label", {}, "Höchstens am Tag (Stunden)", hoechst), el("small", { textContent: "Das Arbeitszeitgesetz erlaubt in der Regel höchstens 10 Stunden. Darüber kommt ein Hinweis." }),
+      ], () => {
+        const m = minuten(hoechst.value || "0");
+        if (!(m >= 0 && m <= 1440)) return "Bitte die Stunden am Tag eintragen, zum Beispiel 10.";
+        if (!k.von || !k.bis || !r.von || !r.bis) return "Bitte Anfang und Ende eintragen.";
+        if (!k.tage.length) return "Bitte mindestens einen Tag für die Kernarbeitszeit wählen.";
+        return { aktion: "grenzen", grenzen: { kern: k, rahmen: r, hoechst: m } };
       });
     }
     _angaben({ person, arbeitgeber }) {
