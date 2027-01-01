@@ -69,10 +69,11 @@ Jeder sieht und ändert nur die Person, die in Gesundheit+ mit seinem Benutzer v
 
 ## Arbeitszeit
 
-Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für Verwalter. Die Seite hat drei Reiter:
+Jeder stempelt für sich und sieht nur seine eigenen Zeiten. Das gilt auch für Verwalter. Die Seite hat vier Reiter:
 
 - **Stempeln:** Einstempeln, Pause machen, Pause beenden, Ausstempeln. Oben steht, wie viel heute noch fehlt, wann man **frühestens gehen kann** und **spätestens gehen muss**, mit dem Grund dahinter, und ob Feiertag ist, darunter die Woche und die Überstunden. Ein falscher Stempel lässt sich zehn Minuten lang zurücknehmen.
 - **Zeiten:** ein Kalender mit den Feiertagen und alle Tage eines Monats. Antippen zum Ändern, dazu Zeiten nachtragen und Urlaub, krank oder Überstunden frei eintragen. Der **Stundenzettel** lässt sich als PDF ansehen, speichern und senden oder als CSV für Excel speichern, für einen Monat oder einen anderen Zeitraum. **Senden** öffnet die Auswahl des Handys mit dem PDF im Anhang. **Per E-Mail** speichert das PDF und öffnet eine fertige E-Mail an den Arbeitgeber, das PDF hängst du selbst an.
+- **Urlaub:** Urlaub oder Überstundenabbau planen, dann bestätigen: eingereicht, genehmigt oder abgelehnt. Erst genehmigte Tage stehen als frei in den Zeiten. Dazu das Urlaubskonto mit Resturlaub, ein Jahreskalender und **Vorschläge**, wie sich mit wenigen Tagen rund um Feiertage lange frei machen lässt. Zeiten der Wiedereingliederung bleiben dabei außen vor.
 - **Einstellungen:** Stunden pro Woche oder für jeden Tag einzeln, auch ab einem bestimmten Datum. Die **stufenweise Wiedereingliederung** mit Zeitraum, Stunden am Tag, Höchststunden in der Woche und Tagen je Stufe: Solange eine Stufe läuft, gilt sie statt der normalen Arbeitszeit. Dazu Arbeitgeber, Feiertage nach Bundesland (die aus einem zweiten, zum Beispiel dem Wohnort, werden nur angezeigt), Pflichtpause und Startwert der Überstunden.
 
 Dieselbe Seite gibt es als Karte `custom:kiraportal-arbeitszeit` für Dashboards in Home Assistant, am besten als Ansicht vom Typ „Panel“. Auch dort sieht jeder nur die eigenen Zeiten. Sie steht Administratoren offen und allen, denen die Seite im Portal freigegeben ist.
@@ -358,6 +359,12 @@ Ein Update in HACS genügt. KiraPortal sieht alle 15 Sekunden nach, ob eine neue
 Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, `config_flow.py`, `todo.py` oder im Manifest mehr als die Versionsnummer ändert, zum Beispiel bei einer zusätzlichen Python-Bibliothek oder einer neuen Art von Entität. Das steht dann im Menüpunkt **KiraPortal**. Alles andere gehört deshalb nicht in diese Dateien. Neue Texte und Dienstbeschreibungen (`translations`, `services.yaml`) zeigt Home Assistant erst nach dem nächsten Neustart.
 
 ## Changelog
+
+### 0.46.0
+
+- **Arbeitszeit, neuer Reiter „Urlaub“:** Urlaub und Überstundenabbau planen und bestätigen, was eingereicht, genehmigt oder abgelehnt ist. Dazu Urlaubskonto mit Resturlaub und ein Jahreskalender
+- **Vorschläge:** wo wenige Urlaubstage oder Überstunden rund um Feiertage am meisten freie Zeit ergeben
+- **Einstellungen:** Urlaubstage im Jahr, Abweichung für ein Jahr, Resturlaub und wann er verfällt, Heiligabend und Silvester, Frist zum Einreichen
 
 ### 0.45.0
 
