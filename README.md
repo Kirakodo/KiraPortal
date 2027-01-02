@@ -366,6 +366,12 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.48.1
+
+- **Einzelne Einnahme absetzen:** Unter „Absetzen“ lässt sich wählen, was wegfällt, zum Beispiel nur „Abends 20:00“. Der Rest läuft unverändert weiter. Für später geplant, fragt Gesundheit+ am Stichtag nach
+- **Behoben:** Der Schalter „Erinnerungen“ konnte nach dem Ausschalten eine frühere Dosis wieder einschalten. Er gehört jetzt immer zur zuletzt geltenden Dosis
+- Wird eine laufende Dosis über „Ändern“ abgesetzt oder pausiert, bleibt ihr Eintrag im Dosisverlauf stehen
+
 ### 0.48.0
 
 - **Arbeitszeit, Heiligabend und Silvester:** zählen normal, halb, gar nicht oder mit einem eigenen Prozentwert. Auf Wunsch arbeitet man einen der beiden Tage ganz und hat den anderen frei, wählbar für jedes Jahr. Soll, Urlaub und Vorschläge rechnen damit

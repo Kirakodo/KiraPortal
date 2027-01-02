@@ -15,6 +15,15 @@
   const kurz = (p) => p.art === "abgesetzt" ? "Abgesetzt" : p.art === "pause" ? "Pause" : gabenText(p.gaben) + (p.gaben[0]?.zeit === "Bedarf" ? " bei Bedarf" : p.tage ? ` (${p.tage})` : "");
   const planText = (p) => (p.art === "abgesetzt" ? "Absetzen geplant ab " : p.art === "pause" ? "Pause geplant ab " : "Ab ") + datum(p.ab) + (p.art === "dosis" ? ": " + kurz(p) : "");
 
+  // Ruhen alle Einträge, zählen nur die mit der zuletzt geltenden Dosis und Uhrzeit: sonst schaltet „Erinnerungen“ eine frühere Dosis ein
+  const aktuelle = (m) => {
+    const an = m.eintraege.filter((x) => x.aktiv);
+    if (an.length || m.eintraege.length < 2) return an.length ? an : m.eintraege;
+    const p = m.phasen.filter((x) => x.art === "dosis" && !offen(x)).pop();
+    const passt = p ? m.eintraege.filter((x) => p.gaben.some((g) => g.dosis.split(" + ").includes(x.dosierung) && x.zeiten.includes(g.zeit))) : [];
+    return passt.length ? passt : m.eintraege; // unklar: alle mit ihrer Dosis zeigen statt zu raten
+  };
+
   const STIL = `
 .med { border-top: 1px solid var(--rand); } .med > summary { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 14px; gap: 0 12px; min-height: 60px; padding: 8px 0; color: inherit; list-style: none; } .med > summary::-webkit-details-marker { display: none; } .med > summary::before { order: 4; width: 14px; } :where(.med > summary) > i { display: grid; place-items: center; width: 28px; height: 28px; font-style: normal; font-weight: 700; color: var(--leise); border: 1px solid var(--rand); border-radius: 50%; }
 .med summary b, .med summary small { display: block; overflow-wrap: anywhere; } .med .wann { text-align: right; font-variant-numeric: tabular-nums; } .med .wann small { font-size: .8rem; }
@@ -63,7 +72,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
     const merken = (name, offenJetzt) => { offenJetzt ? auf.add(name) : auf.delete(name); };
     function zeile({ m, an, gilt, weg, naechste, stand }, dosen, plan) {
       const [zeichen, text, klasse] = weg ? ["✕", "", ""] : m.bedarf ? ["○", "bei Bedarf", ""] : !an.length ? ["‖", "Erinnerungen aus", ""] : stand === "scheduled" || !k.STATUS[stand] ? ["○", "", ""] : k.STATUS[stand];
-      const zeigen = an.length ? an : m.eintraege.slice(0, 1), dosis = zeigen.map((x) => [x.dosierung, x.zeiten.join(", ")].filter(Boolean).join(" · ")).join(" | ");
+      const dosis = aktuelle(m).map((x) => [x.dosierung, x.zeiten.join(", ")].filter(Boolean).join(" · ")).join(" | ");
       const t = naechste && new Date(naechste), tag = t && (iso(t) === heute() ? "heute" : iso(t) === plus(heute(), 1) ? "morgen" : datum(naechste));
       const geplant = m.phasen.filter((p) => offen(p) && p.ab > heute());
       return el("div", {}, el("details", { className: "med", open: auf.has(m.name), ontoggle: (ev) => { if (ev.target === ev.currentTarget) merken(m.name, ev.currentTarget.open); } },
@@ -79,8 +88,8 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         zurueck ? el("div", { className: "reihe" }, el("small", { textContent: zurueck.stand === "skipped" ? "Gerade ausgelassen." : "Gerade bestätigt." }), knopf("Zurücknehmen", () => k.tun({ aktion: "med_zurueck", id: zurueck.id }, `${m.titel}: zurückgenommen`))) : null,
         m.aenderbar ? el("div", { className: "reihe" }, ...(weg ? [knopf("Wieder beginnen", () => dialogDosis(m, {}))] : [knopf("Dosis ändern", () => dialogDosis(m, {})), knopf("Absetzen", () => dialogDosis(m, { art: "abgesetzt" }))])) : el("small", { textContent: "Dosis ändern geht hier nicht: Dieses Medikament nimmt auch jemand anderes, oder Gesundheit+ kennt es noch nicht." }),
         z ? el("div", { className: "reihe" }, el("small", { textContent: `Zuletzt geändert ${k.wannText(z.zeit)}: ${z.text}` }), knopf("Rückgängig", () => k.tun({ aktion: "dosis_rueckgaengig", name: m.name }, `${m.titel}: rückgängig gemacht`))) : null,
-        ...(weg || m.bedarf ? [] : (an.length ? an : m.eintraege.slice(0, 1)).map((x) => el("button", { type: "button", className: "schalter", role: "switch", "aria-checked": String(x.aktiv), onclick: () => k.tun({ aktion: "med_erinnern", id: x.id, an: !x.aktiv }, `${m.titel}: Erinnerungen ${x.aktiv ? "aus" : "an"}`) },
-          `Erinnerungen${an.length > 1 ? ` (${x.dosierung})` : ""}`, el("span", { textContent: x.aktiv ? "An" : "Aus" })))),
+        ...(weg || m.bedarf ? [] : aktuelle(m).map((x, _, alle) => el("button", { type: "button", className: "schalter", role: "switch", "aria-checked": String(x.aktiv), onclick: () => k.tun({ aktion: "med_erinnern", id: x.id, an: !x.aktiv }, `${m.titel}: Erinnerungen ${x.aktiv ? "aus" : "an"}`) },
+          `Erinnerungen${alle.length > 1 ? ` (${[x.dosierung, x.zeiten.join(", ")].filter(Boolean).join(", ")})` : ""}`, el("span", { textContent: x.aktiv ? "An" : "Aus" })))),
         m.phasen.length ? el("details", {}, el("summary", { textContent: "Dosisverlauf" }), el("ul", { className: "phasen" }, ...[...m.phasen].reverse().map((p) => el("li", {}, el("small", { textContent: "ab " + datum(p.ab) }),
           el("div", {}, kurz(p), offen(p) ? el("small", { textContent: " (geplant)" }) : null, p.notiz ? el("small", { style: "display:block", textContent: p.notiz }) : null), knopf("Ändern", () => dialogDosis(m, { id: p.id }), "", { "aria-label": `Eintrag ab ${datum(p.ab)} ändern` }))))) : null,
         plan ? el("div", { className: "reihe" }, knopf("Wirkstoff und Handelsname", () => angaben(plan.zeilen.find((z) => z.name === m.name) || { name: m.name, angaben: { wirkstoff: m.wirkstoff, handelsname: m.handelsname } }))) : null);
@@ -115,7 +124,7 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
       const p = m.phasen.find((x) => x.id === wahl.id), gilt = m.phasen.find((x) => x.id === m.gilt);
       const basis = [p, gilt, ...m.phasen.filter((x) => !offen(x)).reverse(), ...m.phasen].find((x) => x?.art === "dosis"), text = basis?.tage || "";
       const s = {
-        art: p?.art || wahl.art || "dosis", ab: p?.ab || heute(), notiz: p?.notiz || "", um: !(p?.fragen && p.art === "dosis" && p.ab > heute()),
+        weg: [], art: p?.art || wahl.art || "dosis", ab: p?.ab || heute(), notiz: p?.notiz || "", um: !(p?.fragen && p.art === "dosis" && p.ab > heute()),
         tage: text ? WOCHE.map((w) => text.split(/[,\s]+/).includes(w)) : WOCHE.map(() => true), roh: text.includes("/") ? text : "",
         slots: m.bedarf ? [{ name: "Bei Bedarf", zeit: "Bedarf", dosis: basis?.gaben[0]?.dosis || "" }] : (basis?.gaben || []).map((g) => ({ name: slot(g.zeit), ...g })),
       };
@@ -124,22 +133,28 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         s.slots.sort((a, b) => a.zeit.localeCompare(b.zeit));
       }
       const neu = !p && gilt?.art === "abgesetzt";
-      const gaben = () => s.slots.filter((x) => x.dosis.trim()).map((x) => ({ zeit: x.zeit, dosis: x.dosis.trim() })).sort((a, b) => a.zeit.localeCompare(b.zeit));
+      // Beim Absetzen lassen sich einzelne Einnahmen wählen, die übrigen laufen als neue Dosis weiter
+      const wahlWeg = () => m.bedarf || s.art !== "abgesetzt" ? [] : s.slots.filter((x) => x.dosis.trim() && x.zeit);
+      const teil = () => s.art === "abgesetzt" && s.weg.length > 0;
+      // Wer eine laufende Dosis später absetzt oder pausiert, beendet sie: Ihr Eintrag bleibt, ein neuer kommt dazu
+      const id = () => p && !(p.art === "dosis" && s.art !== "dosis" && s.ab > p.ab) ? p.id : undefined;
+      const gaben = () => s.slots.filter((x) => x.dosis.trim() && !(teil() && s.weg.includes(x))).map((x) => ({ zeit: x.zeit, dosis: x.dosis.trim() })).sort((a, b) => a.zeit.localeCompare(b.zeit));
       const tage = () => s.roh || (s.tage.every(Boolean) ? "" : WOCHE.filter((_, i) => s.tage[i]).join(", "));
       // Was nach dem Speichern passiert, nach denselben Regeln wie in Gesundheit+
       function folge() {
         if (!s.ab) return ["Bitte ein Datum wählen."];
-        const h = heute(), andere = m.phasen.filter((x) => x.id !== p?.id), tag = s.ab === h ? "heute" : s.ab === plus(h, 1) ? "morgen" : datum(s.ab), g = gaben(), out = [];
-        if (s.art === "dosis") out.push(g.length ? `Ab ${tag}: ${gabenText(g)}${tage() ? ` (${tage()})` : ""}` : "Noch keine Dosis eingetragen.");
+        const h = heute(), andere = m.phasen.filter((x) => x.id !== id()), dosisArt = s.art === "dosis" || teil(), um = teil() ? s.ab <= h : s.um, tag = s.ab === h ? "heute" : s.ab === plus(h, 1) ? "morgen" : datum(s.ab), g = gaben(), out = [];
+        if (teil()) out.push(`${s.weg.map((x) => `${x.name} (${x.zeit} Uhr)`).join(" und ")} ${s.weg.length > 1 ? "entfallen" : "entfällt"}.`);
+        if (dosisArt) out.push(g.length ? `Ab ${tag}: ${gabenText(g)}${tage() ? ` (${tage()})` : ""}` : "Noch keine Dosis eingetragen.");
         else if (s.art === "abgesetzt") out.push(s.ab === h ? "Ab jetzt keine Einnahme mehr." : `Letzter Tag mit Einnahme: ${datum(plus(s.ab, -1))}`);
         else out.push(`Pause ab ${tag}`);
         const neuer = andere.find((x) => !offen(x) && x.ab > s.ab && x.ab <= h);
         if (neuer) out.push(`Das ändert nur den Verlauf: Seit ${datum(neuer.ab)} gilt schon etwas Neueres, die Erinnerung bleibt.`);
-        else if (s.ab > h) out.push(s.art === "dosis" && s.um ? "An dem Tag stellt sich die Erinnerung von selbst um. Bis dahin bleibt alles wie bisher." : "An dem Tag fragt Gesundheit+ nach und erinnert weiter wie bisher, bis du antwortest.");
-        else if (s.art === "dosis") out.push(s.um ? (m.bedarf ? "Die Dosis wird sofort umgestellt." : "Die Erinnerung wird sofort umgestellt.") : "Die Erinnerung bleibt auf der alten Dosis.");
+        else if (s.ab > h) out.push(dosisArt && um ? "An dem Tag stellt sich die Erinnerung von selbst um. Bis dahin bleibt alles wie bisher." : "An dem Tag fragt Gesundheit+ nach und erinnert weiter wie bisher, bis du antwortest.");
+        else if (dosisArt) out.push(um ? (m.bedarf ? "Die Dosis wird sofort umgestellt." : "Die Erinnerung wird sofort umgestellt.") : "Die Erinnerung bleibt auf der alten Dosis.");
         else if (!m.bedarf) out.push("Die Erinnerungen hören sofort auf.");
-        if (s.art === "abgesetzt") for (const x of andere) if (offen(x) && x.ab > s.ab) out.push(`Entfällt: ${planText(x)}`);
-        const gleich = !p && andere.find((x) => x.ab === s.ab);
+        if (s.art === "abgesetzt" && !teil()) for (const x of andere) if (offen(x) && x.ab > s.ab) out.push(`Entfällt: ${planText(x)}`);
+        const gleich = !id() && andere.find((x) => x.ab === s.ab);
         if (gleich) out.push(`Ersetzt den bisherigen Eintrag für diesen Tag (${kurz(gleich)}).`);
         return out;
       }
@@ -153,11 +168,19 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
         const feld = (x, was, m2) => el("input", { value: x[was], oninput: (ev) => { x[was] = ev.target.value; neuFolge(); }, ...m2 });
         const ziel = p ? "Eintrag ändern" : s.art === "abgesetzt" ? "absetzen" : neu ? "wieder beginnen" : "Dosis ändern";
         return [el("div", {}, el("h2", { textContent: `${m.titel}: ${ziel}` }), m.zusatz ? el("small", { textContent: m.zusatz }) : null),
-          p ? el("div", { className: "art", role: "group", "aria-label": "Art" }, ...[["dosis", "Dosis"], ["abgesetzt", "Abgesetzt"], ["pause", "Pause"]].map(([a, t]) => wahl2(t, s.art === a, () => setzen({ art: a })))) : null,
+          p ? el("div", { className: "art", role: "group", "aria-label": "Art" }, ...[["dosis", "Dosis"], ["abgesetzt", "Abgesetzt"], ["pause", "Pause"]].map(([a, t]) => wahl2(t, s.art === a, () => setzen({ art: a, weg: [], ...(p.art === "dosis" && p.id === m.gilt ? { ab: a === "dosis" ? p.ab : heute() } : {}) })))) : null,
           s.art !== "dosis" ? null : m.bedarf ? el("label", {}, "Dosis je Einnahme", feld(s.slots[0], "dosis", { maxLength: 60 }))
             : el("fieldset", {}, el("legend", { textContent: "Neue Dosis" }), ...s.slots.map((x) => el("div", { className: "slot" }, el("small", { textContent: x.name }), feld(x, "zeit", { type: "time", "aria-label": `${x.name}, Uhrzeit` }), feld(x, "dosis", { maxLength: 60, placeholder: "entfällt", "aria-label": `${x.name}, Dosis` }))), el("small", { textContent: "Leere Dosis heißt: Diese Einnahme entfällt." })),
           s.art !== "dosis" || m.bedarf ? null : s.roh ? el("small", { textContent: `Tage: ${s.roh}` }) : el("fieldset", {}, el("legend", { textContent: "Wochentage" }), el("div", { className: "tage" }, ...WOCHE.map((w, i) => wahl2(w, s.tage[i], () => { s.tage[i] = !s.tage[i]; f.malen(); })))),
-          el("fieldset", {}, el("legend", { textContent: s.art === "abgesetzt" ? "Erster Tag ohne Einnahme" : "Gilt ab" }), el("div", { className: "reihe" }, tagKnopf("Heute", heute()), tagKnopf("Morgen", plus(heute(), 1)), el("input", { type: "date", value: s.ab, "aria-label": "Datum", oninput: (ev) => { s.ab = ev.target.value; neuFolge(); }, onchange: () => { if (s.ab) f.malen(); } }))),
+          wahlWeg().length > 1 ? el("fieldset", {}, el("legend", { textContent: "Was absetzen?" }), el("div", { className: "reihe" }, ...[null, ...wahlWeg()].map((x) => {
+            const b = wahl2(x ? `${x.name} ${x.zeit}` : "Alles", x ? s.weg.includes(x) : !s.weg.length, () => {
+              const weg = !x ? [] : s.slots.filter((y) => s.weg.includes(y) !== (y === x));
+              setzen({ weg: weg.length === wahlWeg().length ? [] : weg }); // alle einzeln gewählt ist dasselbe wie „Alles“
+            });
+            b.className = "knopf";
+            return b;
+          }))) : null,
+          el("fieldset", {}, el("legend", { textContent: s.art === "abgesetzt" ? teil() ? "Erster Tag ohne diese Einnahme" : "Erster Tag ohne Einnahme" : "Gilt ab" }), el("div", { className: "reihe" }, tagKnopf("Heute", heute()), tagKnopf("Morgen", plus(heute(), 1)), el("input", { type: "date", value: s.ab, "aria-label": "Datum", oninput: (ev) => { s.ab = ev.target.value; neuFolge(); }, onchange: () => { if (s.ab) f.malen(); } }))),
           el("label", {}, "Notiz (freiwillig)", feld(s, "notiz", { maxLength: 500, placeholder: "z. B. vom Arzt angeordnet" })),
           s.art === "dosis" ? schalter : null,
           el("div", { className: "folge", "aria-live": "polite" }, el("b", { textContent: "Das passiert" }), liste),
@@ -165,12 +188,12 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
             knopf("Abbrechen", f.zu), el("button", { className: "knopf haupt", textContent: p ? "Speichern" : s.art === "abgesetzt" ? (s.ab > heute() ? "Absetzen planen" : "Absetzen") : neu ? "Wieder beginnen" : "Dosis ändern" }))];
       });
       f.speichern = () => {
-        const g = gaben();
-        const fehler = !s.ab ? "Bitte ein Datum wählen." : s.art !== "dosis" ? "" : !g.length ? "Bitte eine Dosis eintragen. Zum Beenden gibt es „Absetzen“." : g.some((x) => !x.zeit) ? "Bitte eine Uhrzeit eintragen." : new Set(g.map((x) => x.zeit)).size !== g.length ? "Zwei Einnahmen haben dieselbe Uhrzeit." : !s.tage.some(Boolean) ? "Bitte mindestens einen Wochentag wählen." : "";
+        const g = gaben(), art = teil() ? "dosis" : s.art;
+        const fehler = !s.ab ? "Bitte ein Datum wählen." : art !== "dosis" ? "" : !g.length ? "Bitte eine Dosis eintragen. Zum Beenden gibt es „Absetzen“." : g.some((x) => !x.zeit) ? "Bitte eine Uhrzeit eintragen." : new Set(g.map((x) => x.zeit)).size !== g.length ? "Zwei Einnahmen haben dieselbe Uhrzeit." : !s.tage.some(Boolean) ? "Bitte mindestens einen Wochentag wählen." : "";
         if (fehler) return f.fehler(fehler);
         const wann = s.ab > heute() ? ` ab ${datum(s.ab)} geplant` : "";
-        f.senden({ aktion: "dosis", name: m.name, art: s.art, ab: s.ab, notiz: s.notiz, umstellen: s.art !== "dosis" || s.um, ...(p ? { id: p.id } : {}), ...(s.art === "dosis" ? { gaben: g, tage: m.bedarf ? "" : tage() } : {}) },
-          `${m.titel}: ${{ dosis: wann ? "neue Dosis" + wann : "Dosis geändert", abgesetzt: wann ? "Absetzen" + wann : "abgesetzt", pause: wann ? "Pause" + wann : "pausiert" }[s.art]}`);
+        f.senden({ aktion: "dosis", name: m.name, art, ab: s.ab, notiz: s.notiz, umstellen: teil() ? s.ab <= heute() : art !== "dosis" || s.um, ...(id() ? { id: id() } : {}), ...(art === "dosis" ? { gaben: g, tage: m.bedarf ? "" : tage() } : {}) },
+          `${m.titel}: ${teil() ? s.weg.map((x) => x.name).join(" und ") + " " : ""}${{ dosis: wann ? "neue Dosis" + wann : "Dosis geändert", abgesetzt: wann ? "Absetzen" + wann : "abgesetzt", pause: wann ? "Pause" + wann : "pausiert" }[s.art]}`);
       };
     }
 
