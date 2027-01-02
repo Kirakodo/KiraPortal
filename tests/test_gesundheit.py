@@ -292,6 +292,36 @@ async def test_pdf(portal, dosis, web, mama) -> None:
     assert (await web.ruf("gesundheit/medikationsplan.pdf"))[0] == 403
 
 
+async def test_frueherer_plan(hass, portal, dosis, web, mama) -> None:
+    """Gesundheit+ ab 3.5.0 liefert frühere Pläne. Gefragt wird immer nur für die eigene Person."""
+    pfad = "gesundheit/medikationsplan?stand="
+
+    async def dienst(call):
+        dosis.append((call.service, dict(call.data), call.context.user_id))
+        if call.data.get("stand") == "2025-01-01":
+            raise ServiceValidationError("Für den 01.01.25 gibt es keinen Medikationsplan.")
+        alt = {"aktuell": False, "ab": "2026-11-01", "bis": "2026-12-09"} if "stand" in call.data else {}
+        return {"person": "Mama", "zeilen": [], "stand": "2026-12-27T10:00+01:00", "pdf": "JVBERg==", **alt}
+
+    hass.services.async_register(PLUS, "medikationsplan", dienst, supports_response=SupportsResponse.ONLY)
+    assert (await web.ruf(pfad + "2026-11-05"))[0] == 401
+    await web.rein()
+    dosis.clear()
+    st, d = await web.ruf(pfad + "2026-11-05")
+    assert (st, d["aktuell"], d["ab"]) == (200, False, "2026-11-01")
+    assert dosis == [("medikationsplan", {"person": "e-mama", "stand": "2026-11-05"}, mama.id)]
+    for falsch in ("", "x", "2026-13-01"):
+        assert (await web.ruf(pfad + falsch))[0] == 400
+    assert await web.ruf(pfad + "2025-01-01") == (502, {"fehler": "Für den 01.01.25 gibt es keinen Medikationsplan."})
+    async with web.s.get("/api/gesundheit/medikationsplan.pdf?stand=2026-11-05&laden") as r:
+        assert (r.status, await r.read()) == (200, b"%PDF")
+        assert r.headers["Content-Disposition"] == 'attachment; filename="Medikationsplan_frueher_2026-11-01_bis_2026-12-09.pdf"'
+    async with web.s.get("/api/gesundheit/medikationsplan.pdf?stand=x") as r:
+        assert r.status == 404
+    await portal.aendern({"benutzer": {mama.id: {"an": True, "seiten": ["geraete"], "geraete": []}}})
+    assert (await web.ruf(pfad + "2026-11-05"))[0] == 403
+
+
 async def test_erster_blutwert(hass, plus, web, mama) -> None:
     """Blutwerte stehen auch ohne Messgerät da. Der erste Wert schaltet die Messart ein, ein falscher ändert nichts."""
     person = (await hass.services.async_call(PLUS, "einstellungen", {}, blocking=True, return_response=True))["personen"][1]

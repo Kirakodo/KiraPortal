@@ -74,15 +74,23 @@ class Medikamente:
             })
         return out
 
-    async def plan(self, e: ConfigEntry) -> dict[str, Any] | None:
-        return await self.g.dienst(e, "medikationsplan", True, person=e.entry_id) if self.kann("medikationsplan") else None
-
-    async def pdf(self, e: ConfigEntry) -> tuple[bytes, str] | None:
+    async def plan(self, e: ConfigEntry, stand: str | None = None) -> dict[str, Any] | None:
+        """Der aktuelle Plan oder mit „stand“ der, der an diesem Tag galt (Gesundheit+ ab 3.5.0)."""
         if not self.kann("medikationsplan"):
             return None
-        p = await self.g.dienst(e, "medikationsplan", True, person=e.entry_id, pdf=True)
+        return await self.g.dienst(e, "medikationsplan", True, person=e.entry_id, **self._stand(stand))
+
+    @staticmethod
+    def _stand(stand: str | None) -> dict[str, str]:
+        return {} if stand is None else {"stand": _tag(stand)}
+
+    async def pdf(self, e: ConfigEntry, stand: str | None = None) -> tuple[bytes, str] | None:
+        if not self.kann("medikationsplan"):
+            return None
+        p = await self.g.dienst(e, "medikationsplan", True, person=e.entry_id, pdf=True, **self._stand(stand))
         try:
-            return base64.b64decode(p["pdf"], validate=True), f"Medikationsplan_{date.fromisoformat(p['stand'][:10])}.pdf"
+            name = f"frueher_{_tag(p['ab'])}_bis_{_tag(p['bis'])}" if p.get("aktuell") is False else _tag(p["stand"][:10])
+            return base64.b64decode(p["pdf"], validate=True), f"Medikationsplan_{name}.pdf"
         except (KeyError, ValueError, binascii.Error):
             return None
 

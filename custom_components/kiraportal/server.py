@@ -255,6 +255,7 @@ class Portal:
             app.router.add_post("/api/fernbedienung", self._fernbedienung)
             app.router.add_get("/api/gesundheit", self._gesundheit)
             app.router.add_post("/api/gesundheit", self._gesundheit)
+            app.router.add_get("/api/gesundheit/medikationsplan", self._frueherer_plan)
             app.router.add_get("/api/gesundheit/medikationsplan.pdf", self._medikationsplan)
             app.router.add_get("/api/arbeitszeit", self._arbeitszeit)
             app.router.add_post("/api/arbeitszeit", self._arbeitszeit)
@@ -673,10 +674,23 @@ class Portal:
         except ValueError as err:
             return web.json_response({"fehler": "Anfrage abgelehnt" if isinstance(err, json.JSONDecodeError) else str(err)}, status=400)
 
-    async def _medikationsplan(self, r: web.Request) -> web.Response:
+    async def _frueherer_plan(self, r: web.Request) -> web.Response:
+        ids = self._ids(await self._wer(r, "gesundheit"))
         try:
-            pdf = await self.gesundheit.pdf(self._ids(await self._wer(r, "gesundheit")))
-        except GesundheitFehler:
+            plan = await self.gesundheit.frueherer_plan(ids, r.query.get("stand", ""))
+        except GesundheitFehler as err:
+            return web.json_response({"fehler": str(err)}, status=502)
+        except ValueError as err:
+            return web.json_response({"fehler": str(err)}, status=400)
+        if plan is None:
+            raise web.HTTPNotFound
+        return web.json_response(plan)
+
+    async def _medikationsplan(self, r: web.Request) -> web.Response:
+        ids = self._ids(await self._wer(r, "gesundheit"))
+        try:
+            pdf = await self.gesundheit.pdf(ids, r.query.get("stand"))
+        except (GesundheitFehler, ValueError):
             pdf = None
         if pdf is None:
             raise web.HTTPNotFound

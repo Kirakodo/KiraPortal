@@ -5,7 +5,11 @@
   const SLOTS = [["Morgens", 0, 10.5, "08:00"], ["Mittags", 10.5, 15, "12:00"], ["Nachmittags", 15, 17.5, "16:00"], ["Abends", 17.5, 21.5, "20:00"], ["Nachts", 21.5, 24, "22:00"]];
   const SPALTEN = ["morgens", "mittags", "abends", "zur Nacht"];
   const ANGABEN = [["wirkstoff", "Wirkstoff", "leer = Name des Medikaments"], ["handelsname", "Handelsname", "wie auf der Packung"], ["staerke", "Stärke einer Tablette", "z. B. 50 mg, dann zeigt der Plan Stückzahlen"], ["form", "Form", "z. B. Tablette"], ["einheit", "Einheit", "z. B. Stück"], ["hinweis", "Hinweis", "z. B. nüchtern"], ["grund", "Grund", "z. B. Blutdruck"]];
-  const PDF = "/api/gesundheit/medikationsplan.pdf";
+  const MARKEN = { neu: "Neu", wieder: "Wieder", geaendert: "Geändert" };
+  const tagLang = (t) => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
+  const tagKurz = (t) => tagLang(t).replace(/\d\d(\d\d)$/, "$1");
+  const ohneBedarf = (n) => n.replace(/ \(bei Bedarf\)$/, "");
+  const PLAN = "/api/gesundheit/medikationsplan", PDF = PLAN + ".pdf";
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const plus = (tag, n) => { const d = new Date(tag + "T12:00"); d.setDate(d.getDate() + n); return iso(d); };
   const datum = (t) => { const d = new Date(t.length > 10 ? t : t + "T12:00"); return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }); };
@@ -35,6 +39,9 @@ dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
 .slot { display: grid; grid-template-columns: 88px 104px minmax(0, 1fr); gap: 8px; align-items: center; } .slot input { padding: 8px; } .tage { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; } .tage button, .art button { min-height: 44px; padding: 0; color: var(--leise); background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .art { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tage [aria-pressed=true], .art [aria-pressed=true], .reihe [aria-pressed=true] { color: #0e1116; font-weight: 600; background: var(--tuerkis); border-color: var(--tuerkis); }
 .reihe input[type=date] { flex: 1 1 140px; width: auto; } .folge { padding: 12px 14px; background: #0f2f2c; border: 1px solid #1d5f57; border-radius: 12px; } .folge ul { padding-left: 18px; list-style: disc; } .fehltext { color: var(--rot); } .ende { justify-content: flex-end; } .ende .links { margin-right: auto; }
 .planzeile { padding: 12px 0; border-top: 1px solid var(--rand); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .planzeile .kopf > div { flex: 1 1 60%; min-width: 0; overflow-wrap: anywhere; } .planzeile small { display: block; } .viertel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); text-align: center; border: 1px solid var(--rand); border-radius: 10px; } .viertel div { padding: 6px 2px; overflow-wrap: anywhere; } .viertel div + div { border-left: 1px solid var(--rand); } .viertel b { display: block; font-size: 1.1rem; } .viertel .null b { font-weight: 400; color: var(--leise); } .viertel small { font-size: .8rem; }
+.planwahl { display: grid; grid-template-columns: minmax(0, 1fr) 46px 46px; gap: 8px; align-items: end; } .planwahl select { width: 100%; min-width: 0; min-height: 46px; margin-top: 4px; padding: 0 10px; color: inherit; font: inherit; text-overflow: ellipsis; background: var(--tief); border: 1px solid var(--rand); border-radius: 10px; } .planwahl .knopf { min-height: 46px; padding: 0; font-size: 1.3rem; }
+.frueher { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid #fbbf24; border-radius: 12px; } .wechsel { padding: 12px 14px; border: 1px solid var(--rand); border-radius: 12px; } .wechsel small { display: block; } .wechsel ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; } .wechsel li { overflow-wrap: anywhere; }
+.marke { display: inline-block; margin-right: 6px; padding: 1px 9px; font-size: .78rem; font-weight: 600; white-space: nowrap; color: var(--tuerkis); border: 1px solid var(--tuerkis); border-radius: 99px; } .marke.stopp { color: var(--rot); border-color: var(--rot); } .viertel .neu, .plantext.neu { background: #0f3f3a; } .viertel .neu b { color: var(--tuerkis); } .plantext.neu { padding: 6px 10px; border-radius: 8px; }
 a.knopf { display: inline-flex; align-items: center; justify-content: center; color: inherit; text-decoration: none; } a.knopf:hover { border-color: var(--blau); }
 @media (max-width: 420px) { .mehr, .plant { padding-left: 0; } .slot { grid-template-columns: 82px 96px minmax(0, 1fr); gap: 6px; } .phasen li { grid-template-columns: minmax(0, 1fr) auto; } .phasen li > small { grid-column: 1 / -1; } } @media (max-width: 360px) { .slot { grid-template-columns: 124px minmax(0, 1fr); } .slot > :first-child { grid-column: 1 / -1; } }
 `;
@@ -198,32 +205,73 @@ a.knopf { display: inline-flex; align-items: center; justify-content: center; co
     }
 
     // ----- Medikationsplan
-    function plan(p) {
+    // Frühere Pläne liefert Gesundheit+ ab 3.5.0. Ein gewählter Plan bleibt stehen, auch wenn sich die Seite auffrischt.
+    let frueher = null, abruf = 0, karte = null;
+    function plan(jetzt) {
+      karte = el("section", { className: "karte" });
+      const malen = (fokus = "") => {
+        karte.replaceChildren(...planTeile(frueher || jetzt, waehlen).filter(Boolean));
+        if (fokus) (karte.querySelector(`[data-a="${fokus}"]:not(:disabled)`) || karte.querySelector(".planwahl select"))?.focus();
+      };
+      const waehlen = async (ab, fokus = "") => {
+        const nr = ++abruf;
+        if (!ab) { frueher = null; return malen(fokus); }
+        karte.setAttribute("aria-busy", "true");
+        try {
+          const r = await fetch(PLAN + "?stand=" + ab, { cache: "no-store" }), d = await r.json().catch(() => ({}));
+          if (nr !== abruf) return;
+          if (!r.ok) throw new Error(d.fehler || "Dieser Plan ließ sich nicht laden.");
+          frueher = d.aktuell === false ? d : null;
+        } catch (e) { if (nr === abruf) k.sagen(e instanceof TypeError ? "Keine Verbindung." : e.message, true); }
+        if (nr !== abruf) return;
+        karte.removeAttribute("aria-busy");
+        malen(fokus);
+      };
+      if (frueher && !jetzt.plaene?.some((v) => v.bis && v.ab === frueher.ab && v.bis === frueher.bis)) frueher = null; // der Dosisverlauf wurde berichtigt
+      malen();
+      return karte;
+    }
+    function planwahl(p, waehlen) {
+      const alle = p.plaene || [], hier = alle.findIndex((v) => v.ab === p.ab);
+      if (alle.length < 2) return null;
+      const wert = (v) => v.bis ? v.ab : "", pfeil = (text, name, a, v) => knopf(text, () => waehlen(wert(v), a), "", { "aria-label": name, "data-a": a, disabled: !v });
+      const wahl = el("select", { onchange: (ev) => waehlen(ev.target.value, "wahl"), "data-a": "wahl" }, ...[...alle].reverse().map((v) => el("option", { value: wert(v), selected: v.ab === p.ab,
+        textContent: (v.bis ? tagKurz(v.ab) + (v.bis === v.ab ? "" : ` bis ${tagKurz(v.bis)}`) : `Aktuell, seit ${tagKurz(v.ab)}`) + (v.aenderungen ? `, ${v.aenderungen} ${v.aenderungen === 1 ? "Änderung" : "Änderungen"}` : "") })));
+      return el("div", { className: "planwahl" }, el("label", {}, "Welcher Plan?", wahl), pfeil("‹", "Plan davor", "aelter", alle[hier - 1]), pfeil("›", "Plan danach", "neuer", alle[hier + 1]));
+    }
+    function planTeile(p, waehlen) {
+      const alt = p.aktuell === false, adresse = alt ? `${PDF}?stand=${p.ab}` : PDF;
       const teilbar = (() => { try { return navigator.canShare?.({ files: [new File([""], "a.pdf", { type: "application/pdf" })] }); } catch { return false; } })();
       const geb = p.geburtsdatum ? new Date(p.geburtsdatum + "T12:00").toLocaleDateString("de-DE") : "";
       const senden = async (ev) => {
         const b = ev.currentTarget;
         b.disabled = true;
         try {
-          const r = await fetch(PDF);
+          const r = await fetch(adresse);
           if (!r.ok) throw new Error("Das PDF ließ sich nicht erstellen.");
-          await navigator.share({ files: [new File([await r.blob()], `Medikationsplan_${p.stand.slice(0, 10)}.pdf`, { type: "application/pdf" })], title: "Medikationsplan" });
+          await navigator.share({ files: [new File([await r.blob()], alt ? `Medikationsplan_frueher_${p.ab}_bis_${p.bis}.pdf` : `Medikationsplan_${p.stand.slice(0, 10)}.pdf`, { type: "application/pdf" })], title: alt ? "Früherer Medikationsplan" : "Medikationsplan" });
         } catch (e) { if (e?.name !== "AbortError") k.sagen(e instanceof TypeError ? "Keine Verbindung." : e?.message || "Das hat nicht geklappt.", true); }
         finally { b.disabled = false; }
       };
-      return el("section", { className: "karte" }, el("h2", { textContent: "Medikationsplan" }),
-        el("div", { className: "reihe" }, el("a", { className: "knopf haupt", href: PDF + "?laden", download: "", textContent: "PDF speichern" }), el("a", { className: "knopf", href: PDF, target: "_blank", rel: "noopener", textContent: "Öffnen und drucken" }), teilbar ? knopf("Senden", senden) : null),
-        el("div", { className: "kopf" }, el("p", { textContent: `für ${p.person}${geb ? `, geb. am ${geb}` : ""}` }), knopf(geb ? "Geburtsdatum ändern" : "Geburtsdatum eintragen", () => {
+      const neu = (z, i) => z.geaendert?.[i] ? " neu" : "";
+      return [el("h2", { textContent: "Medikationsplan" }), planwahl(p, waehlen),
+        alt ? el("div", { className: "frueher" }, el("b", { textContent: "Früherer Plan, gilt nicht mehr" }), el("small", { textContent: `Galt vom ${tagLang(p.ab)} bis ${tagLang(p.bis)}. ${p.anmerkung || ""}` }), el("div", { className: "reihe" }, knopf("Zum aktuellen Plan", () => waehlen("", "wahl")))) : null,
+        el("div", { className: "reihe" }, el("a", { className: "knopf haupt", href: adresse + (alt ? "&laden" : "?laden"), download: "", textContent: "PDF speichern" }), el("a", { className: "knopf", href: adresse, target: "_blank", rel: "noopener", textContent: "Öffnen und drucken" }), teilbar ? knopf("Senden", senden) : null),
+        el("div", { className: "kopf" }, el("p", { textContent: `für ${p.person}${geb ? `, geb. am ${geb}` : ""}` }), alt ? null : knopf(geb ? "Geburtsdatum ändern" : "Geburtsdatum eintragen", () => {
           const e = el("input", { type: "date", value: p.geburtsdatum || "" });
           const f = fenster((f) => [el("h2", { textContent: "Geburtsdatum" }), el("label", {}, "Steht nur auf dem Medikationsplan", e), ende(f)]);
           f.speichern = () => f.senden({ aktion: "plan_angaben", geburtsdatum: e.value }, "Geburtsdatum gespeichert");
         })),
-        el("div", {}, ...p.zeilen.map((z) => el("div", { className: "planzeile" }, el("div", { className: "kopf" }, el("div", {}, el("b", { textContent: z.wirkstoff || z.name }), el("small", { textContent: [z.handelsname, z.staerke, z.form].filter(Boolean).join(", ") })),
-          knopf("Ergänzen", () => angaben(z), "", { "aria-label": `Angaben zu ${z.name} ergänzen` })),
-        z.spalten ? el("div", { className: "viertel" }, ...z.spalten.map((x, i) => el("div", { className: x === "0" ? "null" : "" }, el("b", { textContent: x }), el("small", { textContent: SPALTEN[i] })))) : el("p", { textContent: z.text }),
+        p.davor ? el("div", { className: "wechsel" }, el("b", { textContent: `Änderungen ab ${tagLang(p.ab)}` }), el("small", { textContent: `gegenüber dem vorigen Plan (${tagLang(p.davor.ab)} bis ${tagLang(p.davor.bis)})` }),
+          el("ul", {}, ...p.aenderungen.map((a) => el("li", {}, el("span", { className: "marke" + (a.art === "abgesetzt" || a.art === "pause" ? " stopp" : ""), textContent: a.wort }), a.titel, a.text ? el("small", { textContent: a.text }) : null)))) : null,
+        el("div", {}, ...p.zeilen.map((z) => el("div", { className: "planzeile" }, el("div", { className: "kopf" }, el("div", {}, el("b", { textContent: z.wirkstoff || z.name }), el("small", { textContent: [z.handelsname, z.staerke, z.form].filter(Boolean).join(", ") }),
+          z.marke ? el("small", {}, el("span", { className: "marke", textContent: MARKEN[z.marke] || z.marke }), z.vorher || "") : null),
+        alt ? null : knopf("Ergänzen", () => angaben(z), "", { "aria-label": `Angaben zu ${z.name} ergänzen` })),
+        z.spalten ? el("div", { className: "viertel" }, ...z.spalten.map((x, i) => el("div", { className: (x === "0" ? "null" : "") + neu(z, i) }, el("b", { textContent: x }), el("small", { textContent: SPALTEN[i] })))) : el("p", { className: "plantext" + neu(z, 0), textContent: z.text }),
         z.hinweise.length || z.grund ? el("small", { textContent: [z.hinweise.join("; "), z.grund ? `Grund: ${z.grund}` : ""].filter(Boolean).join(" · ") }) : null))),
-        p.zeilen.length ? null : el("p", { textContent: "Noch keine laufenden Medikamente." }), p.pausiert.length ? el("p", { textContent: `Zurzeit pausiert: ${p.pausiert.join(", ")}` }) : null,
-        el("small", { textContent: `Dosis und Zeiten kommen aus deinen Erinnerungen. ${p.hinweis}` }));
+        p.zeilen.length ? null : el("p", { textContent: alt ? "In dieser Zeit war kein Medikament eingetragen." : "Noch keine laufenden Medikamente." }), p.pausiert.length ? el("p", { textContent: `${alt ? "Damals" : "Zurzeit"} pausiert: ${p.pausiert.join(", ")}` }) : null,
+        p.fehlt?.length ? el("p", { textContent: `Nicht enthalten, weil mehrere Personen es nehmen: ${p.fehlt.map(ohneBedarf).join(", ")}` }) : null,
+        el("small", { textContent: alt ? "Frühere Pläne entstehen aus dem Dosisverlauf. Stimmt ein Datum nicht, ändere dort den Eintrag." : `Dosis und Zeiten kommen aus deinen Erinnerungen. ${p.hinweis}` })];
     }
     const ende = (f) => el("div", { className: "reihe ende" }, knopf("Abbrechen", f.zu), el("button", { className: "knopf haupt", textContent: "Speichern" }));
     function angaben(z) {

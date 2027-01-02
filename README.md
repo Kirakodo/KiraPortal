@@ -366,6 +366,10 @@ Einen Neustart von Home Assistant braucht es nur noch, wenn sich `__init__.py`, 
 
 ## Changelog
 
+### 0.49.0
+
+- **Frühere Medikationspläne:** Auf der Seite Medikationsplan lässt sich jeder frühere Plan ansehen, speichern und senden. Alle Änderungen eines Tages stehen gemeinsam in einem neuen Plan und sind gegenüber dem Plan davor markiert. Frühere Pläne sind deutlich als nicht mehr gültig gekennzeichnet. Braucht Gesundheit+ ab 3.5.0, vorher sieht die Seite aus wie bisher
+
 ### 0.48.1
 
 - **Einzelne Einnahme absetzen:** Unter „Absetzen“ lässt sich wählen, was wegfällt, zum Beispiel nur „Abends 20:00“. Der Rest läuft unverändert weiter. Für später geplant, fragt Gesundheit+ am Stichtag nach

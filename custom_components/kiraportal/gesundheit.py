@@ -308,8 +308,11 @@ class Gesundheit:
         except GesundheitFehler:  # der Rest der Seite soll trotzdem gehen
             return {"medikamente": None, "plan": None}
 
-    async def pdf(self, ids: set[str]) -> tuple[bytes, str] | None:
-        return await self.medikamente.pdf(e) if (e := self._person(ids)) else None
+    async def pdf(self, ids: set[str], stand: str | None = None) -> tuple[bytes, str] | None:
+        return await self.medikamente.pdf(e, stand) if (e := self._person(ids)) else None
+
+    async def frueherer_plan(self, ids: set[str], stand: str) -> dict[str, Any] | None:
+        return await self.medikamente.plan(e, stand) if (e := self._person(ids)) else None
 
     async def kurz(self, ids: set[str]) -> dict[str, Any]:
         if (e := self._person(ids)) is None:
